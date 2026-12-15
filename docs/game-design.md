@@ -603,6 +603,9 @@ Runes are inscribed with ink. A rune's strength is its drawing quality times the
 - **Spells without ink** (existing saves, the starting spells) count as slime ink.
 - **Proposed tiers:** Slime Ink (power 0.8, slime gel), a middle ink (1.0, from bone ash), a late mana or arcanite ink
   (about 1.2, from a powered station).
+- **Done: Arcane Ink** (power 1.1, by hand: 3 arcane dust and 2 bone ink make 2, iron tier). **Apprentice mages** drop
+  **Arcane Dust** (1-2, 70%) and sometimes a **Blank Scroll** (20%), so mage towers feed the ink line between bone ink and
+  the late ink.
 
 **Drops (Done):** slimes drop 1 gel (small 60%), medium 1-2, big 2-3; skeletons 1-2 bones (80%); zombies and their
 variants rotten flesh (60%). Wood and gel make 8 torches. The Slime Core: dig cap 23, +7 complexity, Gravity and one

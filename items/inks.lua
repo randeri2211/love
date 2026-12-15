@@ -6,6 +6,8 @@ local INKS = {
     {name = "SlimeInk", displayName = "Slime Ink", power = 0.8, tint = {0.45, 0.85, 0.45, 1}},
     -- A placeholder for the inks after it, from skeleton bones
     {name = "BoneInk", displayName = "Bone Ink", power = 1.0, tint = {0.85, 0.82, 0.72, 1}},
+    -- Bone ink stirred with the arcane dust apprentice mages leave(see entities/apprenticeMage)
+    {name = "ArcaneInk", displayName = "Arcane Ink", power = 1.1, tint = {0.7, 0.55, 1, 1}},
 }
 
 for i, info in ipairs(INKS) do
