@@ -117,6 +117,24 @@ local function iconOf(name, canvas)
 end
 
 
+local function tooltipOf(name)
+    -- What the item's tooltip says in the game(ItemTooltip.lines: bonuses, armor and its set, effects), as
+    -- {text, good}(good true green, false red, nil plain), nil when it says nothing or cant be made here
+    local ItemTooltip = require "ui.itemTooltip"
+    local ok, lines = withStandInMap(ItemTooltip.lines, {item = name, count = 1})
+    if not ok then
+        print("Loot graph: no tooltip for " .. name .. ": " .. tostring(lines))
+        return nil
+    end
+    local list = {}
+    for i, line in ipairs(lines or {}) do
+        -- The set line counts the pieces the player wears("Bone set (0/4)"), no player here
+        table.insert(list, {text = (line.text:gsub("^(.- set) %(%d+/%d+%)$", "%1")), good = line.good})
+    end
+    return #list > 0 and list or nil
+end
+
+
 local function hardnessOf(class)
     -- A block's hardness is set when one is made, so a throwaway one is made to read it
     local ok, block = withStandInMap(class.new, class, 0, 0, TILE_SIZE, TILE_SIZE)
@@ -139,7 +157,8 @@ function Dump.data()
         local kind = (item.part and "part") or (item.armor and "armor") or (item.trinket and "trinket")
             or (item.focus and "focus") or (item.ink and "ink") or (item.block and "block") or "item"
         data.items[name] = {name = name, display = Items.displayName(name), kind = kind,
-            digCap = item.part and item.part.digCap, group = item.group, icon = iconOf(name, canvas)}
+            digCap = item.part and item.part.digCap, group = item.group, icon = iconOf(name, canvas),
+            tooltip = tooltipOf(name)}
         if item.group ~= nil then
             data.groups[item.group] = data.groups[item.group] or {}
             table.insert(data.groups[item.group], name)

@@ -52,6 +52,10 @@
     aside a { color: #b9c4ff; cursor: pointer; text-decoration: none; }
     aside a:hover { text-decoration: underline; }
     aside .none { color: var(--dim); font-style: italic; }
+    aside ul.does { list-style: none; padding-left: 0; }
+    aside ul.does li { white-space: pre-wrap; }
+    aside .good { color: #9be89b; }
+    aside .bad { color: #ff8a8a; }
     .missing { padding: 30px; color: var(--dim); }
 </style>
 </head>
@@ -302,6 +306,8 @@ for (const name of shown) {
     }
 }
 
+// What the game's tooltip says about an item(bonuses, armor and its set, effects, see tooltipOf in dump.lua)
+const tooltipOf = name => (items[name] && items[name].tooltip) || [];
 const kindOf = name => stations.has(name) ? "station" : (items[name] ? items[name].kind : "item");
 function subtitle(name) {
     // A short line under the name: where it is found when that isnt a recipe
@@ -317,6 +323,7 @@ const nodes = {};
 for (const name of shown) {
     const p = pos[name];
     const g = el("g", {class: "node", transform: `translate(${p.x},${p.y})`}, nodeLayer);
+    el("title", {}, g).textContent = [display(name), ...tooltipOf(name).map(l => l.text)].join("\n");    // On hover
     el("rect", {class: "box", width: NODE_W, height: NODE_H}, g);
     el("rect", {class: "strip", x: 4, y: 6, width: 4, height: NODE_H - 12, fill: KIND_COLORS[kindOf(name)]}, g);
     if (items[name] && items[name].icon) {
@@ -407,6 +414,8 @@ function showPanel(name) {
     document.getElementById("panel").innerHTML = `
         <h2>${iconImg(name, "big")}${display(name)}</h2>
         <div class="stage">${bandTitle(band(name))} stage · ${kindOf(name)}</div>
+        ${tooltipOf(name).length ? `<h3>Does</h3><ul class="does">${tooltipOf(name).map(l =>
+            `<li class="${l.good === true ? "good" : l.good === false ? "bad" : ""}">${l.text}</li>`).join("")}</ul>` : ""}
         <h3>Made</h3>${list(made, "No recipe")}
         <h3>Found</h3>${list(found, "Not found anywhere")}
         <h3>Used in</h3>${list(usedIn.map(link), "Nothing yet")}
