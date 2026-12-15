@@ -28,6 +28,14 @@ end
 registerRecipe({output = "GelRing", inputs = {{item = "SlimeGel", count = 8}, {group = "Wood", count = 2}},
     station = "WoodworkingStation", tier = 1, category = "Trinkets"})
 
+-- Off hand items(see items/offHands): tomes are scrolls bound together, the first shield is plain oak
+registerRecipe({output = "WardingTome", inputs = {{item = "BlankScroll", count = 4}, {item = "SlimeGel", count = 4}},
+    station = "WoodworkingStation", tier = 1, category = "Off hand"})
+registerRecipe({output = "ArcaneTome", inputs = {{item = "BlankScroll", count = 4}, {item = "ArcaneDust", count = 6}},
+    station = "WoodworkingStation", tier = 3, category = "Off hand"})
+registerRecipe({output = "WoodenShield", inputs = {{item = "OakWood", count = 12}},
+    station = "WoodworkingStation", tier = 1, category = "Off hand"})
+
 -- The Thorn Charm, cactus spines bound with bone
 registerRecipe({output = "ThornCharm", inputs = {{item = "Cactus", count = 6}, {item = "Bone", count = 2}},
     station = "WoodworkingStation", tier = 1, category = "Trinkets"})

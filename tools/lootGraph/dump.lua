@@ -155,7 +155,7 @@ function Dump.data()
     canvas:setFilter("nearest", "nearest")
     for name, item in pairs(ITEM_REGISTRY) do
         local kind = (item.part and "part") or (item.armor and "armor") or (item.trinket and "trinket")
-            or (item.focus and "focus") or (item.ink and "ink") or (item.block and "block") or "item"
+            or (item.offHand and item.offHand:lower()) or (item.ink and "ink") or (item.block and "block") or "item"
         data.items[name] = {name = name, display = Items.displayName(name), kind = kind,
             digCap = item.part and item.part.digCap, group = item.group, icon = iconOf(name, canvas),
             tooltip = tooltipOf(name)}

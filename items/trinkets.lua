@@ -1,5 +1,6 @@
--- Trinkets and focuses: worn in their own slots(ACCESSORY_SLOTS), each carries an effect(see items/sets for the format)
--- Two different trinkets can be worn at once, one focus. Trinkets tune one form or rune, a focus shapes a whole style:
+-- Trinkets and focuses, each carries an effect(see items/sets for the format): trinkets in their own slots
+-- (ACCESSORY_SLOTS), two different ones at once, a focus in the off hand(with tomes and shields, see items/offHands),
+-- so it takes the place of a second wand and a staff leaves no room for it. Trinkets tune one form or rune, a focus shapes a whole style:
 -- an element, a form or casting itself. Where each comes from is decided one by one(structure chests for now)
 local TRINKETS = {
     {name = "GlassLens", displayName = "Glass Lens", tint = {0.7, 0.9, 1, 1},
@@ -66,5 +67,5 @@ for i, info in ipairs(TRINKETS) do
 end
 for i, info in ipairs(FOCUSES) do
     registerItem(info.name, {displayName = info.displayName, maxStack = 1, icon = "focus", tint = info.tint,
-        focus = true, effect = info.effect})
+        focus = true, offHand = "Focus", effect = info.effect})
 end

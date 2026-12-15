@@ -96,8 +96,10 @@ local SETUPS = {
     {"Oak Wand, copper core and cap", {mainHand = wand("OakRod", "CopperCore", "CopperCap")}},
     {"Pine Wand + Bone set", with(BONE, {mainHand = wand("PineRod")})},
     {"Pine Wand + Bone set + Gel Ring", with(BONE, {mainHand = wand("PineRod"), trinket1 = "GelRing"})},
-    {"Oak Wand + Arcane Focus", {mainHand = wand("OakRod"), focus = "ArcaneFocus"}},
-    {"Oak Wand + Siphon Focus", {mainHand = wand("OakRod"), focus = "SiphonFocus"}},
+    {"Oak Wand + Arcane Focus", {mainHand = wand("OakRod"), offHand = "ArcaneFocus"}},
+    {"Oak Wand + Siphon Focus", {mainHand = wand("OakRod"), offHand = "SiphonFocus"}},
+    {"Oak Wand + Wooden Shield", {mainHand = wand("OakRod"), offHand = "WoodenShield"}},
+    {"Oak Wand + Tome of Warding", {mainHand = wand("OakRod"), offHand = "WardingTome"}},
 }
 
 
@@ -277,7 +279,7 @@ function Report.sustain()
     line("Ghoul %%: a kill's 5 HP against one of its hits. Thorns: damage back per hit taken. Touches: hits it")
     line("has to land on the player for thorns alone to kill it(arrows: the archer, from range).")
     local base = creature(BASE_HP, nil, equipment({mainHand = wand("OakRod")}))
-    local siphon = creature(BASE_HP, nil, equipment({mainHand = wand("OakRod"), focus = "SiphonFocus"}))
+    local siphon = creature(BASE_HP, nil, equipment({mainHand = wand("OakRod"), offHand = "SiphonFocus"}))
     local n = castNumbers(Spell:new("Bullet", slots({})), siphon)
     local hits = math.min(1 / n.cycle, SIPHON_LIMIT)
     line("")

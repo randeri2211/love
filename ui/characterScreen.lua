@@ -36,7 +36,8 @@ local MARGIN = 16
 local STATS_H = 972         -- Tall enough for the preview, the two rows of equipment slots and every stat line
 local INVENTORY_EXTRA_H = 112   -- Inventory window height over the grid: title, the hint lines and Quick stack
 
--- The equipment slots under the character: the armor and the hands on the first row, trinkets and the focus under them
+-- The equipment slots under the character: the armor and the hands on the first row(a focus, tome or shield goes in the
+-- off hand), the trinkets under them
 -- Every slot keeps where it is drawn(col and row, from 0)
 local EQUIP_SLOTS = {}
 local EQUIP_COLUMNS = #ARMOR_SLOTS + #HAND_SLOTS

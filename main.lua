@@ -23,6 +23,8 @@ local ManaNetwork = require "world_utils.manaNetwork"
 local Simulation = require "world_utils.simulation"
 local Scrolls = require "items.scrolls"
 local LeyLines = require "world_utils.leyLines"
+local Popups = require "world_utils.popups"
+local Humanoid = require "animations.humanoid"
 local placeTimer = 0        -- Time until the held place button places the next block
 local worldCanvas = nil     -- The world is drawn here first so the light can be laid over it(see love.draw)
 local new_frame = false
@@ -126,6 +128,7 @@ function love.update(dt)
             map:update(dt)      -- Unloads chunks far from the player
             WorldClock.update(dt)
             spells:update(dt)
+            Popups.update(dt)
             
             -- Setting the camera to the player position, on whole pixels: between two pixels the pixel art tiles
             -- pick up a line of their neighbors on the tilesheet, which flickers at every tile edge while walking
@@ -138,6 +141,7 @@ function love.update(dt)
                 vars.time = vars.time + dt;
             end
             player.anim.actor:Update(dt);
+            Humanoid.updateHeld(player.anim, love.timer.getTime())     -- What the hands hold follows the arms
         end
     else
         new_frame = false
@@ -203,6 +207,7 @@ function love.draw()
             map.enemies:drawCasting()
             map.enemies:drawEcho()     -- Only while the Echo Charm is worn(see Enemies:drawEcho)
             PlayerCasting.draw(player)
+            Popups.draw()       -- Words over the world, a shield's "Blocked"(see world_utils/popups)
             if not paused and Slab.IsVoidHovered() then
                 local mx, my = mouseToLove()
                 Building.drawPreview(player, mx, my)

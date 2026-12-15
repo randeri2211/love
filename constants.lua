@@ -342,12 +342,41 @@ HAND_SLOTS = {
     {name = "mainHand", label = "Main"},
     {name = "offHand", label = "Off"},
 }
--- Trinket and focus slots(see items/trinkets), on a row of their own under the armor and the hands
+-- Trinket slots(see items/trinkets), on a row of their own under the armor and the hands
+-- A focus, tome or shield goes in the off hand instead(see items/offHands), a staff leaves no room for one
 ACCESSORY_SLOTS = {
     {name = "trinket1", label = "Trinket"},
     {name = "trinket2", label = "Trinket"},
-    {name = "focus", label = "Focus"},
 }
+-- Mana shields(a tome's manaShield, see Player:updateShield): a bar over the HP that hits drain first and mana refills
+MANA_SHIELD_DELAY = 2           -- Seconds after a hit before the shield starts refilling
+-- Held items(see Player:updateHeld, Humanoid.setHeldPose): how the hands hold them. angle is degrees forward from the
+-- arm, stand holds it straight up, slide moves the hand along it(art pixels), lift and bob float it over the hand,
+-- step bobs it with the steps, front draws it over the torso
+-- arm and elbow bend the arm(degrees forward from hanging down, then the forearm forward from the upper arm): walking
+-- the arm stays bent instead of swinging, casting it is the off arm's pose
+HELD_POSES = {
+    walk = {
+        wand = {angle = 50},
+        -- Like a cane: straight up, gripped near the top, the hand forward, lifted with every step
+        staff = {stand = true, arm = 10, elbow = 75, slide = 5, step = 1.5},
+        focus = {lift = 4, bob = 0.6}, tome = {lift = 1},
+        shield = {front = true, arm = 10, elbow = 90, lift = 1},    -- Held up in front, forearm level
+    },
+    cast = {
+        wand = {angle = 0}, staff = {angle = 0, slide = 10},      -- Thrust with the hand down the middle
+        -- Held well forward and in front of the body, so they clear the torso from the far arm too
+        focus = {lift = 6, bob = 1, arm = 85, front = true}, tome = {lift = 1, bob = 0.5, arm = 85, front = true},
+        shield = {front = true, arm = 25, elbow = 95, lift = 2},  -- Raised higher, up toward the face
+    },
+}
+STAFF_RAISE = 150               -- Degrees forward from hanging down the staff arm is raised to while the circle builds
+STAFF_GRIP = 15                 -- Degrees the other hand is below the staff arm, holding the staff further down
+BLOCK_COLOR = {0.95, 0.85, 0.5} -- The "Blocked" popup over the player when a shield stops a hit
+-- Popups(see world_utils/popups): short words over the world that rise and fade
+POPUP_TIME = 0.8                -- Seconds one lasts
+POPUP_RISE = 1.5 * TILE_SIZE    -- Pixels it rises a second
+POPUP_SCALE = 1                 -- Of the pixel font
 BARE_HANDS_DIG_CAP = 10         -- Hardest block a spell can damage without a wand or staff, below 10(dirt, sand, snow, sandstone, not stone)
 OFF_HAND_SHARE = 0.5            -- How much of what it does on its own an off hand wand adds to the main one(was 1: two wands beat one with no trade-off)
 -- What the tool kind does to every spell before its parts: wands are faster and weaker, staves slower and stronger

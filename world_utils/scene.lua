@@ -120,7 +120,11 @@ function loadScene(worldName)
     end
     local equipmentData = readData(folder .. "/" .. EQUIPMENT_FILENAME)
     if equipmentData ~= nil then
-        player.equipment = Equipments.fromData(equipmentData)
+        local leftover
+        player.equipment, leftover = Equipments.fromData(equipmentData)
+        for i, stack in ipairs(leftover) do
+            Inventories.add(player.inventory, stack.item, stack.count)     -- A focus that had no off hand to go to
+        end
         player.statsDirty = true    -- The armor adds to the stats
     end
 end

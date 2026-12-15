@@ -2,12 +2,14 @@ local lovebone = require "libraries.love-bone.lovebone"
 local Animateable = require "animations.animateable"
 local Animation = require "animations.animation"
 
--- The body plan the player and humanoid enemies share: a torso with a head, two legs and two hands
+-- The body plan the player and humanoid enemies share: a torso with a head, two legs and two arms, each arm an upper
+-- arm(the "hand" bones, what poses turn) and a forearm that bends at the elbow(straight unless a pose bends it)
 -- With a skin, every part is a piece of one skin sheet(assets/art*/skins/<skin>.png, laid out like SHEET)
 -- Without one, head, torso and legs are white, the right hand blue and the left hand red
 local Humanoid = {}
 
-Humanoid.BONES = {"head", "torso", "right_hand", "left_hand", "right_leg", "left_leg"}
+Humanoid.BONES = {"head", "torso", "right_hand", "left_hand", "right_forearm", "left_forearm", "right_leg", "left_leg"}
+Humanoid.FOREARM_OF = {right_hand = "right_forearm", left_hand = "left_forearm"}
 
 -- Skin sheet layout, the same for every humanoid skin(humanoid_template.png in the art folder shows it)
 -- Written at the 16 pixel layout and made ART_UNIT times bigger for the art in use(a 32 pixel skin sheet is 58 x 26)
@@ -15,7 +17,9 @@ Humanoid.BONES = {"head", "torso", "right_hand", "left_hand", "right_leg", "left
 Humanoid.SHEET = {
     head = {x = 0, y = 0, w = 10, h = 10, pivot = {5, 10}},     -- Neck at the bottom
     torso = {x = 10, y = 0, w = 10, h = 12, pivot = {5, 0}},    -- Hangs from the neck
-    arm = {x = 20, y = 0, w = 4, h = 13, pivot = {2, 1}},       -- Shoulder at the top
+    -- The arm, cut at the elbow: the upper arm hangs from the shoulder, the forearm from the elbow
+    upperArm = {x = 20, y = 0, w = 4, h = 7, pivot = {2, 1}},   -- Shoulder at the top
+    forearm = {x = 20, y = 7, w = 4, h = 6, pivot = {2, 0}},    -- Elbow at the top
     leg = {x = 24, y = 0, w = 5, h = 9, pivot = {2.5, 0}},      -- Hip at the top
 }
 for part, p in pairs(Humanoid.SHEET) do
@@ -26,9 +30,36 @@ Humanoid.ART_SCALE = ART_SCREEN     -- Screen pixels per art pixel, the same as 
 Humanoid.FAR_SHADE = 0.7    -- The far arm and leg are drawn darker, they are behind the body
 Humanoid.LIE_LIFT = 8       -- Pixels a body lying down is raised, about half the torso width
 
-local PART_OF = {head = "head", torso = "torso", right_hand = "arm", left_hand = "arm", right_leg = "leg", left_leg = "leg"}
+-- Held items: side views on one sheet(assets/art*/held.png), laid out at the 16 pixel layout like SHEET and drawn
+-- pointing right. They ride on the arms as extra attachments(see setHeld), so they move, mirror and layer with their arm
+-- An along piece runs out of the hand like the arm goes on: left is where it starts along the item from the grip,
+-- the rod first and its core and cap further out. An upright piece(focus, tome, shield) is placed by its center and
+-- stays upright whatever the arm does
+Humanoid.HELD = {
+    wandRod = {x = 0, y = 0, w = 10, h = 3, left = -1},
+    wandCore = {x = 10, y = 0, w = 3, h = 3, left = 8},
+    wandCap = {x = 13, y = 0, w = 2, h = 3, left = 11},
+    staffRod = {x = 0, y = 4, w = 22, h = 3, left = -19},    -- Held near the top, like a cane
+    staffCore = {x = 22, y = 4, w = 4, h = 4, left = 2},
+    staffTip = {x = 26, y = 4, w = 3, h = 4, left = 5},
+    focus = {x = 0, y = 9, w = 6, h = 6, upright = true},
+    tome = {x = 6, y = 9, w = 10, h = 6, upright = true},
+    shield = {x = 16, y = 8, w = 6, h = 11, upright = true},
+}
+for name, p in pairs(Humanoid.HELD) do
+    p.x, p.y, p.w, p.h = p.x * ART_UNIT, p.y * ART_UNIT, p.w * ART_UNIT, p.h * ART_UNIT
+    p.left = p.left and p.left * ART_UNIT
+end
+-- The main item is always in the right arm and the off hand item in the left, a right handed body: facing right
+-- the main item is behind the body and the off hand item in front
+Humanoid.HELD_ARMS = {main = "right_forearm", off = "left_forearm"}    -- Held at the hand, the end of the forearm
+Humanoid.HELD_BOB_SPEED = 3     -- Radians a second a floating item(a focus, a tome) bobs at
+
+local PART_OF = {head = "head", torso = "torso", right_hand = "upperArm", left_hand = "upperArm", right_forearm = "forearm",
+    left_forearm = "forearm", right_leg = "leg", left_leg = "leg"}
 
 local skins = {}    -- Skin sheet images by name, shared by every humanoid wearing that skin
+local heldSheet = nil   -- The held items sheet, loaded the first time something is held
 
 local function skinImage(skin)
     if skins[skin] == nil then
@@ -55,7 +86,8 @@ local function buildSkinned(anim, skin)
     local sheet = Humanoid.SHEET
     local image = skinImage(skin)
     local torsoLength = (sheet.torso.h - sheet.torso.pivot[2]) * S
-    local shoulder = sheet.arm.pivot[2] * S
+    local shoulder = sheet.upperArm.pivot[2] * S
+    local elbow = (sheet.upperArm.h - sheet.upperArm.pivot[2]) * S      -- Shoulder to elbow
     local function visual(bone)
         return skinVisual(image, PART_OF[bone])
     end
@@ -65,10 +97,13 @@ local function buildSkinned(anim, skin)
     anim:addBone("left_leg", "torso", 3, {torsoLength, 0}, nil, nil, nil, visual("left_leg"))
     anim:addBone("right_hand", "torso", 1, {shoulder, 0}, nil, nil, nil, visual("right_hand"))
     anim:addBone("left_hand", "torso", 4, {shoulder, 0}, nil, nil, nil, visual("left_hand"))
+    anim:addBone("right_forearm", "right_hand", 1, {elbow, 0}, nil, nil, nil, visual("right_forearm"))
+    anim:addBone("left_forearm", "left_hand", 4, {elbow, 0}, nil, nil, nil, visual("left_forearm"))
 
     anim.feetDrop = torsoLength + (sheet.leg.h - sheet.leg.pivot[2]) * S    -- Neck to feet
     anim.mirrorable = true
-    return (sheet.arm.h - sheet.arm.pivot[2]) * S
+    anim.forearmLength = (sheet.forearm.h - sheet.forearm.pivot[2]) * S     -- Elbow to hand tip
+    return elbow + anim.forearmLength
 end
 
 
@@ -83,19 +118,23 @@ local function buildPlain(anim, width, height)
     local handHeight = torsoHeight * 4 / 3
     local handWidth = legWidth
 
-    local leftHandData = love.image.newImageData(handHeight, handWidth)
+    local half = handHeight / 2     -- Upper arm and forearm
+    local leftHandData = love.image.newImageData(half, handWidth)
     leftHandData:mapPixel(fullRed)
-    local rightHandData = love.image.newImageData(handHeight, handWidth)
+    local rightHandData = love.image.newImageData(half, handWidth)
     rightHandData:mapPixel(fullBlue)
 
     anim:addBone("torso", nil, 2, {0, 0}, torsoWidth, torsoHeight)
     anim:addBone("head", "torso", 2, {-headHeight, 0}, headWidth, headHeight)
     anim:addBone("right_leg", "torso", 1, {torsoHeight, 0}, legWidth, legHeight)
     anim:addBone("left_leg", "torso", 3, {torsoHeight, 0}, legWidth, legHeight)
-    anim:addBone("right_hand", "torso", 1, {0, 0}, handWidth, handHeight, rightHandData)
-    anim:addBone("left_hand", "torso", 4, {0, 0}, handWidth, handHeight, leftHandData)
+    anim:addBone("right_hand", "torso", 1, {0, 0}, handWidth, half, rightHandData)
+    anim:addBone("left_hand", "torso", 4, {0, 0}, handWidth, half, leftHandData)
+    anim:addBone("right_forearm", "right_hand", 1, {half, 0}, handWidth, half, rightHandData)
+    anim:addBone("left_forearm", "left_hand", 4, {half, 0}, handWidth, half, leftHandData)
 
     anim.feetDrop = torsoHeight + legHeight
+    anim.forearmLength = half
     return handHeight
 end
 
@@ -116,6 +155,8 @@ function Humanoid.build(width, height, skin)
     for i, bone in ipairs(Humanoid.BONES) do
         anim:SetAttachment(bone)
     end
+    anim.handLength = handLength    -- Shoulder to hand tip with the arm straight
+    anim.held = {}      -- What each hand holds and how(see setHeld, setHeldPose)
     anim.shade = {}     -- Brightness per bone, the far limbs are darker(see face)
     anim.tint = {1, 1, 1}
     anim.alpha = 1
@@ -151,6 +192,38 @@ local function applyColors(anim)
         local shade = anim.shade[bone] or 1
         anim.attachments[bone]:SetColor(shade * tint[1], shade * tint[2], shade * tint[3], anim.alpha)
     end
+    -- Held items in the color of their part, shaded with their arm
+    for slot, held in pairs(anim.held or {}) do
+        local shade = anim.shade[Humanoid.HELD_ARMS[slot]] or 1
+        for i, part in ipairs(held.parts) do
+            local c = part.tint
+            part.attachment:SetColor(shade * tint[1] * c[1], shade * tint[2] * c[2], shade * tint[3] * c[3], anim.alpha)
+        end
+    end
+end
+
+
+local function placeHeld(anim)
+    -- Held items mirrored to the way the body faces and layered with their arm: just over it, or over the torso
+    -- for an item held in front of the body(a shield), even in the far arm
+    local S = Humanoid.ART_SCALE
+    local left = anim.facing == "left"
+    for slot, held in pairs(anim.held or {}) do
+        local armLayer = anim.bones[Humanoid.HELD_ARMS[slot]]:GetLayer()
+        local base = 0.5
+        if held.pose.front then
+            base = math.max(0.5, anim.bones["torso"]:GetLayer() + 0.5 - armLayer)
+        end
+        for i, part in ipairs(held.parts) do
+            part.attachment:SetLayerOffset(base + i * 0.01)     -- A core over its rod
+            -- Along pieces turn with the arm, so mirroring flips them across it, upright ones flip sideways
+            if part.upright then
+                part.visual:SetScale(left and -S or S, S)
+            else
+                part.visual:SetScale(S, left and -S or S)
+            end
+        end
+    end
 end
 
 
@@ -174,7 +247,14 @@ function Humanoid.face(anim, direction)
     end
     anim.shade[far .. "_hand"], anim.shade[far .. "_leg"] = Humanoid.FAR_SHADE, Humanoid.FAR_SHADE
     anim.shade[near .. "_hand"], anim.shade[near .. "_leg"] = 1, 1
+    -- A forearm goes with its upper arm, a hair over it so the elbow overlaps the same way every frame
+    for arm, forearm in pairs(Humanoid.FOREARM_OF) do
+        anim.bones[forearm]:SetLayer(anim.bones[arm]:GetLayer() + 0.1)
+        anim.shade[forearm] = anim.shade[arm]
+    end
+    anim.facing = direction
     applyColors(anim)
+    placeHeld(anim)
 
     -- Skin art is drawn facing right, mirrored around each bone to face left(the skeleton angles stay the same)
     if anim.mirrorable then
@@ -182,6 +262,112 @@ function Humanoid.face(anim, direction)
         local sx = direction == "left" and -S or S
         for i, bone in ipairs(Humanoid.BONES) do
             anim.attachments[bone]:GetVisual():SetScale(sx, S)
+        end
+    end
+end
+
+
+local function heldImage()
+    if heldSheet == nil then
+        heldSheet = artImage(ART_FOLDER .. "held.png")
+    end
+    return heldSheet
+end
+
+
+function Humanoid.setHeld(anim, slot, pieces)
+    -- What a hand holds(slot "main" or "off", see HELD_ARMS): a list of {piece = a name in HELD, tint}, drawn in order
+    -- (the rod under its core), nil or {} for nothing. The pose it is held in stays(see setHeldPose)
+    local bone = Humanoid.HELD_ARMS[slot]
+    local held = anim.held[slot] or {pose = {angle = 0}}
+    local onArm = anim.actor.Attachments[bone]
+    for i, part in ipairs(held.parts or {}) do
+        onArm[part.name] = nil      -- The old pieces come off the arm
+    end
+    held.parts = {}
+    for i, info in ipairs(pieces or {}) do
+        local p = Humanoid.HELD[info.piece]
+        local image = heldImage()
+        local visual = lovebone.newVisual(image, p.x, p.y, p.w, p.h, image:getDimensions())
+        if p.upright then
+            visual:SetOrigin(p.w / 2, p.h / 2)
+        else
+            visual:SetOrigin(-p.left, p.h / 2)      -- The grip is at the hand tip
+        end
+        local attachment = lovebone.newAttachment(visual)
+        local name = "held_" .. slot .. "_" .. i
+        anim.actor:SetAttachment(bone, name, attachment)
+        table.insert(held.parts, {name = name, attachment = attachment, visual = visual, upright = p.upright,
+            tint = info.tint or {1, 1, 1},
+            reach = not p.upright and (p.left + p.w) * Humanoid.ART_SCALE or 0})     -- Grip to its far end
+    end
+    anim.held[slot] = held
+    applyColors(anim)
+    placeHeld(anim)
+end
+
+
+function Humanoid.heldReach(anim, slot, pose)
+    -- How far past the hand tip an along item held in pose ends(the tip of a wand or staff), 0 for nothing or
+    -- an upright item. pose is the one it will be held in(the cast pose), its slide counts
+    local held = anim.held[slot]
+    local reach = 0
+    for i, part in ipairs(held and held.parts or {}) do
+        reach = math.max(reach, part.reach)
+    end
+    if reach > 0 and pose ~= nil then
+        reach = reach + (pose.slide or 0) * ART_UNIT * Humanoid.ART_SCALE
+    end
+    return reach
+end
+
+
+function Humanoid.setHeldPose(anim, slot, pose)
+    -- How a hand holds its item: angle is degrees forward from the arm for along pieces(0 goes on like the arm, 90
+    -- points forward from a hanging arm), stand points one straight up whatever the arm does(a staff like a cane)
+    -- slide moves it along itself by art pixels(the hand further down a staff), lift is art pixels it sits above the
+    -- hand, bob how far a floating item goes up and down, step how far it goes up and down with the steps(see stride),
+    -- front draws it over the torso(a shield)
+    local held = anim.held[slot]
+    if held == nil then
+        return
+    end
+    local front = held.pose.front
+    held.pose = pose
+    if (pose.front or false) ~= (front or false) then
+        placeHeld(anim)
+    end
+end
+
+
+function Humanoid.updateHeld(anim, time)
+    -- Places held items for this frame, after the rig update(the arm angles come from the pose it worked out)
+    -- An along piece turns with its arm, an upright one is turned back to stand up. Both can then be lifted straight up
+    -- anim.stride is the walk cycle in radians while walking(nil standing), what a held item steps with
+    local transformer = anim.actor:GetTransformer()
+    local forward = anim.facing == "left" and 1 or -1      -- Turning the arm's way this far points it forward
+    local unit = ART_UNIT * Humanoid.ART_SCALE              -- Screen pixels per art pixel of the 16 pixel layout
+    for slot, held in pairs(anim.held) do
+        local armAngle = transformer:GetAngle(Humanoid.HELD_ARMS[slot])
+        local pose = held.pose
+        local up = (pose.lift or 0) + (pose.bob or 0) * math.sin(time * Humanoid.HELD_BOB_SPEED)
+        if pose.step and anim.stride then
+            up = up + pose.step * math.sin(anim.stride) ^ 2   -- Up and down twice a cycle, once a step
+        end
+        up = up * unit
+        local rotation      -- Of each piece against the arm
+        if pose.stand then
+            rotation = -math.pi / 2 - armAngle      -- Pointing up the screen
+        else
+            rotation = forward * math.rad(pose.angle or 0)
+        end
+        local slide = (pose.slide or 0) * unit
+        -- From the hand tip: along the item by slide, then straight up(world up turned into the arm's frame)
+        local x = anim.forearmLength + slide * math.cos(rotation) - up * math.sin(armAngle)
+        local y = slide * math.sin(rotation) - up * math.cos(armAngle)
+        for i, part in ipairs(held.parts) do
+            part.attachment:SetRotation(part.upright and -armAngle or rotation)
+            part.attachment:SetTranslation(x, y)
         end
     end
 end

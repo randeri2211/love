@@ -1,6 +1,6 @@
 -- Loot and gear tests: started with --test the game loads its registries, runs these and quits(exit code 1 when any
 -- fails). No world is loaded: where code reads the map or the player, a stand-in is put there for the test and taken
--- away after. Covers structure loot bands, drops, sets, trinkets and focuses, rod traits, gear events, echo marks,
+-- away after. Covers structure loot bands, drops, sets, trinkets, off hand items(focuses, tomes, shields), rod traits, gear events, echo marks,
 -- icons and that every item a recipe, process or loot table names exists
 local Structures = require "world_utils.structures"
 local Equipments = require "items.equipments"
@@ -265,7 +265,7 @@ function Tests.accessories()
         return Equipments.casting(equipment({trinket1 = item})).spells
     end
     local function focus(item)
-        return Equipments.casting(equipment({focus = item}))
+        return Equipments.casting(equipment({offHand = item}))
     end
 
     local p = cast(mods("GelRing"), "Bullet", {bounces = 0})
@@ -297,7 +297,100 @@ function Tests.accessories()
     check("Thorn Charm: thorns when hurt", #Equipments.casting(equipment({trinket1 = "ThornCharm"})).events.hurt == 1)
     check("Echo Charm: echo sight", Equipments.has(equipment({trinket2 = "EchoCharm"}), "echoSight"))
     check("no echo sight without it", not Equipments.has(equipment({trinket2 = "GelRing"}), "echoSight"))
-    check("focus slot effects count for flags", Equipments.has(equipment({focus = {item = "EchoCharm", count = 1}}), "echoSight"))
+end
+
+
+-- ----------------------------------------------------------------------------------------------------------------
+function Tests.offHand()
+    section = "off hand"
+    local function wand(rod) return Tools.build("Wand", {rod or "OakRod", "WoodenCore", "WoodenCap"}) end
+    local staff = Tools.build("Staff", {"LargeOakRod", "WoodenCore", "WoodenCore", "WoodenTip"})
+    local function fits(slot, item, worn)
+        return (Equipments.fits(slot, type(item) == "table" and item or {item = item, count = 1}, equipment(worn or {})))
+    end
+    check("no focus slot anymore", (function()
+        for i, slot in ipairs(ACCESSORY_SLOTS) do if slot.name == "focus" then return false end end
+        return true end)())
+    for _, item in ipairs({"SiphonFocus", "WardingTome", "WoodenShield"}) do
+        check(item .. " goes in the off hand next to a wand", fits("offHand", item, {mainHand = wand()}))
+        check(item .. " goes in the off hand with empty hands", fits("offHand", item))
+        check(item .. " not next to a staff", not fits("offHand", item, {mainHand = staff}))
+        check(item .. " not in the main hand", not fits("mainHand", item))
+        check(item .. " not in a trinket slot", not fits("trinket1", item))
+    end
+    check("a staff needs the off hand empty", not fits("mainHand", staff, {offHand = "WoodenShield"}))
+    check("a second wand still fits", fits("offHand", wand("PineRod"), {mainHand = wand()}))
+    check("trinkets dont go in the off hand", not fits("offHand", "GelRing", {mainHand = wand()}))
+
+    -- Shields: defense, max HP, regen and block through the real combat stats
+    local function player(worn)
+        local stats = {}
+        for i, stat in ipairs(require("components.stats.levels").STATS) do stats[stat] = 0 end
+        local p = setmetatable({stats = stats, equipment = equipment(worn),
+            hpBar = {currentHP = BASE_HP, maxHP = BASE_HP, baseMaxHP = BASE_HP, baseRegen = 0, regen = 0},
+            manaBar = {currentMana = 100, maxMana = 100, baseMaxMana = BASE_MANA, baseManaRegen = BASE_MANA_REGEN, manaRegen = 1},
+            movement = {maxSpeed = 1, baseMaxSpeed = 1, jumpHeight = 1, baseJumpHeight = 1},
+            selfBuff = function() return 1 end, selfHit = function() end,
+            body = {getWorldCenter = function() return 0, 0 end}}, {__index = require("entities.player")})
+        p.combatStats = require("components.stats.combatStats")(p)
+        return p
+    end
+    local shielded = player({offHand = "CopperShield"})
+    check("Copper Shield +20 max HP", shielded.hpBar.maxHP == BASE_HP + 20, shielded.hpBar.maxHP)
+    check("Copper Shield +0.3 HP regen", near(shielded.hpBar.regen, 0.3), shielded.hpBar.regen)
+    check("Copper Shield 8% block", near(shielded.combatStats.blockChance, 0.08))
+    check("Copper Shield defense 4", shielded.combatStats.defense == 4, shielded.combatStats.defense)
+    check("no block without a shield", player({}).combatStats.blockChance == 0)
+
+    -- Blocking: a roll under the chance stops the whole hit
+    local realRandom = love.math.random
+    local Popups = require "world_utils.popups"
+    local realAdd, shown = Popups.add, {}
+    Popups.add = function(text) table.insert(shown, text) end
+    love.math.random = function() return 0 end
+    local hp = shielded.hpBar.currentHP
+    shielded:damage(30)
+    check("a blocked hit does no damage", shielded.hpBar.currentHP == hp)
+    check("a blocked hit shows Blocked", #shown == 1 and shown[1] == "Blocked", shown[1])
+    love.math.random = function() return 0.99 end
+    shielded:damage(30)
+    check("an unblocked hit lands", shielded.hpBar.currentHP < hp)
+    check("an unblocked hit shows nothing", #shown == 1)
+    love.math.random = realRandom
+    Popups.add = realAdd
+
+    -- The mana shield: fills from mana after the delay, takes hits before the HP
+    local warded = player({offHand = "WardingTome"})
+    check("the tome gives a mana shield", warded.combatStats.manaShield ~= nil and warded.combatStats.manaShield.max == 25)
+    warded:updateShield(0)
+    check("the shield starts empty", warded.shield.current == 0)
+    for i = 1, 40 do warded:updateShield(0.1) end
+    check("it fills to 25 in 4 seconds", near(warded.shield.current, 25), warded.shield.current)
+    check("filling took 25 mana", near(warded.manaBar.currentMana, 75), warded.manaBar.currentMana)
+    warded:damage(10)
+    check("a hit drains the shield first", near(warded.shield.current, 15) and warded.hpBar.currentHP == BASE_HP, warded.shield.current)
+    warded:damage(20)
+    check("past the shield it reaches the HP", warded.shield.current == 0 and near(warded.hpBar.currentHP, BASE_HP - 5), warded.hpBar.currentHP)
+    warded:updateShield(1)
+    check("no refill right after a hit", warded.shield.current == 0)
+    warded:updateShield(1.5)
+    warded:updateShield(0.5)
+    check("it refills after the delay", warded.shield.current > 0, warded.shield.current)
+    warded.manaBar.currentMana = 1
+    warded.shield.current = 0
+    warded:updateShield(1)
+    check("no mana, no more shield", near(warded.shield.current, 1) and near(warded.manaBar.currentMana, 0), warded.shield.current)
+    warded.combatStats.manaShield = nil
+    warded:updateShield(0.1)
+    check("taking the tome off takes the shield", warded.shield == nil)
+
+    -- Saves from before: a focus in the old focus slot moves to the off hand, or to the bag when a wand is there
+    local moved = Equipments.fromData({focus = {item = "EmberFocus", count = 1}})
+    check("an old focus moves to the off hand", moved.offHand and moved.offHand.item == "EmberFocus")
+    local kept, leftover = Equipments.fromData({mainHand = wand(), offHand = wand("PineRod"), focus = {item = "EmberFocus", count = 1}})
+    check("with two wands it goes back to the bag", kept.offHand.item == "Wand" and #leftover == 1 and leftover[1].item == "EmberFocus")
+    local _, none = Equipments.fromData({})
+    check("nothing left over from a new save", #none == 0)
 end
 
 
@@ -368,7 +461,7 @@ function Tests.events()
     check("no source, no thorns", #hits == 1)
 
     -- Siphon Focus: mana on a hit, then the cooldown
-    local siphon = setmetatable({combatStats = {gearEvents = Equipments.casting(equipment({focus = "SiphonFocus"})).events},
+    local siphon = setmetatable({combatStats = {gearEvents = Equipments.casting(equipment({offHand = "SiphonFocus"})).events},
         hpBar = {currentHP = 50, maxHP = 100}, manaBar = {currentMana = 10, maxMana = 100}}, {__index = Player})
     GearEvents.fire(siphon, "hit", {damage = 5})
     check("Siphon Focus gives 2 mana on a hit", siphon.manaBar.currentMana == 12, siphon.manaBar.currentMana)
@@ -409,13 +502,83 @@ end
 
 
 -- ----------------------------------------------------------------------------------------------------------------
+function Tests.poses()
+    -- A full cast pose owns the arms: the walk swing(or a jump, which walks too) never adds onto the aim
+    section = "poses"
+    local Humanoid = require "animations.humanoid"
+    local Player = require "entities.player"
+    local Tools = require "items.tools"
+    local wand = Tools.build("Wand", {"OakRod", "WoodenCore", "CopperCap"})
+    for _, setup in ipairs({{"wand", {mainHand = wand}}, {"wand and shield", {mainHand = wand, offHand = {item = "WoodenShield", count = 1}}}}) do
+        local fake = setmetatable({direction = "right", equipment = setup[2], height = PLAYER_HEIGHT}, {__index = Player})
+        fake.anim, fake.handLength = Humanoid.build(PLAYER_WIDTH, PLAYER_HEIGHT, PLAYER_SKIN)
+        fake.walkCycle = 1
+        local transformer = fake.anim.actor:GetTransformer()
+        transformer:SetTransform("player", Humanoid.walk(fake.anim, 1, PLAYER_WALK.right).animation)
+        transformer:SetPower("player", 1)
+        transformer:GetVariables("player").time = 0.25      -- Mid swing, the arms 45 degrees out
+        Player.castSetup(fake)
+        Humanoid.face(fake.anim, "right")
+        fake.castPower = 0
+        Player.updateHeld(fake)
+        Player.castAt(fake, 1, 0)
+        Player.updateHeld(fake)
+        fake.anim.actor:Update(0)
+        local arms = transformer.TransformLocal
+        check("Cast owns the main arm over the walk(" .. setup[1] .. ")",
+            near(arms.right_hand.rotation, fake.castPose.right_hand.rotation),
+            arms.right_hand.rotation .. " vs " .. fake.castPose.right_hand.rotation)
+        check("Cast owns the off arm over the walk(" .. setup[1] .. ")",
+            near(arms.left_hand.rotation, fake.castPose.left_hand.rotation) and
+            near(arms.left_forearm.rotation, fake.castPose.left_forearm.rotation),
+            arms.left_hand.rotation .. " vs " .. fake.castPose.left_hand.rotation)
+    end
+end
+
+
+function Tests.origins()
+    -- Spells start at the tip of what the hands hold: further out for a wand, further still for a staff, between two
+    -- wands for two, and between the bare hands for none
+    section = "origins"
+    local Humanoid = require "animations.humanoid"
+    local Player = require "entities.player"
+    local Tools = require "items.tools"
+    local wand = Tools.build("Wand", {"OakRod", "WoodenCore", "CopperCap"})
+    local staff = Tools.build("Staff", {"LargeOakRod", "WoodenCore", "WoodenCore", "CopperTip"})
+    local function reach(equipment)
+        local fake = setmetatable({direction = "", equipment = equipment, height = PLAYER_HEIGHT,
+            body = {getWorldCenter = function() return 0, 0 end}}, {__index = Player})
+        fake.anim, fake.handLength = Humanoid.build(PLAYER_WIDTH, PLAYER_HEIGHT, PLAYER_SKIN)
+        Player.castSetup(fake)
+        Humanoid.face(fake.anim, "right")
+        fake.castPower = 0
+        Player.updateHeld(fake)
+        local x, y = Player.castOrigin(fake, 1, 0)
+        return x, fake.handLength, y - Humanoid.rootY(fake.anim, 0, PLAYER_HEIGHT)
+    end
+    local bare, hand, bareY = reach({})
+    local one, _, oneY = reach({mainHand = wand})
+    local two, _, twoY = reach({mainHand = wand, offHand = wand})
+    local staffX, _, staffY = reach({mainHand = staff})
+    local shield = reach({mainHand = wand, offHand = {item = "WoodenShield", count = 1}})
+    check("Bare hands start between the hands", near(bare, hand * math.cos(CAST_HAND_SPREAD)) and near(bareY, 0), bare)
+    check("A wand starts past the hand", one > hand + 1, one .. " vs hand " .. hand)
+    check("A lone wand points straight at the aim", near(oneY, 0), oneY)
+    -- Two wands spread evenly to both sides: on the aim line, a little short of one wand straight out
+    check("Two wands start between their tips", near(two, one * math.cos(CAST_HAND_SPREAD)) and near(twoY, 0), twoY)
+    check("A staff starts further out than a wand, straight on", staffX > one and near(staffY, 0), staffX)
+    check("A shield doesnt move a wand's start", near(shield, one), shield)
+end
+
+
 function Tests.graph()
     section = "item graph"
     local ok, data = pcall(require("tools.lootGraph.dump").data)
     check("the export runs", ok, data)
     if ok then
         for _, name in ipairs({"BoneChestplate", "GelRing", "CinderCharm", "RimeCharm", "BlightCharm", "GhoulCharm",
-                "ThornCharm", "EchoCharm", "SiphonFocus", "ArcaneInk", "CactusRod"}) do
+                "ThornCharm", "EchoCharm", "SiphonFocus", "ArcaneInk", "CactusRod", "WardingTome", "ArcaneTome", "WoodenShield",
+                "CopperShield", "IronShield"}) do
             local item = data.items[name]
             check(name .. " is in the graph with an icon and tooltip", item ~= nil and item.icon ~= nil and item.tooltip ~= nil)
         end
@@ -428,7 +591,7 @@ end
 
 
 function Tests.run()
-    for _, name in ipairs({"registry", "chests", "drops", "sets", "accessories", "rods", "events", "echo", "graph"}) do
+    for _, name in ipairs({"registry", "chests", "drops", "sets", "accessories", "offHand", "rods", "events", "echo", "poses", "origins", "graph"}) do
         local ok, err = pcall(Tests[name])
         if not ok then
             table.insert(failed, name .. ": crashed: " .. tostring(err))

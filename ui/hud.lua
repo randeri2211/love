@@ -20,6 +20,7 @@ local BG_COLOR = {0.06, 0.07, 0.11, 0.85}
 local EDGE_COLOR = {0.6, 0.6, 0.75, 1}
 local HP_COLOR = {0.85, 0.2, 0.25, 1}
 local MANA_COLOR = {0.25, 0.5, 1, 1}
+local SHIELD_COLOR = {0.55, 0.85, 1, 1}     -- A tome's mana shield(see Player:updateShield)
 local XP_COLOR = {LEVEL_COLOR[1] * 0.85, LEVEL_COLOR[2] * 0.75, LEVEL_COLOR[3], 1}
 local TRAIL_COLOR = {1, 1, 1, 0.35}
 local TEXT_COLOR = {1, 1, 1, 0.9}
@@ -203,6 +204,12 @@ function Hud:draw(spellEntry)
     local x, y = MARGIN, MARGIN
     if entity.hpBar ~= nil then
         self:drawBar("hp", x, y, "HP", entity.hpBar.currentHP, entity.hpBar.maxHP, HP_COLOR)
+        y = y + BAR_H + GAP
+    end
+
+    -- The mana shield, between the HP it guards and the mana that refills it
+    if entity.shield ~= nil and entity.shield.max ~= nil then
+        self:drawBar("shield", x, y, "Ward", entity.shield.current, entity.shield.max, SHIELD_COLOR)
         y = y + BAR_H + GAP
     end
 

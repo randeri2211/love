@@ -97,8 +97,12 @@ local function combatStats(entity)
 
     -- Constitution
     local constitutionMaxHPModifier = CONSTITUTION_HP
-    entity.hpBar.maxHP = entity.hpBar.baseMaxHP + constitutionMaxHPModifier * stats.constitution
-    entity.hpBar.regen = entity.hpBar.baseRegen + CONSTITUTION_HP_REGEN * stats.constitution
+    entity.hpBar.maxHP = entity.hpBar.baseMaxHP + constitutionMaxHPModifier * stats.constitution + (bonus.hp or 0)
+    entity.hpBar.regen = entity.hpBar.baseRegen + CONSTITUTION_HP_REGEN * stats.constitution + (bonus.hpRegen or 0)
+
+    -- Shields(see items/offHands): a chance to block a whole hit, and a tome's mana shield(see Player:updateShield)
+    combatStats.blockChance = math.min(bonus.block or 0, 0.75)
+    combatStats.manaShield = entity.equipment and Equipments.manaShield(entity.equipment)
 
     -- Clamp values(negative stats can only lower values down to these minimums)
     combatStats.cooldownReduction = clampValue(combatStats.cooldownReduction, MIN_COOLDOWN_REDUCTION, MAX_COOLDOWN_REDUCTION)

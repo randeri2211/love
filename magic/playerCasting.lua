@@ -90,7 +90,7 @@ local function step(caster, cast, dt)
     cast.clock = cast.clock + dt
     local dx, dy = PlayerCasting.aim(caster, cast.aim)
     if caster.castAt ~= nil then
-        caster:castAt(dx, dy)       -- Hands up toward the circle while it builds
+        caster:castAt(dx, dy, "build")      -- Hands up toward the circle while it builds(a staff is raised)
     end
     if cast.clock < cast.timeline.total then
         return

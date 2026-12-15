@@ -44,7 +44,8 @@ function ItemTooltip.lines(stack)
         end
     end
     if lines == nil and item ~= nil and item.effect ~= nil then
-        lines = {{text = item.trinket and "Trinket" or "Focus"}}
+        -- Off hand items say what they are(Focus, Tome, Shield) and where they go
+        lines = {{text = item.trinket and "Trinket" or ((item.offHand or "Focus") .. ", off hand")}}
         for i, text in ipairs(item.effect.text or {}) do
             table.insert(lines, {text = text, good = true})
         end

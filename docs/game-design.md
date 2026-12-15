@@ -219,10 +219,40 @@ Several ores at different depths with different hardnesses. Copper, Iron, Gold, 
   Tanning Table's, Woodworking sets are about Bullets). The first of the **in-between items**:
   every mob drop makes something between two tiers with a trait of its own (like the Slime Core).
 
+### Off hand items (Done)
+The off hand holds **one** of: a second wand, a **focus** (spell augmentations), a **tome** (mana shield) or a
+**shield** (health). A staff takes both hands, so none of them (`items/offHands`, `Equipments.fits`).
+- **Tomes:** `manaShield = {max, rate, cost}`, a **Ward** bar under the HP that hits drain first (after armor), refilled
+  `rate` a second for `cost` mana a point, 2 seconds (`MANA_SHIELD_DELAY`) after the last hit (`Player:updateShield`).
+  **Tome of Warding** (Woodworking, 4 blank scrolls and 4 slime gel): 25 shield, 8 a second, 1 mana a point. **Arcane
+  Tome** (Woodworking, 4 blank scrolls and 6 arcane dust, iron tier): 50 shield, 12 a second, 0.8 mana a point.
+- **Shields:** defense like armor, `hp` max HP, `hpRegen` HP a second, `block` a chance to stop a whole hit (capped at
+  75%). **Wooden** (12 oak): 2 defense, +10 HP, +0.2/s, 5%. **Copper** (Forge, 6 copper bars, 4 oak): 4, +20, +0.3, 8%.
+  **Iron** (Forge, 6 iron bars, 4 oak): 6, +30, +0.5, 12%.
+- Tome and shield icons are placeholders (new cells in items.png).
+
+### Held items (Done, placeholder art)
+The wand or staff and the off hand item show on the player (`Humanoid.setHeld`, `Player:updateHeld`): side views on
+`assets/art*/held.png`, riding on the arm bones as extra attachments so they move, mirror and layer with their arm.
+- **The main item is in the right arm** (a right handed body): facing right it is behind the body, the off hand item
+  in front. Wands and staves are drawn from their parts, each in its part's color.
+- **Arms bend at the elbow:** every humanoid arm is an upper arm and a forearm (the skin's arm cut at the elbow), held
+  items ride on the forearm. Poses that leave the forearm out keep the arm straight, so enemies are unchanged.
+- **Always shown,** held while walking (`HELD_POSES.walk`), posed while casting (`HELD_POSES.cast`): the wand
+  points at the target, a focus floats above the raised off hand and bobs, a tome hovers open in front.
+- **Shield:** held up in front at chest height, the elbow bent so the forearm is level, raised higher while casting;
+  drawn over the torso on both sides. That arm keeps the pose instead of swinging (a "hold" pose over the walk).
+- **Staff:** walking it is a cane, straight up and gripped near the top, the hand forward, lifted off the ground with
+  every step. Casting it is raised up and forward while the circle builds (`STAFF_RAISE`) and thrust at the target
+  when the spell goes off, the hand further down it, the other hand lower still (`STAFF_GRIP`).
+- Not yet: the character screen preview and enemies don't hold anything (the same `Humanoid` calls would do it).
+
 ### Trinkets and focuses (Done in part)
 More creative bonuses: laser speed and width, area growth rate, Split amplification and so on.
 
-- **Slots:** two trinket slots (two different trinkets) and one focus slot, on a row under the armor and the hands.
+- **Slots:** two trinket slots (two different trinkets), on a row under the armor and the hands. **A focus goes in the
+  off hand** (there is no focus slot anymore), so it takes the place of a second wand, and a staff leaves no room for it.
+  Saves that wore a focus move it to an empty off hand, or back to the bag.
 - **Effects:** sets, trinkets and focuses carry the same kind of effect (`items/sets` explains the format): stats,
   defense, resistances, crit, cast speed, mana cost, cooldown, complexity, mana regen, and **spell modifiers** that change
   a form's (or any form's) params when it is cast, optionally only when the spell has something (`when`, like Fire).

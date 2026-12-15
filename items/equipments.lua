@@ -10,8 +10,8 @@ local Equipments = {}
 
 function Equipments.fits(slotName, stack, equipment)
     -- True when a stack can go in a slot, or false and why not
-    -- Armor only goes in its own slot, the main hand takes a wand or a staff, the off hand a wand next to a wand
-    -- A staff takes both hands, so it needs the off hand empty
+    -- Armor only goes in its own slot, the main hand takes a wand or a staff, the off hand a wand next to a wand or
+    -- an off hand item(a focus, tome or shield, see items/offHands). A staff takes both hands, so it needs the off hand empty
     if not stack then
         return false
     end
@@ -19,9 +19,17 @@ function Equipments.fits(slotName, stack, equipment)
     if item == nil then
         return false
     end
+    if slotName == "offHand" and item.offHand ~= nil then
+        local main = equipment and equipment.mainHand
+        if main and ITEM_REGISTRY[main.item].tool == "Staff" then
+            return false, "The staff takes both hands"
+        end
+        return true
+    end
     if slotName == "mainHand" or slotName == "offHand" then
         if item.tool == nil or not Tools.isValid(stack) then
-            return false, "Only wands and staves go in the hands"
+            return false, slotName == "offHand" and "Only a wand, focus, tome or shield goes in the off hand"
+                or "Only wands and staves go in the hands"
         end
         local other = equipment and equipment[slotName == "mainHand" and "offHand" or "mainHand"]
         if slotName == "mainHand" and item.tool == "Staff" and other then
@@ -29,7 +37,7 @@ function Equipments.fits(slotName, stack, equipment)
         end
         if slotName == "offHand" then
             if item.tool ~= "Wand" then
-                return false, "Only a wand goes in the off hand"
+                return false, "Only a wand, focus, tome or shield goes in the off hand"
             end
             if other and ITEM_REGISTRY[other.item].tool == "Staff" then
                 return false, "The staff takes both hands"
@@ -37,7 +45,7 @@ function Equipments.fits(slotName, stack, equipment)
         end
         return true
     end
-    -- Trinkets in the trinket slots, two different ones, a focus in the focus slot
+    -- Trinkets in the trinket slots, two different ones
     if slotName == "trinket1" or slotName == "trinket2" then
         if not item.trinket then
             return false, "Only trinkets go there"
@@ -48,19 +56,18 @@ function Equipments.fits(slotName, stack, equipment)
         end
         return true
     end
-    if slotName == "focus" then
-        if not item.focus then
-            return false, "Only a focus goes there"
-        end
-        return true
-    end
     return item.armor ~= nil and item.armor.slot == slotName
 end
 
 
 function Equipments.effects(equipment)
-    -- Every effect worn: the trinkets, the focus and the set bonuses turned on(see items/sets for the format)
+    -- Every effect worn: the trinkets, the off hand item(a focus, tome or shield) and the set bonuses turned on
+    -- (see items/sets for the format)
     local list = {}
+    local off = equipment.offHand and ITEM_REGISTRY[equipment.offHand.item]
+    if off and off.offHand ~= nil and off.effect ~= nil then
+        table.insert(list, off.effect)
+    end
     for i, slot in ipairs(ACCESSORY_SLOTS) do
         local stack = equipment[slot.name]
         local item = stack and ITEM_REGISTRY[stack.item]
@@ -105,7 +112,7 @@ end
 
 
 function Equipments.stats(equipment)
-    -- Stats every worn piece adds up to, by stat name, and what the effects add(castSpeed, critChance, critDamage)
+    -- Stats every worn piece adds up to, by stat name, and what the effects add(castSpeed, crits, hp, hpRegen, block)
     local total = {}
     for i, slot in ipairs(ARMOR_SLOTS) do
         local stack = equipment[slot.name]
@@ -119,7 +126,8 @@ function Equipments.stats(equipment)
         for stat, amount in pairs(effect.stats or {}) do
             total[stat] = (total[stat] or 0) + amount
         end
-        for j, key in ipairs({"castSpeed", "critChance", "critDamage"}) do
+        -- And the plain numbers an effect adds(hp, hpRegen and block from shields, see items/offHands)
+        for j, key in ipairs({"castSpeed", "critChance", "critDamage", "hp", "hpRegen", "block"}) do
             if effect[key] ~= nil then
                 total[key] = (total[key] or 0) + effect[key]
             end
@@ -147,6 +155,20 @@ function Equipments.casting(equipment)
         end
     end
     return casting
+end
+
+
+function Equipments.manaShield(equipment)
+    -- The mana shield worn({max, rate, cost}, a tome's, see Player:updateShield), nil without one
+    if equipment == nil then
+        return nil
+    end
+    for i, effect in ipairs(Equipments.effects(equipment)) do
+        if effect.manaShield ~= nil then
+            return effect.manaShield
+        end
+    end
+    return nil
 end
 
 
@@ -201,7 +223,10 @@ end
 
 function Equipments.fromData(data)
     -- Pieces that dont exist anymore or dont fit their slot are left out
+    -- Returns the equipment and the stacks that lost their slot(saves from before focuses went to the off hand),
+    -- for the inventory
     local equipment = Equipment()
+    local leftover = {}
     for i, slot in ipairs(ARMOR_SLOTS) do
         local stack = type(data) == "table" and data[slot.name]
         if type(stack) == "table" and Equipments.fits(slot.name, stack) then
@@ -221,7 +246,16 @@ function Equipments.fromData(data)
             equipment[slot.name] = {item = stack.item, count = 1}
         end
     end
-    return equipment
+    -- The focus slot is gone: a focus worn there goes to an empty off hand, or back to the bag
+    local focus = type(data) == "table" and data.focus
+    if type(focus) == "table" and ITEM_REGISTRY[focus.item] ~= nil then
+        if not equipment.offHand and Equipments.fits("offHand", focus, equipment) then
+            equipment.offHand = {item = focus.item, count = 1}
+        else
+            table.insert(leftover, {item = focus.item, count = 1})
+        end
+    end
+    return equipment, leftover
 end
 
 return Equipments

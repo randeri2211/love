@@ -42,6 +42,11 @@ end
 -- Elemental charms: shards of the elemental zombies set in copper, between the copper and iron tiers(see items/trinkets)
 registerRecipe({output = "CinderCharm", inputs = {{item = "Cinder", count = 4}, {item = "CopperBar", count = 2}},
     station = "Forge", tier = 2, category = "Trinkets"})
+-- Metal shields on an oak frame(see items/offHands)
+registerRecipe({output = "CopperShield", inputs = {{item = "CopperBar", count = 6}, {item = "OakWood", count = 4}},
+    station = "Forge", tier = 2, category = "Off hand"})
+registerRecipe({output = "IronShield", inputs = {{item = "IronBar", count = 6}, {item = "OakWood", count = 4}},
+    station = "Forge", tier = 3, category = "Off hand"})
 registerRecipe({output = "SiphonFocus", inputs = {{item = "ArcaneDust", count = 6}, {item = "IronBar", count = 2}},
     station = "Forge", tier = 3, category = "Trinkets"})
 registerRecipe({output = "EchoCharm", inputs = {{item = "BatWing", count = 4}, {item = "CopperBar", count = 2}},
