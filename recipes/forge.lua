@@ -42,6 +42,8 @@ end
 -- Elemental charms: shards of the elemental zombies set in copper, between the copper and iron tiers(see items/trinkets)
 registerRecipe({output = "CinderCharm", inputs = {{item = "Cinder", count = 4}, {item = "CopperBar", count = 2}},
     station = "Forge", tier = 2, category = "Trinkets"})
+registerRecipe({output = "SiphonFocus", inputs = {{item = "ArcaneDust", count = 6}, {item = "IronBar", count = 2}},
+    station = "Forge", tier = 3, category = "Trinkets"})
 registerRecipe({output = "EchoCharm", inputs = {{item = "BatWing", count = 4}, {item = "CopperBar", count = 2}},
     station = "Forge", tier = 2, category = "Trinkets"})
 registerRecipe({output = "GhoulCharm", inputs = {{item = "CuredFlesh", count = 4}, {item = "CopperBar", count = 2}},

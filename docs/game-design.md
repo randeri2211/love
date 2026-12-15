@@ -244,6 +244,8 @@ More creative bonuses: laser speed and width, area growth rate, Split amplificat
   it. The shard icon is a placeholder (a new cell in items.png).
 - **Blight Charm** (Forge, 4 blight shards and 2 copper bars): +15 poison resistance, poison stacks once more. **Blight
   Shards** drop from Rotting Zombies (caves, 35%).
+- **Siphon Focus** (Forge, 6 arcane dust and 2 iron bars, iron tier): +2 mana when a spell hits (a 0.2 second cooldown,
+  so at most 10 mana a second) and -4 mana regen: mana from fighting instead of waiting (`on.hit` mana).
 - **Thorn Charm** (Woodworking Station, 6 cactus and 2 bones, basic tier): deals back 50% of the damage the wearer takes
   (after armor) to whoever did it: a touch, an arrow's archer, an enemy spell's caster (`on.hurt` thorns).
 

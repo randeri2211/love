@@ -53,6 +53,11 @@ local FOCUSES = {
     -- Casting: faster circles, cheaper spells
     {name = "ArcaneFocus", displayName = "Arcane Focus", tint = {0.55, 0.6, 1, 1},
         effect = {castSpeed = 0.2, manaCost = 0.9, text = {"+20% cast speed", "Spells cost 10% less mana"}}},
+    -- Casting the other way: mana comes from hitting, not waiting(crafted from arcane dust, see recipes/forge), the
+    -- cooldown keeps a fan of split bullets from refilling it at once(see magic/gearEvents)
+    {name = "SiphonFocus", displayName = "Siphon Focus", tint = {0.75, 0.45, 0.95, 1},
+        effect = {manaRegen = -4, on = {hit = {{mana = 2, cooldown = 0.2}}},
+            text = {"+2 mana when a spell hits", "(at most 5 times a second)", "-4 mana regen"}}},
 }
 
 for i, info in ipairs(TRINKETS) do
