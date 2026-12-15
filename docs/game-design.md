@@ -114,6 +114,12 @@ Tiers (each cap is one point above the block it opens):
   Tips come in different shapes with different bonus options, from drops and crafting.
 - A staff is two-handed, so it takes the off hand too and can't be dual-wielded.
 
+### Rod traits (Done)
+Every wood gives its rod a small trait (`items/wandParts`), a large rod (staff) has it twice over like the horn rods:
+**Oak** (sturdy) +3 max complexity (staff +6), **Pine** (light) Bullets 15% faster (staff 32%), **Cactus** (thorny, 4
+cactus at the Woodworking Station) Bullets pierce one more (staff two). The wood still names the tool ("Cactus Wand").
+Wands already made get their rod's trait too (parts are read from the registry).
+
 ### Crafting the parts and the wand (Decided)
 - **Woodworking station:** makes the rods (and large rods).
 - **Arcane table:** puts wands and staves together, and takes them apart.

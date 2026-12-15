@@ -2,12 +2,13 @@
 registerRecipe({output = "ScribesDesk", inputs = {{group = "Wood", count = 10}, {item = "PlantFiber", count = 4}},
     station = "WoodworkingStation", tier = 1, category = "Stations"})
 registerRecipe({output = "WoodenChest", inputs = {{group = "Wood", count = 12}}, station = "WoodworkingStation", tier = 1, category = "Storage"})
-local WOODS = {"Oak", "Pine"}
+-- Rods by the item their wood is(each wood gives its rod a trait, see items/wandParts), cactus from the desert
+local WOODS = {{name = "Oak", item = "OakWood"}, {name = "Pine", item = "PineWood"}, {name = "Cactus", item = "Cactus"}}
 
 for i, wood in ipairs(WOODS) do
-    registerRecipe({output = wood .. "Rod", inputs = {{item = wood .. "Wood", count = 4}},
+    registerRecipe({output = wood.name .. "Rod", inputs = {{item = wood.item, count = 4}},
         station = "WoodworkingStation", tier = 1, category = "Wand parts"})
-    registerRecipe({output = "Large" .. wood .. "Rod", inputs = {{item = wood .. "Wood", count = 8}},
+    registerRecipe({output = "Large" .. wood.name .. "Rod", inputs = {{item = wood.item, count = 8}},
         station = "WoodworkingStation", tier = 1, category = "Wand parts"})
 end
 

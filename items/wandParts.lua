@@ -3,16 +3,29 @@
 -- damage, cooldown and manaCost multiply, knockback and complexity add(an off hand wand gives OFF_HAND_SHARE of them)
 -- Cores set the dig cap too: a spell cast with the tool can damage blocks softer than it(see Form:digReach)
 
--- Rods from the woodworking station, plain wood does nothing special, the wood names the tool("Oak Wand")
+-- Rods from the woodworking station, the wood names the tool("Oak Wand") and gives it a small trait, a large rod
+-- has it twice over(trait(power), power 1 for a rod and 2 for a large one, like the horns below)
+-- Oak is sturdy: room for bigger spells. Pine is light: faster bullets. Cactus is thorny: bullets go through one more
 local WOODS = {
-    {name = "Oak", tint = {0.78, 0.58, 0.38, 1}},
-    {name = "Pine", tint = {0.62, 0.42, 0.3, 1}},
+    {name = "Oak", tint = {0.78, 0.58, 0.38, 1}, trait = function(power)
+        return {complexity = 3 * power}, nil, {}
+    end},
+    {name = "Pine", tint = {0.62, 0.42, 0.3, 1}, trait = function(power)
+        local speed = 1.15 ^ power
+        return {}, {{form = "Bullet", param = "speed", mult = speed}},
+            {string.format("Bullets fly %d%% faster", math.floor((speed - 1) * 100 + 0.5))}
+    end},
+    {name = "Cactus", tint = {0.45, 0.7, 0.38, 1}, trait = function(power)
+        return {}, {{form = "Bullet", param = "pierce", add = power}},
+            {power == 1 and "Bullets pierce one more" or string.format("Bullets pierce %d more", power)}
+    end},
 }
 for i, wood in ipairs(WOODS) do
-    registerItem(wood.name .. "Rod", {displayName = wood.name .. " Rod", icon = "rod", tint = wood.tint,
-        part = {kind = "rod", wood = wood.name, tint = wood.tint, bonus = {}}})
-    registerItem("Large" .. wood.name .. "Rod", {displayName = "Large " .. wood.name .. " Rod", icon = "largeRod", tint = wood.tint,
-        part = {kind = "largeRod", wood = wood.name, tint = wood.tint, bonus = {}}})
+    for power, size in ipairs({{kind = "rod", prefix = "", word = ""}, {kind = "largeRod", prefix = "Large", word = "Large "}}) do
+        local bonus, spells, text = wood.trait(power)
+        registerItem(size.prefix .. wood.name .. "Rod", {displayName = size.word .. wood.name .. " Rod", icon = size.kind,
+            tint = wood.tint, part = {kind = size.kind, wood = wood.name, tint = wood.tint, bonus = bonus, spells = spells, text = text}})
+    end
 end
 
 -- Unicorn horns, the Unicorn's drop(see entities/unicorn): rods made for Lasers, cheaper spells, stronger beams and a
