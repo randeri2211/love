@@ -226,6 +226,9 @@ More creative bonuses: laser speed and width, area growth rate, Split amplificat
 - **Where they come from** is decided per item as they are added (structure chests, crafting, rare drops).
   For now camp chests can hold the Feather and the Hourglass, tower chests the Lens, the Prism and the focuses.
 - **Gel Ring** (crafted, 8 slime gel and 2 wood at the Woodworking Station): every Bullet bounces once more.
+- **Echo Charm** (Forge, 4 bat wings and 2 copper bars, copper tier): enemies within 22 tiles that stand in the dark
+  (light 0.35 or less) get a pulsing ring, drawn over the darkness (`echoSight`, `Enemies:drawEcho`). **Bat Wings** drop
+  from cave bats (50%). `Equipments.has(equipment, flag)` checks any worn effect for a flag like this.
 - **Ghoul Charm** (Forge, 4 cured flesh and 2 copper bars, copper tier): heals 5 HP on every kill, the first gear event
   (`on.kill`). **Cured Flesh** is 3 rotten flesh dried in the Forge (a process, it takes fuel), so zombies' flesh finally
   has a use before alchemy.

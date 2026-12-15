@@ -75,6 +75,20 @@ function Equipments.effects(equipment)
 end
 
 
+function Equipments.has(equipment, key)
+    -- True when anything worn has an effect with this flag on(echoSight, see Enemies:drawEcho)
+    if equipment == nil then
+        return false
+    end
+    for i, effect in ipairs(Equipments.effects(equipment)) do
+        if effect[key] then
+            return true
+        end
+    end
+    return false
+end
+
+
 function Equipments.defense(equipment)
     local total = 0
     for i, slot in ipairs(ARMOR_SLOTS) do

@@ -12,6 +12,8 @@ registerItem("Bone", {icon = "bone", tint = {0.95, 0.92, 0.84, 1}})
 registerItem("RottenFlesh", {displayName = "Rotten Flesh", icon = "flesh", tint = {0.62, 0.72, 0.42, 1}})
 -- Rotten flesh dried in the forge(see recipes/forge), for the Ghoul Charm
 registerItem("CuredFlesh", {displayName = "Cured Flesh", icon = "flesh", tint = {0.72, 0.5, 0.36, 1}})
+-- Cave bats' wings(see entities/bat), for the Echo Charm
+registerItem("BatWing", {displayName = "Bat Wing", icon = "wing", tint = {0.55, 0.48, 0.58, 1}})
 -- What is left of an apprentice mage's spells(see entities/apprenticeMage), for Arcane Ink
 registerItem("ArcaneDust", {displayName = "Arcane Dust", icon = "dust", tint = {0.7, 0.55, 1, 1}})
 -- Shards of the elemental zombies(see entities/zombie), for the elemental charms

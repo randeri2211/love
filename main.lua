@@ -191,6 +191,7 @@ function love.draw()
             end
             spells:draw()
             map.enemies:drawCasting()
+            map.enemies:drawEcho()     -- Only while the Echo Charm is worn(see Enemies:drawEcho)
             PlayerCasting.draw(player)
             if not paused and Slab.IsVoidHovered() then
                 local mx, my = mouseToLove()

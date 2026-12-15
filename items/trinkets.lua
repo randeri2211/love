@@ -13,6 +13,9 @@ local TRINKETS = {
     -- Crafted from slime gel(see recipes/woodworking): every Bullet, not only the main circle's like the Slime Core
     {name = "GelRing", displayName = "Gel Ring", tint = {0.5, 0.95, 0.5, 1},
         effect = {spells = {{form = "Bullet", param = "bounces", add = 1}}, text = {"Bullets bounce once more"}}},
+    -- From bat wings(see recipes/forge): hears what moves in the dark(see Enemies:drawEcho)
+    {name = "EchoCharm", displayName = "Echo Charm", tint = {0.62, 0.8, 0.95, 1},
+        effect = {echoSight = true, text = {"Shows enemies near you", "that hide in the dark"}}},
     -- From cured zombie flesh(see recipes/forge): every kill feeds the wearer(see magic/gearEvents)
     {name = "GhoulCharm", displayName = "Ghoul Charm", tint = {0.66, 0.74, 0.5, 1},
         effect = {on = {kill = {{heal = 5}}}, text = {"Heal 5 HP on every kill"}}},

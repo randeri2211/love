@@ -172,6 +172,11 @@ ENEMY_CAST_RANGE = 18           -- Tiles an enemy casts at the player from, it n
 ENEMY_CAST_REST = 1.5           -- Seconds after a cast before an enemy starts the next one
 ENEMY_CAST_SCALE = 0.3          -- Size of an enemy cast circle compared to the editor circle
 ENEMY_CAST_OFFSET = 2.4         -- Tiles in front of the enemy the circle builds, toward the player
+-- The Echo Charm(echoSight, see Enemies:drawEcho): enemies this close standing in light this dim get a pulsing mark
+ECHO_RANGE = 22                 -- Tiles
+ECHO_DARK = 0.35                -- Brightest light(the strongest of r, g, b) that still counts as dark
+ECHO_COLOR = {0.62, 0.85, 1}
+ECHO_PULSE = 1.2                -- Seconds a ring takes to grow out
 CAST_CIRCLE_OFFSET = TILE_SIZE  -- Distance in front of the cast point, toward the aim
 
 -- Mana added to the parent spell cost for each trigger it has, by trigger event

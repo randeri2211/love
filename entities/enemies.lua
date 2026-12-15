@@ -1,5 +1,7 @@
 local Hud = require "ui.hud"
 local EnemyCasting = require "magic.enemyCasting"
+local Equipments = require "items.equipments"
+local Lighting = require "world_utils.lighting"
 
 local Enemies = {}
 
@@ -45,6 +47,37 @@ function Enemies:drawCasting()
             EnemyCasting.draw(enemy)
         end
     end
+end
+
+
+function Enemies:drawEcho()
+    -- While the player wears the Echo Charm: a ring growing out of every enemy near it that stands in the dark,
+    -- drawn after the light so the dark doesnt hide it, fainter further away
+    if player == nil or player:isDead() or not Equipments.has(player.equipment, "echoSight") then
+        return
+    end
+    local px, py = player.body:getWorldCenter()
+    local range = ECHO_RANGE * TILE_SIZE
+    local t = love.timer.getTime()
+    love.graphics.push("all")
+    love.graphics.setLineWidth(2)
+    for i, enemy in ipairs(self.enemies) do
+        if not enemy.dying and enemy.body ~= nil and not enemy.body:isDestroyed() then
+            local x, y = enemy.body:getWorldCenter()
+            local d = distance(px, py, x, y)
+            local r, g, b = Lighting.at(x, y)
+            if d <= range and math.max(r, g, b) <= ECHO_DARK then
+                local fade = 1 - d / range
+                local size = math.max(enemy.width or TILE_SIZE, enemy.height or TILE_SIZE) / 2
+                local phase = (t / ECHO_PULSE + i * 0.37) % 1   -- Every enemy on its own beat
+                love.graphics.setColor(ECHO_COLOR[1], ECHO_COLOR[2], ECHO_COLOR[3], 0.9 * fade * (1 - phase))
+                love.graphics.circle("line", x, y, size * (0.6 + phase))
+                love.graphics.setColor(ECHO_COLOR[1], ECHO_COLOR[2], ECHO_COLOR[3], 0.8 * fade)
+                love.graphics.circle("fill", x, y, 2)
+            end
+        end
+    end
+    love.graphics.pop()
 end
 
 
