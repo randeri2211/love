@@ -358,6 +358,8 @@ structures placed by world generation.
   Enemies are one level higher every 200 tiles from spawn and every 100 tiles underground, a zombie gives 10 XP x its level
   and puts its points 5:3:2 into Constitution, Strength and Swiftness. A new rune gives 50 XP.
   Constitution now gives +5 HP a point, Strength also strengthens a creature's touch (+5% a point).
+  Wisdom gives +5 max mana a point (was +1, the balance report showed it did almost nothing): the three caster stats
+  each have a role, Intelligence damage per mana, Wisdom a bigger bar for each fight, Concentration refilling it.
 - **Done (phase 2)**, in the open world:
   - **Slimes** (`entities/slime`): big, medium and small, all three spawn; a big one splits into two medium, a medium into
     two small (the halves keep its level). They sit, squash and hop at the player. Surface by day and night,

@@ -158,6 +158,7 @@ CONCENTRATION_CAST_SPEED = 0.03 -- Cast speed every point of Concentration adds
 STRENGTH_ARMOR = 0.05           -- Part of the worn armor defense every point of Strength adds(10 Strength, +50% defense)
 STRENGTH_TOUCH = 0.05           -- Part of a creature's touch damage every point of Strength adds(zombies, not the player)
 CONSTITUTION_HP = 5             -- Max HP every point of Constitution adds
+WISDOM_MANA = 5                 -- Max mana every point of Wisdom adds(a bigger bar for each fight, Concentration refills it)
 CONSTITUTION_HP_REGEN = 0.05    -- HP a second every point of Constitution adds
 
 -- Experience and levels(see components/stats/levels)

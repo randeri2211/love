@@ -287,8 +287,48 @@ function Report.sustain()
 end
 
 
+-- ----------------------------------------------------------------------------------------------------------------
+-- Player builds: where a level's stat points go, by weight like an enemy build(Levels.setLevel)
+local BUILDS = {
+    {"Concentration", {concentration = 1}},
+    {"Intelligence", {intelligence = 1}},
+    {"Wisdom", {wisdom = 1}},
+    {"Int + Con", {intelligence = 1, concentration = 1}},
+    {"Spread caster", {intelligence = 1, concentration = 1, wisdom = 1, constitution = 1}},
+}
+
+
+function Report.levels()
+    title("Levels and builds: an Oak Wand, a plain Bullet, against a zombie of the same level")
+    line("%-14s %-4s %6s %6s %6s %6s %7s %6s %6s %7s", "Build", "Lvl", "Hit", "DPS", "Regen", "Mana", "Kept", "Kept%",
+        "Burst", "Zombies")
+    local spell = Spell:new("Bullet", slots({}))
+    for i, build in ipairs(BUILDS) do
+        for j, level in ipairs(LEVELS) do
+            local stats = zeroStats()
+            Levels.setLevel({stats = stats}, level, build[2])
+            local c = creature(BASE_HP, stats, equipment({mainHand = wand("OakRod")}))
+            local n = castNumbers(spell, c)
+            local rate = 1 / n.cycle
+            local regen, maxMana = c.manaBar.manaRegen, c.manaBar.maxMana
+            local kept = math.min(rate, regen / n.mana)
+            -- Seconds at full speed before the bar is empty(regen keeps coming in meanwhile), forever when it keeps up
+            local drain = n.mana * rate - regen
+            local burst = drain > 0 and maxMana / drain or math.huge
+            local zombie = enemy("Zombie", level, ZOMBIE_HP, ZOMBIE_CONTACT_DAMAGE)
+            local shots = math.ceil(zombie.hp / n.hit)
+            line("%-14s %-4d %6.1f %6.1f %6.1f %6.0f %7.1f %5.0f%% %6s %7.1f", j == 1 and build[1] or "", level, n.hit,
+                n.hit * rate, regen, maxMana, n.hit * kept, kept / rate * 100,
+                burst == math.huge and "always" or string.format("%.1fs", burst), maxMana / (n.mana * shots))
+        end
+    end
+    line("Kept%%: share of full speed mana keeps up forever. Burst: seconds at full speed from a full bar.")
+    line("Zombies: zombies of the same level one full bar kills, every shot hitting.")
+end
+
+
 function Report.run()
-    for i, part in ipairs({"setups", "enemies", "kills", "sustain"}) do
+    for i, part in ipairs({"setups", "enemies", "levels", "kills", "sustain"}) do
         local ok, err = pcall(Report[part])
         if not ok then
             print("Balance report: " .. part .. " failed: " .. tostring(err))

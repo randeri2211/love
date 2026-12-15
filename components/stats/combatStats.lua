@@ -71,7 +71,7 @@ local function combatStats(entity)
     combatStats.maxComplexity = BASE_MAX_COMPLEXITY + intelligenceComplexityModifier * stats.intelligence + combatStats.tool.complexity
 
     -- Wisdom
-    local wisdomMaxManaModifier = 1
+    local wisdomMaxManaModifier = WISDOM_MANA
     entity.manaBar.maxMana = entity.manaBar.baseMaxMana + wisdomMaxManaModifier * stats.wisdom
 
     local wisdomCooldownReductionModifier = 0.01
