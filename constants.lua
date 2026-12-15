@@ -349,7 +349,7 @@ ACCESSORY_SLOTS = {
     {name = "focus", label = "Focus"},
 }
 BARE_HANDS_DIG_CAP = 10         -- Hardest block a spell can damage without a wand or staff, below 10(dirt, sand, snow, sandstone, not stone)
-OFF_HAND_SHARE = 1              -- How much of what it does on its own an off hand wand adds to the main one
+OFF_HAND_SHARE = 0.5            -- How much of what it does on its own an off hand wand adds to the main one(was 1: two wands beat one with no trade-off)
 -- What the tool kind does to every spell before its parts: wands are faster and weaker, staves slower and stronger
 -- Wands also give mana regen(per second, each wand) to keep up with casting fast
 TOOL_KINDS = {
