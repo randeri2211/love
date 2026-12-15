@@ -163,7 +163,7 @@ CONSTITUTION_HP_REGEN = 0.05    -- HP a second every point of Constitution adds
 
 -- Experience and levels(see components/stats/levels)
 XP_BASE = 100                   -- XP from level 1 to 2, the next ones need XP_BASE * level ^ XP_EXPONENT
-XP_EXPONENT = 1.5
+XP_EXPONENT = 2                 -- Each level costs about 10 more same-level kills than the last(was 1.5, too fast)
 STAT_POINTS_PER_LEVEL = 3
 MAX_LEVEL = 99
 LEVEL_DISTANCE = 200            -- Enemies are one level higher every this many tiles from spawn

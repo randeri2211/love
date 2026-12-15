@@ -353,7 +353,8 @@ structures placed by world generation.
 - **Enemy levels:** from the horizontal distance to spawn and the depth, like ores get better deeper down.
   An enemy follows the player's rules: its level gives it the stat points a player of that level would have,
   spread by a fixed **build** per enemy type, so its stats scale everything (HP, touch, speed, spell damage, mana, cast speed).
-- **Done (phase 1)** (`components/stats/levels`): XP to the next level is `100 x level^1.5` (100, 283, 520, 800...),
+- **Done (phase 1)** (`components/stats/levels`): XP to the next level is `100 x level^2` (100, 400, 900, 1600..., was `level^1.5`: about 61 same-level zombie kills to
+  level 5 felt too fast, now about 100),
   3 stat points a level, spent with the + on the character screen, an XP bar under mana, enemies show their level.
   Enemies are one level higher every 200 tiles from spawn and every 100 tiles underground, a zombie gives 10 XP x its level
   and puts its points 5:3:2 into Constitution, Strength and Swiftness. A new rune gives 50 XP.
