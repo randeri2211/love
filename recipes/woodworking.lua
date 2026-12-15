@@ -16,6 +16,17 @@ registerRecipe({output = "WoodenCore", inputs = {{group = "Wood", count = 6}}, s
 registerRecipe({output = "WoodenCap", inputs = {{group = "Wood", count = 2}}, station = "WoodworkingStation", tier = 1, category = "Wand parts"})
 registerRecipe({output = "WoodenTip", inputs = {{group = "Wood", count = 4}}, station = "WoodworkingStation", tier = 1, category = "Wand parts"})
 
+-- Bone armor, bones bound with plant fiber: the first set, before the forge(see items/armor and items/sets)
+local BONE_PIECES = {{word = "Helmet", bones = 3}, {word = "Chestplate", bones = 5}, {word = "Leggings", bones = 4}, {word = "Boots", bones = 3}}
+for i, piece in ipairs(BONE_PIECES) do
+    registerRecipe({output = "Bone" .. piece.word, inputs = {{item = "Bone", count = piece.bones}, {item = "PlantFiber", count = 2}},
+        station = "WoodworkingStation", tier = 1, category = "Armor"})
+end
+
+-- The Gel Ring, slime gel set into a wooden band
+registerRecipe({output = "GelRing", inputs = {{item = "SlimeGel", count = 8}, {group = "Wood", count = 2}},
+    station = "WoodworkingStation", tier = 1, category = "Trinkets"})
+
 -- Hay for the Unicorn's summoning(see structures/unicornLair), and the Infusion Table that soaks it in mana: it only
 -- works on a mana network, so the first boss waits for the mana network
 registerRecipe({output = "HayBale", inputs = {{item = "PlantFiber", count = 9}}, station = "WoodworkingStation", tier = 1, category = "Summoning"})

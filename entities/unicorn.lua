@@ -11,7 +11,7 @@ local Structures = require "world_utils.structures"
 -- tell, and the same answer to all of them, jump over it or put a block in the way:
 --   charge: it scrapes its front right hoof twice, then runs horn first across the arena until it hits a wall, and
 --     stands dazed for a moment after
---   beam: a cast circle builds at its horn, then a plain damage Laser is held low across the arena for a second
+--   beam: a cast circle builds at its horn, then a plain damage Laser is held from its horn tip across the arena for a second
 --   stomp: it rears with a cast circle at its hooves, and lands sending a ground wave both ways(a Bullet with Size,
 --     Repel and Damage running along the floor)
 -- Between attacks it keeps a middle distance, always within UNICORN_ARENA tiles of its altar, so it never charges out
@@ -22,11 +22,15 @@ registerEntity("Unicorn", Unicorn)
 Unicorn.entityName = "Unicorn"
 Unicorn.displayName = "Unicorn"
 Unicorn.loot = {}
+Unicorn.lootChoice = {"UnicornHornRod", "LargeUnicornHornRod"}    -- It drops one of these, picked evenly(see dropLoot)
 Unicorn.xpReward = UNICORN_XP
 
--- Frames from the unicorn sheet(creatures/unicorn.png), facing right
-local SHEET_CELL = {44, 44}         -- Cell size at the 16 pixel layout, the feet at the bottom middle(room above to rear)
+-- Frames from its look's sheet(creatures/unicorn_<UNICORN_LOOK>.png), facing right
+local SHEET_CELL = {56, 56}         -- Cell size at the 16 pixel layout, the feet at the bottom middle(room above to rear)
 local FRAMES = {idle = 1, walkA = 2, walkB = 3, scrape = 4, charge = 5, rear = 6}
+-- Where its horn tip is in the charge frame(also drawn while it beams), 16 layout pixels ahead of and above its feet's
+-- middle, per look. The beam fires from it and its light glows there
+local HORN_TIPS = {ley = {20.5, 29}, noble = {20.5, 26}}
 local sheet, quad = nil, nil
 
 local BODY_W, BODY_H = TILE_SIZE * 2.4, TILE_SIZE * 1.9
@@ -98,9 +102,10 @@ end
 
 
 function Unicorn:castOrigin(dx, dy)
-    -- The tip of its horn, lowered for the beam
-    local x, y = self.body:getWorldCenter()
-    return x + self.side * BODY_W * 0.62, y - BODY_H * 0.05
+    -- The tip of its horn, held forward for the beam
+    local x = self.body:getWorldCenter()
+    local tip = HORN_TIPS[UNICORN_LOOK]
+    return x + self.side * tip[1] * TILE_SIZE / 16, self:floorY() - tip[2] * TILE_SIZE / 16
 end
 
 
@@ -110,7 +115,8 @@ function Unicorn:castCirclePosition()
     if self.casting ~= nil and self.casting.spell == self.wave then
         return x, self:floorY() - TILE_SIZE * 0.4
     end
-    return x + self.side * (BODY_W * 0.62 + TILE_SIZE * 0.9), y - BODY_H * 0.05
+    local hx, hy = self:castOrigin(self.side, 0)
+    return hx + self.side * TILE_SIZE * 0.9, hy
 end
 
 
@@ -177,7 +183,7 @@ end
 
 
 function Unicorn:fireBeam()
-    -- The beam held low across the arena the way it faces, a plain hit every UNICORN_BEAM_INTERVAL
+    -- The beam held from its horn tip across the arena the way it faces, a plain hit every UNICORN_BEAM_INTERVAL
     local side = self.side
     self.channel, self.channelCast, self.castBuilt = nil, true, true
     self.beam:shoot(self, nil, nil, side, 0)
@@ -329,7 +335,7 @@ end
 function Unicorn:dropLoot()
     -- One of its horns, a wand rod or a staff rod
     local x, y = self.body:getWorldCenter()
-    local rod = love.math.random() < 0.5 and "UnicornHornRod" or "LargeUnicornHornRod"
+    local rod = self.lootChoice[love.math.random(#self.lootChoice)]
     map.drops:spawn(rod, 1, x, y)
 end
 
@@ -388,7 +394,7 @@ end
 function Unicorn:draw()
     local x, y = self.body:getWorldCenter()
     if sheet == nil then
-        sheet, quad = creatureSheet("unicorn", SHEET_CELL[1], SHEET_CELL[2])
+        sheet, quad = creatureSheet("unicorn_" .. UNICORN_LOOK, SHEET_CELL[1], SHEET_CELL[2])
     end
     local w, h = SHEET_CELL[1] * ART_UNIT, SHEET_CELL[2] * ART_UNIT
     local bottom = math.floor(self:floorY() + 0.5)

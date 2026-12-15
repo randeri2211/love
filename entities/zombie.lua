@@ -323,10 +323,13 @@ end
 
 -- Elemental zombies: the same body and walk, their own skin, a touch of their element and resistances(see Enemy)
 -- touch is how strong the statuses their touch leaves are(Elements.valuesFor), resistances block their own element
--- and leave them weak to its opposite
+-- and leave them weak to its opposite. drop is a shard of their element on top of the rotten flesh(the elemental
+-- charms are made from them, see recipes/forge)
 local VARIANTS = {
-    {name = "ScorchedZombie", skin = "zombie_scorched", hp = 36, element = "Fire", touch = {Fire = 0.75}, resistances = {Fire = 50, Frost = -50}},
-    {name = "FrostbittenZombie", skin = "zombie_frostbitten", hp = 36, element = "Frost", touch = {Frost = 1}, resistances = {Frost = 50, Fire = -50}},
+    {name = "ScorchedZombie", skin = "zombie_scorched", hp = 36, element = "Fire", touch = {Fire = 0.75}, resistances = {Fire = 50, Frost = -50},
+        drop = {item = "Cinder", chance = 0.35}},
+    {name = "FrostbittenZombie", skin = "zombie_frostbitten", hp = 36, element = "Frost", touch = {Frost = 1}, resistances = {Frost = 50, Fire = -50},
+        drop = {item = "RimeShard", chance = 0.35}},
     {name = "RottingZombie", skin = "zombie_rotting", hp = 30, element = "Poison", touch = {Poison = 1}, resistances = {Poison = 50, Fire = -25}},
 }
 for i, variant in ipairs(VARIANTS) do
@@ -337,6 +340,9 @@ for i, variant in ipairs(VARIANTS) do
     class.contactElement = variant.element
     class.contactElements = Elements.valuesFor(variant.touch)
     class.resistances = variant.resistances
+    if variant.drop ~= nil then
+        class.loot = {Zombie.loot[1], variant.drop}
+    end
     registerEntity(variant.name, class)
 end
 

@@ -1,0 +1,214 @@
+-- Loot graph export: started with --loot-graph the game loads its registries, writes everything that makes or gives an
+-- item to tools/lootGraph/data.js and quits. tools/lootGraph/index.html draws it as a graph sorted by progression
+-- Nothing is decided here, only read: recipes, processes, block drops and hardness, wand core dig caps, enemy loot and
+-- structure chests. The page works out the order(see tierOf in index.html)
+local Dump = {}
+
+local OUT_FILE = "tools/lootGraph/data.js"
+local ICON_SIZE = 32        -- Pixels each icon is drawn at, the page shows them pixelated
+
+
+local function encode(value, out)
+    -- A small JSON writer: tables with only 1..n keys are arrays, the rest objects(sorted keys, so diffs stay small)
+    local t = type(value)
+    if t == "nil" then
+        table.insert(out, "null")
+    elseif t == "boolean" then
+        table.insert(out, tostring(value))
+    elseif t == "number" then
+        table.insert(out, (value == math.huge or value ~= value) and "null" or string.format("%.14g", value))
+    elseif t == "string" then
+        table.insert(out, '"' .. value:gsub('[%c"\\]', function(c)
+            return string.format("\\u%04x", c:byte())
+        end) .. '"')
+    elseif t == "table" then
+        if #value > 0 or next(value) == nil then
+            table.insert(out, "[")
+            for i, v in ipairs(value) do
+                if i > 1 then table.insert(out, ",") end
+                encode(v, out)
+            end
+            table.insert(out, "]")
+        else
+            local keys = {}
+            for k in pairs(value) do
+                table.insert(keys, tostring(k))
+            end
+            table.sort(keys)
+            table.insert(out, "{")
+            for i, k in ipairs(keys) do
+                if i > 1 then table.insert(out, ",") end
+                encode(k, out)
+                table.insert(out, ":")
+                encode(value[k], out)
+            end
+            table.insert(out, "}")
+        end
+    end
+    return out
+end
+
+
+local function lootList(entries)
+    -- Enemy loot as {item, min, max, chance}
+    local list = {}
+    for i, e in ipairs(entries or {}) do
+        table.insert(list, {item = e.item, min = e.min or 1, max = e.max or e.min or 1, chance = e.chance or 1})
+    end
+    return list
+end
+
+
+local function structureLoot(loot)
+    -- Structure loot(see world_utils/structures: loot) flattened to {item, min, max, chance, levels = {min, max}}
+    -- A pool entry's chance is about how often a chest has it: the pool's chance times its share of the picks
+    local list = {}
+    if loot == nil or loot[1] == nil then
+        return list
+    end
+    local bands = loot[1].levels == nil and {{levels = {1}, always = loot}} or loot
+    for i, band in ipairs(bands) do
+        local levels = {band.levels[1], band.levels[2]}
+        for j, e in ipairs(band.always or {}) do
+            table.insert(list, {item = e[1], min = e[2], max = e[3], chance = e[4] or 1, levels = levels})
+        end
+        for j, pool in ipairs(band.pools or {}) do
+            local total = 0
+            for k, e in ipairs(pool) do
+                total = total + (e[4] or 1)
+            end
+            for k, e in ipairs(pool) do
+                local share = math.min(1, (pool.picks or 1) * (e[4] or 1) / total)
+                table.insert(list, {item = e[1], min = e[2], max = e[3], chance = (pool.chance or 1) * share,
+                    levels = levels, pool = j})
+            end
+        end
+    end
+    return list
+end
+
+
+local function withStandInMap(f, ...)
+    -- Blocks find their map coordinates when they are made, no world is loaded here so a stand-in map gives them a center
+    local realMap = map
+    map = realMap or {center = {x = 0, y = 0}}
+    local result = {pcall(f, ...)}
+    map = realMap
+    return unpack(result)
+end
+
+
+local function iconOf(name, canvas)
+    -- The item's icon as the game draws it(Items.drawIcon), as a PNG data URL, nil when it cant be drawn here
+    local Items = require "items.items"
+    love.graphics.push("all")
+    love.graphics.setCanvas(canvas)
+    love.graphics.clear(0, 0, 0, 0)
+    love.graphics.origin()
+    love.graphics.setColor(1, 1, 1, 1)
+    local ok, err = withStandInMap(Items.drawIcon, name, 0, 0, ICON_SIZE)
+    love.graphics.pop()
+    if not ok then
+        print("Loot graph: no icon for " .. name .. ": " .. tostring(err))
+        return nil
+    end
+    local png = canvas:newImageData():encode("png")
+    return "data:image/png;base64," .. love.data.encode("string", "base64", png)
+end
+
+
+local function hardnessOf(class)
+    -- A block's hardness is set when one is made, so a throwaway one is made to read it
+    local ok, block = withStandInMap(class.new, class, 0, 0, TILE_SIZE, TILE_SIZE)
+    if ok and type(block) == "table" then
+        return block.damageThreshold
+    end
+    print("Loot graph: no hardness for a block: " .. tostring(block))
+    return nil
+end
+
+
+function Dump.data()
+    local Items = require "items.items"
+    local data = {tiers = CRAFT_TIERS, bareHandsDigCap = BARE_HANDS_DIG_CAP, items = {}, groups = {}, recipes = {},
+        processes = {}, blocks = {}, enemies = {}, structures = {}}
+
+    local canvas = love.graphics.newCanvas(ICON_SIZE, ICON_SIZE)
+    canvas:setFilter("nearest", "nearest")
+    for name, item in pairs(ITEM_REGISTRY) do
+        local kind = (item.part and "part") or (item.armor and "armor") or (item.trinket and "trinket")
+            or (item.focus and "focus") or (item.ink and "ink") or (item.block and "block") or "item"
+        data.items[name] = {name = name, display = Items.displayName(name), kind = kind,
+            digCap = item.part and item.part.digCap, group = item.group, icon = iconOf(name, canvas)}
+        if item.group ~= nil then
+            data.groups[item.group] = data.groups[item.group] or {}
+            table.insert(data.groups[item.group], name)
+        end
+    end
+    for _, list in pairs(data.groups) do
+        table.sort(list)
+    end
+
+    for i, r in ipairs(RECIPE_REGISTRY) do
+        local inputs = {}
+        for j, input in ipairs(r.inputs) do
+            table.insert(inputs, {item = input.item, group = input.group, count = input.count})
+        end
+        table.insert(data.recipes, {output = r.output, count = r.count, inputs = inputs, station = r.station,
+            tier = r.tier or 1, category = r.category})
+    end
+
+    for i, p in ipairs(PROCESS_REGISTRY) do
+        table.insert(data.processes, {station = p.station, input = p.input.item, inputCount = p.input.count,
+            output = p.output.item, outputCount = p.output.count, needsMana = p.needsMana or false})
+    end
+
+    -- Every block: what breaking it drops and how hard it is(a spell digs it when its dig cap is above that)
+    for name, class in pairs(BLOCK_REGISTRY) do
+        if not rawget(class, "abstract") then
+            local drop = class.drop
+            if drop == nil then
+                drop = ITEM_REGISTRY[name] and name or false
+            end
+            table.insert(data.blocks, {name = name, drop = drop or nil, hardness = hardnessOf(class)})
+        end
+    end
+    table.sort(data.blocks, function(a, b) return a.name < b.name end)
+
+    for name, class in pairs(ENTITY_REGISTRY) do
+        if type(class) == "table" and (class.loot ~= nil or class.lootChoice ~= nil) then
+            local loot = lootList(class.loot)
+            if #loot > 0 or class.lootChoice ~= nil then
+                table.insert(data.enemies, {name = name, loot = loot, choice = class.lootChoice, boss = class.boss or false})
+            end
+        end
+    end
+    table.sort(data.enemies, function(a, b) return a.name < b.name end)
+
+    for i, def in ipairs(STRUCTURE_REGISTRY) do
+        table.insert(data.structures, {name = def.name, title = def.title, where = def.where,
+            loot = structureLoot(def.loot), boss = def.boss, summon = def.summon})
+    end
+
+    return data
+end
+
+
+function Dump.run()
+    local text = "// Made by the game with --loot-graph(see tools/lootGraph/dump.lua), dont edit by hand\nwindow.LOOT_DATA = "
+        .. table.concat(encode(Dump.data(), {})) .. ";\n"
+    local path = love.filesystem.getSource() .. "/" .. OUT_FILE
+    local file = io.open(path, "w")
+    if file == nil then
+        -- io cant open every path(non ASCII folders on Windows), the save folder always works
+        love.filesystem.write("lootGraph-data.js", text)
+        path = love.filesystem.getSaveDirectory() .. "/lootGraph-data.js"
+        print("Loot graph: couldnt write " .. OUT_FILE .. ", wrote " .. path .. " instead")
+    else
+        file:write(text)
+        file:close()
+        print("Loot graph: wrote " .. path)
+    end
+end
+
+return Dump

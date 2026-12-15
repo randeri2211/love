@@ -21,11 +21,14 @@ ART_PIXELS = 32
 -- Started with --theme=<name> it uses a generated art set, assets/art<pixels>_<name>(see tools/artgen), when it exists
 -- Without one it uses the art picked in the art selector(../art-selector), assets/art<pixels>_selected, when there is
 -- one, --theme=current starts it with the original art
+-- Started with --loot-graph it writes the item graph data and quits(see tools/lootGraph/dump.lua)
 BENCHMARK = false
+LOOT_GRAPH = false
 ART_THEME = "selected"
 for _, a in ipairs(arg or {}) do
     ART_PIXELS = tonumber(a:match("^%-%-art(%d+)$")) or ART_PIXELS
     BENCHMARK = BENCHMARK or a == "--bench"
+    LOOT_GRAPH = LOOT_GRAPH or a == "--loot-graph"
     ART_THEME = a:match("^%-%-theme=([%w_%-]+)$") or ART_THEME
 end
 ART_FOLDER = "assets/art" .. ART_PIXELS .. "/"
@@ -252,6 +255,7 @@ UNICORN_LEASH = 45                  -- Tiles from its altar the player can go be
 UNICORN_ARENA = 18.5                -- Tiles from its altar it stays within: the left wall, a tile short of the door
 UNICORN_CHARGE_ROOM = 5             -- Tiles ahead it needs to charge
 UNICORN_LIGHT = {0.75, 0.6, 1}
+UNICORN_LOOK = "noble"                -- Which unicorn is drawn: "ley"(silver blue, dark horn) or "noble"(pearl, gold horn)
 MAGE_HP = 24
 MAGE_TOUCH = 4
 MAGE_XP = 20

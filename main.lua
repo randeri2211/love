@@ -33,6 +33,11 @@ function love.load(args)
     Slab.Initialize(args)
     Theme.apply()       -- Every Slab window in the game colors
     registerAll()       -- Before the first world, placing the player on the ground asks the biomes
+    if LOOT_GRAPH then
+        require("tools.lootGraph.dump").run()   -- Writes the item graph data and quits(see tools/lootGraph)
+        love.event.quit()
+        return
+    end
     initVars()
 
     fpsTimer = love.timer.getTime()

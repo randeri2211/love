@@ -19,7 +19,11 @@ local Inventories = require "items.inventories"
 --     {chest = block name}, {glyph = true}, {guard = true}(air with a guard standing in it), {ore = true}(def.ore(depth))
 --   decays = {[character] = chance} blocks of ruins left out, guards = {{entity, weight}} or by biome name,
 --   backWall = {[character] = true} cells with a wall drawn behind them(backWallTile, see Structures.drawBackWalls),
---   loot = {{item, min, max, chance}} for its chests, title = its name in messages
+--   loot = what its chests hold, by the structure's level(see Structures.lootBand), title = its name in messages:
+--     {{levels = {min, max}(no max: and up), always = {{item, min, max, chance}...},
+--       pools = {{picks = 1, chance = 1, {item, min, max, weight}...}...}}...}
+--     always entries each roll their own chance, a pool(when its chance comes up) gives picks different entries by
+--     weight, so a chest never holds two of a pool's rare items. A plain {{item, min, max, chance}...} is every level
 --   find(def, cell, seed, settings) = the column it starts at, nil when its cell has none: for a structure placed by
 --     something other than chance(a lair on a ley line crossing), it then sits on the surface like a surface one
 --   version = the lowest STRUCTURES_VERSION a world needs to have it(older worlds already saved chunks without it)
@@ -308,13 +312,73 @@ local function rng(found, salt)
 end
 
 
-function Structures.fillChest(found, chest, index)
-    -- Its loot, rolled the same way every time for this chest of this structure
-    local r = rng(found, index * 101)
-    for i, entry in ipairs(found.def.loot or {}) do
-        if ITEM_REGISTRY[entry[1]] ~= nil and r:random() < (entry[4] or 1) then
-            Inventories.add(chest.inventory, entry[1], r:random(entry[2], entry[3]))
+function Structures.lootBand(loot, level)
+    -- The part of a loot table for a structure of this level(see Loot tables at the top), nil when none fits
+    -- A plain list of entries is one band for every level
+    if loot == nil or loot[1] == nil then
+        return nil
+    end
+    if loot[1].levels == nil then
+        return {always = loot}
+    end
+    for i, band in ipairs(loot) do
+        if level >= band.levels[1] and (band.levels[2] == nil or level <= band.levels[2]) then
+            return band
         end
+    end
+    return nil
+end
+
+
+local function addEntry(r, chest, entry)
+    if ITEM_REGISTRY[entry[1]] ~= nil then
+        Inventories.add(chest.inventory, entry[1], r:random(entry[2], entry[3]))
+    end
+end
+
+
+local function rollPool(r, chest, pool)
+    -- A pool gives nothing at all unless its chance comes up, then picks different entries by their weight
+    if r:random() >= (pool.chance or 1) then
+        return
+    end
+    local left = {}
+    for i, entry in ipairs(pool) do
+        table.insert(left, entry)
+    end
+    for pick = 1, math.min(pool.picks or 1, #left) do
+        local total = 0
+        for i, entry in ipairs(left) do
+            total = total + (entry[4] or 1)
+        end
+        local roll = r:random() * total
+        for i, entry in ipairs(left) do
+            roll = roll - (entry[4] or 1)
+            if roll < 0 or i == #left then
+                addEntry(r, chest, entry)
+                table.remove(left, i)
+                break
+            end
+        end
+    end
+end
+
+
+function Structures.fillChest(found, chest, index)
+    -- Its loot, rolled the same way every time for this chest of this structure: the band of its level, every
+    -- always entry by its own chance, then each pool
+    local r = rng(found, index * 101)
+    local band = Structures.lootBand(found.def.loot, Structures.level(found))
+    if band == nil then
+        return
+    end
+    for i, entry in ipairs(band.always or {}) do
+        if r:random() < (entry[4] or 1) then
+            addEntry(r, chest, entry)
+        end
+    end
+    for i, pool in ipairs(band.pools or {}) do
+        rollPool(r, chest, pool)
     end
 end
 

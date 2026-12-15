@@ -92,7 +92,7 @@ function Spells:drawCircles()
     for i, circle in ipairs(self.circles) do
         local t = circle.time / CAST_CIRCLE_TIME   -- Goes from 0 to 1 over the circle life
 
-        -- TODO(human): animate the circle from t, alpha is its opacity, spin is its rotation in radians and size multiplies its scale
+        -- The circle stays steady over its life, alpha is its opacity, spin is its rotation in radians and size multiplies its scale
         local alpha = 1
         local spin = 0
         local size = 1

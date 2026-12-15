@@ -12,6 +12,18 @@ local function allResist(amount)
 end
 
 Sets.LIST = {
+    -- Woodworking sets: Bullets, a lighter way to play than the forge sets(crit stays the tanning table's)
+    -- Both tiers count with 4 pieces worn, so the 4 piece one adds what takes the 2 piece one to its total
+    Bone = {
+        title = "Bone",
+        tiers = {
+            [2] = {spells = {{form = "Bullet", param = "speed", mult = 1.1}, {form = "Bullet", param = "damage", mult = 1.05}},
+                text = {"Bullets fly 10% faster", "Bullets deal 5% more damage"}},
+            [4] = {spells = {{form = "Bullet", param = "speed", mult = 1.2 / 1.1}, {form = "Bullet", param = "damage", mult = 1.1 / 1.05},
+                {form = "Bullet", param = "radius", mult = 1.25}},
+                text = {"Bullets 20% faster, 10% more damage in all", "Bullets 25% bigger"}},
+        },
+    },
     -- Forge sets: resistances and Area spells(see docs/game-design: Armor sets by crafting station)
     Copper = {
         title = "Copper",

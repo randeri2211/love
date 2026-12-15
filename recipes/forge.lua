@@ -35,6 +35,12 @@ for i, metal in ipairs(PART_METALS) do
     end
 end
 
+-- Elemental charms: shards of the elemental zombies set in copper, between the copper and iron tiers(see items/trinkets)
+registerRecipe({output = "CinderCharm", inputs = {{item = "Cinder", count = 4}, {item = "CopperBar", count = 2}},
+    station = "Forge", tier = 2, category = "Trinkets"})
+registerRecipe({output = "RimeCharm", inputs = {{item = "RimeShard", count = 4}, {item = "CopperBar", count = 2}},
+    station = "Forge", tier = 2, category = "Trinkets"})
+
 -- Chests: each one is the chest before it bound in metal, so a chest grows with the ores
 registerRecipe({output = "IronChest", inputs = {{item = "WoodenChest", count = 1}, {item = "IronBar", count = 8}},
     station = "Forge", tier = 3, category = "Storage"})

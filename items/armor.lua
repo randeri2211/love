@@ -3,6 +3,14 @@
 -- resist adds element resistances({Fire = 5}, see Equipments.resistances)
 local MATERIALS = {
     -- name, tint, defense per slot, stats per slot
+    -- Bone, from skeleton archers before the forge: less defense than copper, Swiftness instead of Constitution
+    {
+        name = "Bone", tint = {0.95, 0.92, 0.84, 1},
+        head = {defense = 1, stats = {swiftness = 1}},
+        chest = {defense = 2, stats = {swiftness = 2}},
+        legs = {defense = 1, stats = {swiftness = 2}},
+        feet = {defense = 1, stats = {swiftness = 2}},
+    },
     {
         name = "Copper", tint = {0.95, 0.6, 0.35, 1},
         head = {defense = 1, stats = {constitution = 2}},

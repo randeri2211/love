@@ -206,6 +206,11 @@ Several ores at different depths with different hardnesses. Copper, Iron, Gold, 
 - **Done: item sets** (`items/sets`): armor pieces name their set, 2 and 4 worn pieces turn on its bonuses.
   Copper: +8 every resistance / Area spells 20% bigger. Iron: +4 defense / +12 every resistance and Area spells 30% bigger.
   Tooltips show the set with the tiers you have lit, the character screen lists the active bonuses.
+- **Done: Bone armor** (Woodworking Station, bones and plant fiber, 15 bones for the set): the first set, before the
+  forge, from skeleton archers. Less defense than copper (5 against 7) and Swiftness instead of Constitution.
+  Bone: Bullets 10% faster and 5% more damage / in all 20% faster and 10% more damage, and 25% bigger (crit stays the
+  Tanning Table's, Woodworking sets are about Bullets). The first of the **in-between items**:
+  every mob drop makes something between two tiers with a trait of its own (like the Slime Core).
 
 ### Trinkets and focuses (Done in part)
 More creative bonuses: laser speed and width, area growth rate, Split amplification and so on.
@@ -220,6 +225,18 @@ More creative bonuses: laser speed and width, area growth rate, Split amplificat
   (lasers +25% damage, 20% wider), Arcane Focus (+20% cast speed, 10% cheaper spells).
 - **Where they come from** is decided per item as they are added (structure chests, crafting, rare drops).
   For now camp chests can hold the Feather and the Hourglass, tower chests the Lens, the Prism and the focuses.
+- **Gel Ring** (crafted, 8 slime gel and 2 wood at the Woodworking Station): every Bullet bounces once more.
+- **Cinder Charm / Rime Charm** (Forge, 4 shards and 2 copper bars, copper tier): +15 fire / frost resistance, and
+  Fire burns 15% hotter / Frost slows 30% longer. The shards drop from the elemental zombies (35%): **Cinder** from
+  Scorched Zombies (desert), **Rime Shard** from Frostbitten Zombies (snow), so each biome's zombie has a reason to hunt
+  it. The shard icon is a placeholder (a new cell in items.png).
+
+### Structure loot by level (Done)
+A structure's `loot` is a list of **level bands** (`Structures.lootBand`): `{levels = {min, max}, always, pools}`.
+`always` entries roll their own chance, a **pool** gives one (or `picks`) of its entries by weight when its chance comes
+up, so a chest never holds two of a pool's rare items. Camp: levels 1-4 copper and charms, no core (it would open iron
+before the forge), 5+ a Copper Core in the pool and some iron. Tower: always one iron part and one trinket or focus,
+from level 6 more gold, a Gold Cap and the focuses more often. `tools/lootGraph` draws every item's sources and uses.
 
 ### Boss drops (Open)
 Some set items and trinkets are boss drops. Which ones and why is decided once bosses exist.

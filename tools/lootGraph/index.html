@@ -1,0 +1,441 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Item graph</title>
+<!-- The item graph: every item, what makes it and what it is used for, in bands by progression stage(see tierOf)
+     The data comes from the game: run it with --loot-graph to write data.js(see dump.lua), then open this page -->
+<style>
+    :root {
+        --bg: #16151c; --panel: #1f1e27; --line: #34323f; --text: #e8e6ef; --dim: #8b8899;
+        --recipe: #7f8aa8; --process: #e0a050; --station: #6b6880; --boss: #c08cff;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--text); font: 13px/1.4 system-ui, sans-serif; display: flex; height: 100vh; overflow: hidden; }
+    #main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+    header { display: flex; gap: 14px; align-items: center; padding: 10px 14px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+    header h1 { font-size: 15px; margin: 0 8px 0 0; }
+    header input[type=search] { background: var(--panel); border: 1px solid var(--line); color: var(--text); padding: 5px 8px; border-radius: 6px; width: 200px; }
+    header label { color: var(--dim); display: flex; gap: 5px; align-items: center; cursor: pointer; }
+    header button { background: var(--panel); border: 1px solid var(--line); color: var(--text); border-radius: 6px; padding: 4px 9px; cursor: pointer; }
+    .legend { display: flex; gap: 10px; color: var(--dim); flex-wrap: wrap; }
+    .legend span::before { content: ""; display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 4px; background: var(--c); }
+    #scroll { flex: 1; overflow: auto; }
+    svg { display: block; transform-origin: 0 0; }
+    .band-bg { fill: #1b1a22; }
+    .band-bg.odd { fill: #18171e; }
+    .band-title { fill: var(--dim); font-size: 13px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; }
+    .edge { fill: none; stroke-width: 1.3; opacity: 0.45; }
+    .edge.recipe { stroke: var(--recipe); }
+    .edge.process { stroke: var(--process); stroke-width: 1.8; }
+    .edge.station { stroke: var(--station); stroke-dasharray: 4 4; }
+    .edge.boss { stroke: var(--boss); stroke-width: 2; }
+    .node { cursor: pointer; }
+    .node rect.box { fill: var(--panel); stroke: var(--line); rx: 6; }
+    .node rect.strip { rx: 2; }
+    .node text { fill: var(--text); font-size: 12px; }
+    .node image.icon, aside img { image-rendering: pixelated; }
+    aside h2 { display: flex; align-items: center; gap: 8px; }
+    aside img.big { width: 40px; height: 40px; }
+    aside img.mini { width: 16px; height: 16px; vertical-align: -3px; margin-right: 4px; }
+    .node text.sub { fill: var(--dim); font-size: 10px; }
+    .node:hover rect.box { stroke: #fff; }
+    .node.selected rect.box { stroke: #fff; stroke-width: 2; }
+    .faded { opacity: 0.12; }
+    .edge.lit { opacity: 0.95; }
+    aside { width: 340px; border-left: 1px solid var(--line); background: var(--panel); overflow-y: auto; padding: 14px; }
+    aside h2 { margin: 0 0 2px; font-size: 16px; }
+    aside h3 { margin: 16px 0 6px; font-size: 11px; color: var(--dim); text-transform: uppercase; letter-spacing: 0.08em; }
+    aside .stage { color: var(--dim); }
+    aside ul { margin: 0; padding-left: 16px; }
+    aside li { margin: 3px 0; }
+    aside a { color: #b9c4ff; cursor: pointer; text-decoration: none; }
+    aside a:hover { text-decoration: underline; }
+    aside .none { color: var(--dim); font-style: italic; }
+    .missing { padding: 30px; color: var(--dim); }
+</style>
+</head>
+<body>
+<div id="main">
+    <header>
+        <h1>Item graph</h1>
+        <input type="search" id="search" placeholder="Find an item…">
+        <label><input type="checkbox" id="showStations"> Station lines</label>
+        <button id="zoomOut">−</button><button id="zoomIn">+</button>
+        <div class="legend" id="legend"></div>
+    </header>
+    <div id="scroll"><svg id="graph"></svg></div>
+</div>
+<aside id="panel"><p class="none">Click an item to see what makes it, where it is found and what it unlocks.
+    Lines run from an ingredient down to what it makes.</p></aside>
+
+<script src="data.js"></script>
+<script>
+const D = window.LOOT_DATA;
+if (!D) {
+    document.getElementById("scroll").innerHTML = '<p class="missing">No data.js yet: run the game with --loot-graph.</p>';
+    throw new Error("no data");
+}
+
+// Enemies that are only for testing, left out of the graph
+const HIDDEN_ENEMIES = new Set(["DebugCaster"]);
+const UNREACHABLE = D.tiers.length;     // The band for items nothing can give yet
+
+// Colors by item kind(the kind comes from the item's fields, see dump.lua), stations get their own
+const KIND_COLORS = {
+    station: "#8d7bd6", block: "#8a7a64", item: "#6fa86b", part: "#d6a24a", armor: "#7fa7c9",
+    trinket: "#d97aa8", focus: "#e06a6a", ink: "#57b8b0",
+};
+
+// ---------------------------------------------------------------------------------------------------------------
+// Where every item comes from
+// ---------------------------------------------------------------------------------------------------------------
+const items = D.items;
+const display = name => (items[name] && items[name].display) || name;
+const sources = {};     // item -> [{type, ...}]
+const uses = {};        // item -> [{type, output, ...}]
+const stations = new Set();
+const shown = new Set();
+
+function addSource(item, source) { (sources[item] = sources[item] || []).push(source); shown.add(item); }
+function addUse(item, use) { (uses[item] = uses[item] || []).push(use); shown.add(item); }
+function inputItems(input) { return input.item ? [input.item] : (D.groups[input.group] || []); }
+
+for (const r of D.recipes) {
+    addSource(r.output, {type: "recipe", recipe: r});
+    for (const input of r.inputs) {
+        for (const item of inputItems(input)) addUse(item, {type: "recipe", output: r.output, recipe: r});
+    }
+    if (r.station) { stations.add(r.station); addUse(r.station, {type: "station", output: r.output, recipe: r}); }
+}
+for (const p of D.processes) {
+    addSource(p.output, {type: "process", process: p});
+    addUse(p.input, {type: "process", output: p.output, process: p});
+    stations.add(p.station);
+    addUse(p.station, {type: "station", output: p.output, process: p});
+}
+for (const e of D.enemies) {
+    if (HIDDEN_ENEMIES.has(e.name)) continue;
+    for (const entry of e.loot) addSource(entry.item, {type: "enemy", enemy: e, entry});
+}
+for (const s of D.structures) {
+    for (const entry of s.loot) addSource(entry.item, {type: "chest", structure: s, entry});
+    if (s.boss) {
+        const boss = D.enemies.find(e => e.name === s.boss);
+        for (const item of (boss && boss.choice) || []) {
+            addSource(item, {type: "boss", enemy: boss, structure: s, chance: 1 / boss.choice.length});
+            addUse(s.summon, {type: "boss", output: item, structure: s});
+        }
+    }
+}
+// Blocks give their drop when dug: plants and trees(no hardness, they fall when the ground under them goes) and natural
+// blocks. A block that drops itself and is crafted is a placed item, not a source
+const crafted = new Set([...D.recipes.map(r => r.output), ...D.processes.map(p => p.output)]);
+for (const b of D.blocks) {
+    if (!b.drop || !shown.has(b.drop)) continue;
+    const plant = b.hardness == null && b.drop !== b.name;
+    if (plant || (b.hardness != null && !crafted.has(b.drop))) {
+        addSource(b.drop, {type: "dig", block: b.name, hardness: plant ? null : b.hardness});
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Progression stage: the earliest band an item can be had in, 0 = Basic up to the last tier, UNREACHABLE for none
+// An item's stage is the lowest of its sources, a source's stage is the highest of what it needs
+// ---------------------------------------------------------------------------------------------------------------
+const stage = {};
+for (const name of shown) stage[name] = Infinity;
+
+const inputStage = input => Math.min(...inputItems(input).map(i => stage[i] ?? Infinity));
+
+function digStage(hardness) {
+    // Bare hands dig what is softer than their cap, past that the earliest wand core with a dig cap above it
+    if (hardness == null || hardness < D.bareHandsDigCap) return 0;
+    let best = Infinity;
+    for (const name in items) {
+        if (items[name].digCap != null && items[name].digCap > hardness) best = Math.min(best, stage[name] ?? Infinity);
+    }
+    return best;
+}
+
+function lootStage(source) {
+    // source.type is "enemy"(source.enemy = {name, loot}) or "chest"(source.structure = {name, title, where, loot}),
+    // source.entry = {item, min, max, chance}. Return the stage(0 = Basic, 1 = Copper...) a player first gets it at
+    // TODO(human)
+    return 0;
+}
+
+function sourceStage(s) {
+    switch (s.type) {
+        case "recipe": {
+            let st = s.recipe.tier - 1;
+            if (s.recipe.station) st = Math.max(st, stage[s.recipe.station] ?? Infinity);
+            for (const input of s.recipe.inputs) st = Math.max(st, inputStage(input));
+            return st;
+        }
+        case "process": {
+            let st = Math.max(stage[s.process.station] ?? Infinity, stage[s.process.input] ?? Infinity);
+            if (s.process.needsMana) st = Math.max(st, stage.ManaBattery ?? Infinity);   // Only on a mana network
+            return st;
+        }
+        case "dig": return digStage(s.hardness);
+        case "boss": return stage[s.structure.summon] ?? Infinity;
+        default: return lootStage(s);
+    }
+}
+
+// Lowered until nothing changes(a stage only ever goes down, so this ends)
+for (let changed = true, pass = 0; changed && pass < 100; pass++) {
+    changed = false;
+    for (const name of shown) {
+        const best = Math.min(Infinity, ...(sources[name] || []).map(sourceStage));
+        if (best < stage[name]) { stage[name] = best; changed = true; }
+    }
+}
+const band = name => Math.min(stage[name], UNREACHABLE);
+
+// ---------------------------------------------------------------------------------------------------------------
+// Layout: a band per stage, inside it rows by how many steps of the same band come before, ordered to cross less
+// ---------------------------------------------------------------------------------------------------------------
+const NODE_W = 176, NODE_H = 38, ICON = 26, GAP_X = 16, ROW_H = 74, BAND_PAD = 44, MAX_PER_ROW = 11, LEFT = 20;
+
+function parentsOf(name) {
+    // What an item is made from(the ingredients of its recipes and processes, a boss drop's summon item)
+    const list = [];
+    for (const s of sources[name] || []) {
+        if (s.type === "recipe") s.recipe.inputs.forEach(i => list.push(...inputItems(i)));
+        if (s.type === "process") list.push(s.process.input);
+        if (s.type === "boss") list.push(s.structure.summon);
+    }
+    return list.filter(p => shown.has(p));
+}
+
+const depth = {};
+function depthOf(name, seen = new Set()) {
+    if (depth[name] != null) return depth[name];
+    if (seen.has(name)) return 0;
+    seen.add(name);
+    let d = 0;
+    for (const p of parentsOf(name)) if (band(p) === band(name)) d = Math.max(d, depthOf(p, seen) + 1);
+    return (depth[name] = d);
+}
+
+const names = [...shown].sort((a, b) => display(a).localeCompare(display(b)));
+const bands = [];
+for (let b = 0; b <= UNREACHABLE; b++) {
+    const inBand = names.filter(n => band(n) === b);
+    if (inBand.length === 0) continue;
+    const byDepth = [];
+    for (const n of inBand) (byDepth[depthOf(n)] = byDepth[depthOf(n)] || []).push(n);
+    const rows = [];
+    for (const row of byDepth.filter(Boolean)) {
+        for (let i = 0; i < row.length; i += MAX_PER_ROW) rows.push(row.slice(i, i + MAX_PER_ROW));
+    }
+    bands.push({stage: b, rows});
+}
+
+// Place rows top to bottom, each sorted by where its parents sit(their average x), so lines cross less
+const pos = {};
+let y = 0, maxRowLen = 0;
+bands.forEach(b => b.rows.forEach(r => maxRowLen = Math.max(maxRowLen, r.length)));
+const width = LEFT * 2 + maxRowLen * (NODE_W + GAP_X);
+for (const b of bands) {
+    b.top = y;
+    y += BAND_PAD;
+    for (const row of b.rows) {
+        const center = n => {
+            const xs = parentsOf(n).filter(p => pos[p]).map(p => pos[p].x);
+            return xs.length ? xs.reduce((a, c) => a + c, 0) / xs.length : width / 2;
+        };
+        row.sort((a, c) => center(a) - center(c));
+        const rowW = row.length * (NODE_W + GAP_X) - GAP_X;
+        let x = Math.max(LEFT, (width - rowW) / 2);
+        for (const n of row) { pos[n] = {x, y}; x += NODE_W + GAP_X; }
+        y += ROW_H;
+    }
+    b.bottom = y + 10;
+    y += 24;
+}
+const height = y;
+
+// ---------------------------------------------------------------------------------------------------------------
+// Drawing
+// ---------------------------------------------------------------------------------------------------------------
+const svg = document.getElementById("graph");
+const NS = "http://www.w3.org/2000/svg";
+function el(tag, attrs, parent) {
+    const e = document.createElementNS(NS, tag);
+    for (const k in attrs) e.setAttribute(k, attrs[k]);
+    if (parent) parent.appendChild(e);
+    return e;
+}
+svg.setAttribute("width", width);
+svg.setAttribute("height", height);
+const bandTitle = s => s === UNREACHABLE ? "Not obtainable yet" : D.tiers[s];
+
+bands.forEach((b, i) => {
+    el("rect", {class: "band-bg" + (i % 2 ? " odd" : ""), x: 0, y: b.top, width, height: b.bottom - b.top}, svg);
+    el("text", {class: "band-title", x: LEFT, y: b.top + 26}, svg).textContent = bandTitle(b.stage);
+});
+
+const edgeLayer = el("g", {}, svg);
+const edges = [];
+function edge(from, to, kind) {
+    if (!pos[from] || !pos[to] || from === to) return;
+    const a = pos[from], b = pos[to];
+    const x1 = a.x + NODE_W / 2, y1 = a.y + NODE_H, x2 = b.x + NODE_W / 2, y2 = b.y;
+    const bend = Math.max(30, Math.abs(y2 - y1) / 2);
+    const d = y2 > y1
+        ? `M${x1},${y1} C${x1},${y1 + bend} ${x2},${y2 - bend} ${x2},${y2}`
+        : `M${x1},${y1} C${x1},${y1 + 60} ${x2},${y2 - 60} ${x2},${y2}`;      // Upward(a later item into an earlier one)
+    const path = el("path", {class: "edge " + kind, d}, edgeLayer);
+    edges.push({from, to, kind, path});
+}
+for (const name of shown) {
+    for (const s of sources[name] || []) {
+        if (s.type === "recipe") {
+            s.recipe.inputs.forEach(i => inputItems(i).forEach(item => edge(item, name, "recipe")));
+            if (s.recipe.station) edge(s.recipe.station, name, "station");
+        }
+        if (s.type === "process") { edge(s.process.input, name, "process"); edge(s.process.station, name, "station"); }
+        if (s.type === "boss") edge(s.structure.summon, name, "boss");
+    }
+}
+
+const kindOf = name => stations.has(name) ? "station" : (items[name] ? items[name].kind : "item");
+function subtitle(name) {
+    // A short line under the name: where it is found when that isnt a recipe
+    const found = (sources[name] || []).filter(s => s.type !== "recipe" && s.type !== "process");
+    if (found.length === 0) return (sources[name] || []).length ? "" : "no source";
+    const words = found.map(s => s.type === "dig" ? (s.hardness == null ? "gathered" : "dug")
+        : s.type === "enemy" ? s.enemy.name : s.type === "boss" ? s.enemy.name + " (boss)" : s.structure.title + " chest");
+    return [...new Set(words)].join(", ");
+}
+
+const nodeLayer = el("g", {}, svg);
+const nodes = {};
+for (const name of shown) {
+    const p = pos[name];
+    const g = el("g", {class: "node", transform: `translate(${p.x},${p.y})`}, nodeLayer);
+    el("rect", {class: "box", width: NODE_W, height: NODE_H}, g);
+    el("rect", {class: "strip", x: 4, y: 6, width: 4, height: NODE_H - 12, fill: KIND_COLORS[kindOf(name)]}, g);
+    if (items[name] && items[name].icon) {
+        el("image", {class: "icon", href: items[name].icon, x: 12, y: (NODE_H - ICON) / 2, width: ICON, height: ICON}, g);
+    }
+    const t = el("text", {x: 16 + ICON, y: 16}, g);
+    t.textContent = display(name);
+    const sub = el("text", {class: "sub", x: 16 + ICON, y: 30}, g);
+    sub.textContent = subtitle(name);
+    for (const txt of [t, sub]) {       // Long names cut to fit the box
+        while (txt.getComputedTextLength() > NODE_W - 22 - ICON && txt.textContent.length > 4) {
+            txt.textContent = txt.textContent.slice(0, -2) + "…";
+        }
+    }
+    g.addEventListener("click", ev => { ev.stopPropagation(); select(name); });
+    nodes[name] = g;
+}
+
+const legend = document.getElementById("legend");
+for (const kind in KIND_COLORS) {
+    const s = document.createElement("span");
+    s.style.setProperty("--c", KIND_COLORS[kind]);
+    s.textContent = kind;
+    legend.appendChild(s);
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Selecting: everything an item needs(upstream) and everything it leads to(downstream) stays lit
+// ---------------------------------------------------------------------------------------------------------------
+const showStations = document.getElementById("showStations");
+function walk(start, next) {
+    const seen = new Set([start]), todo = [start];
+    while (todo.length) for (const n of next(todo.pop())) if (!seen.has(n)) { seen.add(n); todo.push(n); }
+    return seen;
+}
+const usesWithStations = () => showStations.checked;
+const upstream = name => walk(name, n => {
+    const list = parentsOf(n);
+    if (usesWithStations()) for (const s of sources[n] || []) {
+        if (s.type === "recipe" && s.recipe.station) list.push(s.recipe.station);
+        if (s.type === "process") list.push(s.process.station);
+    }
+    return list;
+});
+const downstream = name => walk(name, n => (uses[n] || [])
+    .filter(u => u.type !== "station" || usesWithStations()).map(u => u.output));
+
+let selected = null;
+function select(name) {
+    selected = name;
+    const lit = name ? new Set([...upstream(name), ...downstream(name)]) : null;
+    for (const n in nodes) {
+        nodes[n].classList.toggle("faded", !!lit && !lit.has(n));
+        nodes[n].classList.toggle("selected", n === name);
+    }
+    for (const e of edges) {
+        const on = !lit || (lit.has(e.from) && lit.has(e.to));
+        e.path.style.display = e.kind === "station" && !showStations.checked ? "none" : "";
+        e.path.classList.toggle("faded", !on);
+        e.path.classList.toggle("lit", !!lit && on);
+    }
+    if (name) { showPanel(name); nodes[name].scrollIntoView({block: "center", inline: "center", behavior: "smooth"}); }
+}
+
+const iconImg = (n, cls) => items[n] && items[n].icon ? `<img class="${cls}" src="${items[n].icon}" alt="">` : "";
+const link = n => `<a data-item="${n}">${iconImg(n, "mini")}${display(n)}</a>`;
+const pct = c => c >= 1 ? "" : ` (${+(c * 100).toFixed(1)}%)`;
+const levelText = l => !l ? "" : l[1] == null ? ` (level ${l[0]}+)` : ` (level ${l[0]}-${l[1]})`;
+const amount = e => e.min === e.max ? `${e.min}` : `${e.min}-${e.max}`;
+function recipeLine(r) {
+    const ins = r.inputs.map(i => `${i.count} ${i.item ? link(i.item) : "any " + i.group}`).join(", ");
+    return `${r.count > 1 ? r.count + "× " : ""}from ${ins}${r.station ? " at " + link(r.station) : " by hand"}`;
+}
+function showPanel(name) {
+    const made = [], found = [];
+    for (const s of sources[name] || []) {
+        if (s.type === "recipe") made.push(recipeLine(s.recipe));
+        if (s.type === "process") made.push(`${s.process.inputCount} ${link(s.process.input)} in the ${link(s.process.station)}` +
+            (s.process.needsMana ? " (needs a mana network)" : ""));
+        if (s.type === "dig") found.push(s.hardness == null ? `Gathered from ${s.block}` : `Dug from ${s.block} (hardness ${s.hardness})`);
+        if (s.type === "enemy") found.push(`${s.enemy.name} drops ${amount(s.entry)}${pct(s.entry.chance)}`);
+        if (s.type === "chest") found.push(`${s.structure.title} chest${levelText(s.entry.levels)}: ${amount(s.entry)}${pct(s.entry.chance)}`);
+        if (s.type === "boss") found.push(`${s.enemy.name} drops it${pct(s.chance)}, summoned with ${link(s.structure.summon)}`);
+    }
+    const usedIn = [...new Set((uses[name] || []).filter(u => u.type !== "station").map(u => u.output))];
+    const station = [...new Set((uses[name] || []).filter(u => u.type === "station").map(u => u.output))];
+    const list = (arr, empty) => arr.length ? `<ul>${arr.map(x => `<li>${x}</li>`).join("")}</ul>` : `<p class="none">${empty}</p>`;
+    document.getElementById("panel").innerHTML = `
+        <h2>${iconImg(name, "big")}${display(name)}</h2>
+        <div class="stage">${bandTitle(band(name))} stage · ${kindOf(name)}</div>
+        <h3>Made</h3>${list(made, "No recipe")}
+        <h3>Found</h3>${list(found, "Not found anywhere")}
+        <h3>Used in</h3>${list(usedIn.map(link), "Nothing yet")}
+        ${station.length ? `<h3>Station for</h3>${list(station.map(link), "")}` : ""}`;
+}
+document.getElementById("panel").addEventListener("click", ev => {
+    if (ev.target.dataset.item) select(ev.target.dataset.item);
+});
+svg.addEventListener("click", () => { select(null); });
+showStations.addEventListener("change", () => select(selected));
+
+document.getElementById("search").addEventListener("input", ev => {
+    const q = ev.target.value.trim().toLowerCase();
+    if (!q) return;
+    const hit = names.find(n => display(n).toLowerCase().includes(q));
+    if (hit) select(hit);
+});
+
+let zoom = 1;
+function setZoom(z) {
+    zoom = Math.min(2, Math.max(0.3, z));
+    svg.style.transform = `scale(${zoom})`;
+    svg.parentElement.style.setProperty("--w", width * zoom);
+    svg.style.marginRight = `${width * zoom - width}px`;
+    svg.style.marginBottom = `${height * zoom - height}px`;
+}
+document.getElementById("zoomIn").onclick = () => setZoom(zoom + 0.15);
+document.getElementById("zoomOut").onclick = () => setZoom(zoom - 0.15);
+select(null);
+</script>
+</body>
+</html>

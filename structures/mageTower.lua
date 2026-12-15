@@ -50,17 +50,27 @@ registerStructure("MageTower", {
     backWall = {[","] = true, ["z"] = true, ["C"] = true, ["T"] = true},  -- Cells with the brick wall behind them
     backWallTile = "stoneBricks",
     guards = {{"ApprenticeMage", 1}},
+    -- A tower always gives one wand part and one trinket or focus(they are rare, a tower is worth the climb),
+    -- further out the focuses come up more and gold is surer
     loot = {
-        {"Torch", 6, 10},
-        {"IronBar", 3, 6},
-        {"GoldBar", 1, 3, 0.4},
-        {"IronCore", 1, 1, 0.3},
-        {"IronCap", 1, 1, 0.3},
-        {"IronTip", 1, 1, 0.3},
-        {"GlassLens", 1, 1, 0.25},
-        {"Prism", 1, 1, 0.2},
-        {"EmberFocus", 1, 1, 0.15},
-        {"LancerFocus", 1, 1, 0.15},
-        {"ArcaneFocus", 1, 1, 0.15},
+        {
+            levels = {1, 5},
+            always = {{"Torch", 6, 10}, {"IronBar", 3, 6}, {"GoldBar", 1, 2, 0.3}},
+            pools = {
+                {{"IronCore", 1, 1, 2}, {"IronCap", 1, 1, 3}, {"IronTip", 1, 1, 2}},
+                {{"GlassLens", 1, 1, 3}, {"Prism", 1, 1, 2}, {"EmberFocus", 1, 1, 1}, {"LancerFocus", 1, 1, 1},
+                    {"ArcaneFocus", 1, 1, 1}},
+            },
+        },
+        {
+            levels = {6},
+            always = {{"Torch", 6, 10}, {"IronBar", 4, 8}, {"GoldBar", 1, 3, 0.6}},
+            pools = {
+                {{"IronCore", 1, 1, 2}, {"IronTip", 1, 1, 2}, {"GoldCap", 1, 1, 1}},
+                {{"GlassLens", 1, 1, 2}, {"Prism", 1, 1, 2}, {"EmberFocus", 1, 1, 2}, {"LancerFocus", 1, 1, 2},
+                    {"ArcaneFocus", 1, 1, 2}},
+                {chance = 0.25, {"GlassLens", 1, 1, 1}, {"Prism", 1, 1, 1}, {"Feather", 1, 1, 1}, {"SandHourglass", 1, 1, 1}},
+            },
+        },
     },
 })

@@ -10,6 +10,9 @@ registerItem("PlantFiber", {displayName = "Plant Fiber", tile = "tallGrass"})
 registerItem("SlimeGel", {displayName = "Slime Gel", icon = "gel", tint = {0.5, 0.95, 0.5, 1}})
 registerItem("Bone", {icon = "bone", tint = {0.95, 0.92, 0.84, 1}})
 registerItem("RottenFlesh", {displayName = "Rotten Flesh", icon = "flesh", tint = {0.62, 0.72, 0.42, 1}})
+-- Shards of the elemental zombies(see entities/zombie), for the elemental charms
+registerItem("Cinder", {icon = "shard", tint = {1, 0.5, 0.22, 1}})
+registerItem("RimeShard", {displayName = "Rime Shard", icon = "shard", tint = {0.6, 0.86, 1, 1}})
 
 -- Hay from plant fiber, and the hay a mana network soaked at the Infusion Table: what summons the Unicorn at the altar
 -- of its lair(see structures/unicornLair)

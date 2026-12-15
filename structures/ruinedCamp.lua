@@ -39,14 +39,23 @@ registerStructure("RuinedCamp", {
         Desert = {{"ScorchedZombie", 3}, {"SkeletonArcher", 2}},
         Snow = {{"FrostbittenZombie", 3}, {"SkeletonArcher", 2}},
     },
+    -- Copper mostly, a step ahead of the player but not past the forge: near spawn no core(it would open iron before
+    -- the player smelts copper), further out one in a pool with the charms
     loot = {
-        {"Torch", 4, 8},
-        {"OakWood", 5, 12, 0.6},
-        {"CopperBar", 2, 5, 0.6},
-        {"IronBar", 1, 3, 0.3},
-        {"CopperCore", 1, 1, 0.15},
-        {"CopperCap", 1, 1, 0.2},
-        {"Feather", 1, 1, 0.12},
-        {"SandHourglass", 1, 1, 0.08},
+        {
+            levels = {1, 4},
+            always = {{"Torch", 4, 8}, {"OakWood", 5, 12, 0.6}, {"CopperBar", 2, 5, 0.6}},
+            pools = {
+                {chance = 0.6, {"CopperCap", 1, 1, 3}, {"SlimeInk", 1, 2, 3}, {"Feather", 1, 1, 2}, {"SandHourglass", 1, 1, 1}},
+            },
+        },
+        {
+            levels = {5},
+            always = {{"Torch", 6, 10}, {"CopperBar", 3, 6}, {"IronBar", 1, 2, 0.4}},
+            pools = {
+                {chance = 0.8, {"CopperCore", 1, 1, 2}, {"CopperCap", 1, 1, 2}, {"BoneInk", 1, 2, 2}, {"Feather", 1, 1, 2},
+                    {"SandHourglass", 1, 1, 2}},
+            },
+        },
     },
 })
