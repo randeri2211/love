@@ -242,6 +242,10 @@ More creative bonuses: laser speed and width, area growth rate, Split amplificat
   Fire burns 15% hotter / Frost slows 30% longer. The shards drop from the elemental zombies (35%): **Cinder** from
   Scorched Zombies (desert), **Rime Shard** from Frostbitten Zombies (snow), so each biome's zombie has a reason to hunt
   it. The shard icon is a placeholder (a new cell in items.png).
+- **Blight Charm** (Forge, 4 blight shards and 2 copper bars): +15 poison resistance, poison stacks once more. **Blight
+  Shards** drop from Rotting Zombies (caves, 35%).
+- **Thorn Charm** (Woodworking Station, 6 cactus and 2 bones, basic tier): deals back 50% of the damage the wearer takes
+  (after armor) to whoever did it: a touch, an arrow's archer, an enemy spell's caster (`on.hurt` thorns).
 
 ### Gear events (Done)
 Gear can react to what happens, not only change numbers: an effect's `on = {hit, kill, hurt}` (`magic/gearEvents`).

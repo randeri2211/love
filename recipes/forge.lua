@@ -46,6 +46,8 @@ registerRecipe({output = "EchoCharm", inputs = {{item = "BatWing", count = 4}, {
     station = "Forge", tier = 2, category = "Trinkets"})
 registerRecipe({output = "GhoulCharm", inputs = {{item = "CuredFlesh", count = 4}, {item = "CopperBar", count = 2}},
     station = "Forge", tier = 2, category = "Trinkets"})
+registerRecipe({output = "BlightCharm", inputs = {{item = "BlightShard", count = 4}, {item = "CopperBar", count = 2}},
+    station = "Forge", tier = 2, category = "Trinkets"})
 registerRecipe({output = "RimeCharm", inputs = {{item = "RimeShard", count = 4}, {item = "CopperBar", count = 2}},
     station = "Forge", tier = 2, category = "Trinkets"})
 

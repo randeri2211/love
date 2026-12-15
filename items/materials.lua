@@ -19,6 +19,7 @@ registerItem("ArcaneDust", {displayName = "Arcane Dust", icon = "dust", tint = {
 -- Shards of the elemental zombies(see entities/zombie), for the elemental charms
 registerItem("Cinder", {icon = "shard", tint = {1, 0.5, 0.22, 1}})
 registerItem("RimeShard", {displayName = "Rime Shard", icon = "shard", tint = {0.6, 0.86, 1, 1}})
+registerItem("BlightShard", {displayName = "Blight Shard", icon = "shard", tint = {0.55, 0.85, 0.35, 1}})
 
 -- Hay from plant fiber, and the hay a mana network soaked at the Infusion Table: what summons the Unicorn at the altar
 -- of its lair(see structures/unicornLair)

@@ -28,6 +28,10 @@ end
 registerRecipe({output = "GelRing", inputs = {{item = "SlimeGel", count = 8}, {group = "Wood", count = 2}},
     station = "WoodworkingStation", tier = 1, category = "Trinkets"})
 
+-- The Thorn Charm, cactus spines bound with bone
+registerRecipe({output = "ThornCharm", inputs = {{item = "Cactus", count = 6}, {item = "Bone", count = 2}},
+    station = "WoodworkingStation", tier = 1, category = "Trinkets"})
+
 -- Hay for the Unicorn's summoning(see structures/unicornLair), and the Infusion Table that soaks it in mana: it only
 -- works on a mana network, so the first boss waits for the mana network
 registerRecipe({output = "HayBale", inputs = {{item = "PlantFiber", count = 9}}, station = "WoodworkingStation", tier = 1, category = "Summoning"})

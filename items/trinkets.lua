@@ -27,6 +27,12 @@ local TRINKETS = {
     {name = "RimeCharm", displayName = "Rime Charm", tint = {0.6, 0.86, 1, 1},
         effect = {resist = {Frost = 15}, spells = {{param = "frostTime", mult = 1.3, when = "frostSlow"}},
             text = {"+15 frost resistance", "Frost slows 30% longer"}}},
+    {name = "BlightCharm", displayName = "Blight Charm", tint = {0.55, 0.85, 0.35, 1},
+        effect = {resist = {Poison = 15}, spells = {{param = "poisonMax", add = 1, when = "poisonDps"}},
+            text = {"+15 poison resistance", "Poison stacks once more"}}},
+    -- Cactus spines bound with bone(see recipes/woodworking): what hurts the wearer gets hurt back(see magic/gearEvents)
+    {name = "ThornCharm", displayName = "Thorn Charm", tint = {0.45, 0.7, 0.38, 1},
+        effect = {on = {hurt = {{thorns = 0.5}}}, text = {"Deals back 50% of the damage", "you take to whoever did it"}}},
     -- One more cast at once(see magic/playerCasting), a placeholder until where it comes from is decided
     {name = "TwinSigil", displayName = "Twin Sigil", tint = {1, 0.75, 0.4, 1},
         effect = {castSlots = 1, text = {"Cast one more spell at once"}}},

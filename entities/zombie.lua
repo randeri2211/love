@@ -330,7 +330,8 @@ local VARIANTS = {
         drop = {item = "Cinder", chance = 0.35}},
     {name = "FrostbittenZombie", skin = "zombie_frostbitten", hp = 36, element = "Frost", touch = {Frost = 1}, resistances = {Frost = 50, Fire = -50},
         drop = {item = "RimeShard", chance = 0.35}},
-    {name = "RottingZombie", skin = "zombie_rotting", hp = 30, element = "Poison", touch = {Poison = 1}, resistances = {Poison = 50, Fire = -25}},
+    {name = "RottingZombie", skin = "zombie_rotting", hp = 30, element = "Poison", touch = {Poison = 1}, resistances = {Poison = 50, Fire = -25},
+        drop = {item = "BlightShard", chance = 0.35}},
 }
 for i, variant in ipairs(VARIANTS) do
     local class = Zombie:new()
