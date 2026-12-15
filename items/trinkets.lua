@@ -13,6 +13,9 @@ local TRINKETS = {
     -- Crafted from slime gel(see recipes/woodworking): every Bullet, not only the main circle's like the Slime Core
     {name = "GelRing", displayName = "Gel Ring", tint = {0.5, 0.95, 0.5, 1},
         effect = {spells = {{form = "Bullet", param = "bounces", add = 1}}, text = {"Bullets bounce once more"}}},
+    -- From cured zombie flesh(see recipes/forge): every kill feeds the wearer(see magic/gearEvents)
+    {name = "GhoulCharm", displayName = "Ghoul Charm", tint = {0.66, 0.74, 0.5, 1},
+        effect = {on = {kill = {{heal = 5}}}, text = {"Heal 5 HP on every kill"}}},
     -- Elemental charms from the shards of the elemental zombies(see recipes/forge): their element resisted and
     -- stronger, a step below the Ember Focus
     {name = "CinderCharm", displayName = "Cinder Charm", tint = {1, 0.5, 0.22, 1},

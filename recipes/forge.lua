@@ -15,6 +15,10 @@ for i, s in ipairs(SMELTING) do
         time = SMELT_TIME, needsMana = s.ore == "ArcaniteOre"})
 end
 
+-- Rotten flesh dried over the fire into cured flesh, like smelting it takes fuel and time
+registerProcess({station = "Forge", input = {item = "RottenFlesh", count = 3}, output = {item = "CuredFlesh", count = 1},
+    time = SMELT_TIME})
+
 -- Bars per armor piece, the same for every metal(see items/armor)
 local PIECES = {{word = "Helmet", bars = 5}, {word = "Chestplate", bars = 8}, {word = "Leggings", bars = 6}, {word = "Boots", bars = 4}}
 local METALS = {{name = "Copper", tier = 2}, {name = "Iron", tier = 3}}
@@ -37,6 +41,8 @@ end
 
 -- Elemental charms: shards of the elemental zombies set in copper, between the copper and iron tiers(see items/trinkets)
 registerRecipe({output = "CinderCharm", inputs = {{item = "Cinder", count = 4}, {item = "CopperBar", count = 2}},
+    station = "Forge", tier = 2, category = "Trinkets"})
+registerRecipe({output = "GhoulCharm", inputs = {{item = "CuredFlesh", count = 4}, {item = "CopperBar", count = 2}},
     station = "Forge", tier = 2, category = "Trinkets"})
 registerRecipe({output = "RimeCharm", inputs = {{item = "RimeShard", count = 4}, {item = "CopperBar", count = 2}},
     station = "Forge", tier = 2, category = "Trinkets"})

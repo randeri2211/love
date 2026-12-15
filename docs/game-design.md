@@ -226,10 +226,21 @@ More creative bonuses: laser speed and width, area growth rate, Split amplificat
 - **Where they come from** is decided per item as they are added (structure chests, crafting, rare drops).
   For now camp chests can hold the Feather and the Hourglass, tower chests the Lens, the Prism and the focuses.
 - **Gel Ring** (crafted, 8 slime gel and 2 wood at the Woodworking Station): every Bullet bounces once more.
+- **Ghoul Charm** (Forge, 4 cured flesh and 2 copper bars, copper tier): heals 5 HP on every kill, the first gear event
+  (`on.kill`). **Cured Flesh** is 3 rotten flesh dried in the Forge (a process, it takes fuel), so zombies' flesh finally
+  has a use before alchemy.
 - **Cinder Charm / Rime Charm** (Forge, 4 shards and 2 copper bars, copper tier): +15 fire / frost resistance, and
   Fire burns 15% hotter / Frost slows 30% longer. The shards drop from the elemental zombies (35%): **Cinder** from
   Scorched Zombies (desert), **Rime Shard** from Frostbitten Zombies (snow), so each biome's zombie has a reason to hunt
   it. The shard icon is a placeholder (a new cell in items.png).
+
+### Gear events (Done)
+Gear can react to what happens, not only change numbers: an effect's `on = {hit, kill, hurt}` (`magic/gearEvents`).
+**hit** fires when a spell of the wearer hits a creature (`Form:hit`, the hit before armor), **kill** when an enemy dies
+(the same deaths that give the player XP, so burns, turrets and lightning count), **hurt** when the player takes damage
+(`Player:damage`, with the source when known: a touch, an arrow's archer, a spell's caster). An entry has a `chance`, a
+`cooldown` and what it does: `heal`, `mana`, `leech` (part of the damage as HP) or `thorns` (part of the damage taken dealt
+back to the source). Not counted yet: status ticks and lightning jumps as hits.
 
 ### Structure loot by level (Done)
 A structure's `loot` is a list of **level bands** (`Structures.lootBand`): `{levels = {min, max}, always, pools}`.

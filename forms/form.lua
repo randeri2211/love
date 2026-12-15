@@ -1,6 +1,7 @@
 local Elements = require "magic.elements"
 local Crit = require "magic.crit"
 local Statuses = require "magic.statuses"
+local GearEvents = require "magic.gearEvents"
 
 local Form = {}
 
@@ -121,7 +122,12 @@ function Form:hit(entity, x, y, dirX, dirY, pushX, pushY)
         if entity.type == "Block" then
             entity:damage(amount, self:digReach(), self)    -- Blocks learn what hit them(a mana block fires back, see ManaBlock)
         else
-            entity:damage(amount, self:digReach())
+            -- The caster goes along as the source(the player's thorns hit back at it, see Player:damage)
+            entity:damage(amount, self:digReach(), nil, self.player)
+            -- The caster's gear reacts to the hit(see magic/gearEvents)
+            if self.player ~= nil and self.player ~= entity then
+                GearEvents.fire(self.player, "hit", {target = entity, damage = amount})
+            end
         end
         -- Elements burn, freeze and poison what was hit, Lightning jumps on from it
         if self.elementParams ~= nil then

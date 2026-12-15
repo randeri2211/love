@@ -6,6 +6,7 @@ local Inventory = require "components.inventory"
 local Equipment = require "components.equipment"
 local Statuses = require "magic.statuses"
 local Knowledge = require "magic.knowledge"
+local GearEvents = require "magic.gearEvents"
 local Slab = require "libraries.Slab"
 
 local Player = Entity:new()
@@ -270,7 +271,7 @@ function Player:meleeHit(attacker, damage, knockback)
         return false
     end
     -- A creature with an elemental touch(contactElement) hits with that element and leaves its statuses
-    self:damage(damage, nil, attacker.contactElement)
+    self:damage(damage, nil, attacker.contactElement, attacker)
     if attacker.contactElements ~= nil then
         Statuses.apply(self, attacker.contactElements)
     end
@@ -446,16 +447,20 @@ function Player:updateCastPose(dt)
 end
 
 
-function Player:damage(damage, power, kind)
+function Player:damage(damage, power, kind, source)
     -- Takes damage like any entity, but dying respawns instead of destroying the body
+    -- source is who did it when that is known(a touch, an arrow's archer, a spell's caster), for the gear's thorns
     if self.deathTimer ~= nil or DEBUG_GOD then
         return
     end
-    self.hpBar.currentHP = math.max(0, self.hpBar.currentHP - damage * (1 - self:damageReduction(kind)))
+    local taken = damage * (1 - self:damageReduction(kind))
+    self.hpBar.currentHP = math.max(0, self.hpBar.currentHP - taken)
     self:selfHit()
     if self.hpBar.currentHP <= 0 then
         Statuses.died(self)     -- A wildfire burn passes on
         self:die()
+    elseif taken > 0 then
+        GearEvents.fire(self, "hurt", {damage = taken, source = source})   -- Its gear reacts(see magic/gearEvents)
     end
 end
 

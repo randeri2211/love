@@ -46,7 +46,7 @@ function Projectiles:update(dt)
             for s = 1, steps do
                 local px, py = arrow.x + (nx - arrow.x) * s / steps, arrow.y + (ny - arrow.y) * s / steps
                 if hitsPlayer(px, py) then
-                    player:damage(arrow.damage)
+                    player:damage(arrow.damage, nil, nil, arrow.owner)
                     player:push(arrow.vx * 0.3, -TILE_SIZE * 2)
                     table.remove(self.list, i)
                     done = true

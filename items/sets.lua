@@ -3,6 +3,7 @@
 --   stats = {intelligence = 2}, defense, resist = {Fire = 10}, castSpeed, critChance, critDamage,
 --   manaCost and cooldown(multipliers), complexity and manaRegen(added),
 --   spells = {{form, param, mult, add, when, above}} changes the spells cast(see Spell:shoot),
+--   on = {hit = {...}, kill = {...}, hurt = {...}} what it does when something happens(see magic/gearEvents),
 --   text = {"..."} what the tooltip says about it
 local Sets = {}
 

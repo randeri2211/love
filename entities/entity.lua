@@ -5,6 +5,7 @@ local CombatStats = require "components.stats.combatStats"
 local Statuses = require "magic.statuses"
 local ManaBar = require "components.manaBar"
 local Levels = require "components.stats.levels"
+local GearEvents = require "magic.gearEvents"
 
 local Entity = {}
 
@@ -99,9 +100,11 @@ function Entity:damage(damage, power, kind)
             self:dropLoot()
         end
         Statuses.died(self)     -- A wildfire burn passes on
-        -- Enemies that give experience give it to the player, more the higher their level
+        -- Enemies that give experience give it to the player, more the higher their level, and count as its kill
+        -- for its gear(see magic/gearEvents)
         if self.xpReward ~= nil then
             Levels.gain(player, self.xpReward * (self.level or 1))
+            GearEvents.fire(player, "kill", {target = self})
         end
         -- A structure's guard counts toward clearing it
         if self.structureId ~= nil then

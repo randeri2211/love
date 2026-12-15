@@ -115,6 +115,7 @@ local function combatStats(entity)
     -- Trinkets, the focus and set bonuses change casting too(see Equipments.casting)
     local casting = entity.equipment and Equipments.casting(entity.equipment) or {manaCost = 1, cooldown = 1, complexity = 0, manaRegen = 0, castSlots = 0, spells = {}}
     combatStats.castSlots = casting.castSlots     -- Casts it can run at once past the first(see magic/playerCasting)
+    combatStats.gearEvents = casting.events       -- What the gear does on a hit, a kill or being hurt(see magic/gearEvents)
     combatStats.spellMods = casting.spells      -- Changes to the spells cast, by form(see Spell:shoot)
     for i, mod in ipairs(combatStats.tool.spells or {}) do
         table.insert(combatStats.spellMods, mod)    -- And the ones of the wand or staff's parts(a Slime Core)

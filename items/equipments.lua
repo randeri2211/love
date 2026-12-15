@@ -2,6 +2,7 @@ local Equipment = require "components.equipment"
 local Items = require "items.items"
 local Tools = require "items.tools"
 local Sets = require "items.sets"
+local GearEvents = require "magic.gearEvents"
 
 -- Functions for equipment components(see components/equipment), the equipment itself is only data
 local Equipments = {}
@@ -117,8 +118,11 @@ end
 function Equipments.casting(equipment)
     -- What the effects do to casting: mana cost and cooldown multipliers, complexity and mana regen added,
     -- and every spell modifier(see Spell:shoot)
-    local casting = {manaCost = 1, cooldown = 1, complexity = 0, manaRegen = 0, castSlots = 0, spells = {}}
+    -- and what the gear does when something happens(events, see magic/gearEvents)
+    local casting = {manaCost = 1, cooldown = 1, complexity = 0, manaRegen = 0, castSlots = 0, spells = {},
+        events = GearEvents.empty()}
     for i, effect in ipairs(Equipments.effects(equipment)) do
+        GearEvents.collect(casting.events, effect)
         casting.manaCost = casting.manaCost * (effect.manaCost or 1)
         casting.cooldown = casting.cooldown * (effect.cooldown or 1)
         casting.complexity = casting.complexity + (effect.complexity or 0)
