@@ -121,7 +121,7 @@ local function combatStats(entity)
         table.insert(combatStats.spellMods, mod)    -- And the ones of the wand or staff's parts(a Slime Core)
     end
     combatStats.maxComplexity = combatStats.maxComplexity + casting.complexity
-    entity.manaBar.manaRegen = entity.manaBar.manaRegen + casting.manaRegen
+    entity.manaBar.manaRegen = math.max(0, entity.manaBar.manaRegen + casting.manaRegen)  -- Gear can lower it(Siphon Focus), never below 0
     combatStats.spellDamage = combatStats.magicDamage * combatStats.tool.damage
     combatStats.spellCooldown = (1 - combatStats.cooldownReduction) * combatStats.tool.cooldown * casting.cooldown
     combatStats.spellManaCost = combatStats.tool.manaCost * casting.manaCost

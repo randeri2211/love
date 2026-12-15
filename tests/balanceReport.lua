@@ -1,0 +1,299 @@
+-- Balance report: started with --balance the game loads its registries, prints numbers to judge balance by and quits
+-- Nothing here passes or fails, it is for reading. Everything goes through the game's own code(CombatStats, Spell,
+-- Levels, Equipments), so the numbers are the ones the game uses. Stand-in creatures have no world: spells dont fly,
+-- every shot is counted as a hit
+local combatStats = require "components.stats.combatStats"
+local Levels = require "components.stats.levels"
+local Equipments = require "items.equipments"
+local Tools = require "items.tools"
+local Spell = require "magic.spell"
+local MagicCircle = require "magic.magicCircle"
+
+local Report = {}
+
+local SIPHON_LIMIT = 5      -- Siphon Focus hits a second its cooldown allows(0.2s)
+
+
+local function line(...)
+    print(string.format(...))
+end
+
+
+local function title(text)
+    print("")
+    print("== " .. text .. " " .. string.rep("=", math.max(0, 74 - #text)))
+end
+
+
+local function zeroStats()
+    local stats = {}
+    for i, stat in ipairs(Levels.STATS) do
+        stats[stat] = 0
+    end
+    return stats
+end
+
+
+local function equipment(items)
+    -- Slot name -> item name or a built tool stack, the rest empty
+    local equip = {}
+    for i, slot in ipairs(ARMOR_SLOTS) do equip[slot.name] = false end
+    for i, slot in ipairs(ACCESSORY_SLOTS) do equip[slot.name] = false end
+    equip.mainHand, equip.offHand = false, false
+    for slot, item in pairs(items) do
+        equip[slot] = type(item) == "table" and item or {item = item, count = 1}
+    end
+    return equip
+end
+
+
+local function creature(hp, stats, equip, resistances)
+    -- A stand-in with what CombatStats reads, its combat stats worked out
+    local c = {
+        stats = stats or zeroStats(), equipment = equip, resistances = resistances,
+        hpBar = {currentHP = hp, maxHP = hp, baseMaxHP = hp, baseRegen = 0, regen = 0},
+        manaBar = {currentMana = BASE_MANA, maxMana = BASE_MANA, baseMaxMana = BASE_MANA, baseManaRegen = BASE_MANA_REGEN, manaRegen = BASE_MANA_REGEN},
+        movement = {maxSpeed = BASE_MOVE_SPEED, baseMaxSpeed = BASE_MOVE_SPEED, jumpHeight = 1, baseJumpHeight = 1},
+        selfBuff = function() return 1 end,
+    }
+    c.combatStats = combatStats(c)
+    return c
+end
+
+
+local function enemy(name, level, hp, touch)
+    -- An enemy of a class at a level: its HP and touch after its level's stat points(Levels.setLevel)
+    local class = ENTITY_REGISTRY[name]
+    local stats = zeroStats()
+    local e = {stats = stats}
+    Levels.setLevel(e, level, class.build or {})
+    local c = creature(hp, stats, nil, rawget(class, "resistances"))
+    local xp = class.xpReward or (name == "Slime" and SLIME_SIZES.big.xp) or 0
+    return {hp = c.hpBar.maxHP, touch = touch * c.combatStats.touchScale, xp = xp * level}
+end
+
+
+-- ----------------------------------------------------------------------------------------------------------------
+local function wand(rod, core, cap) return Tools.build("Wand", {rod, core or "WoodenCore", cap or "WoodenCap"}) end
+local function staff(rod, core, tip) return Tools.build("Staff", {rod, core or "WoodenCore", core or "WoodenCore", tip or "WoodenTip"}) end
+
+local BONE = {head = "BoneHelmet", chest = "BoneChestplate", legs = "BoneLeggings", feet = "BoneBoots"}
+
+local function with(base, extra)
+    local t = {}
+    for k, v in pairs(base) do t[k] = v end
+    for k, v in pairs(extra or {}) do t[k] = v end
+    return t
+end
+
+local SETUPS = {
+    {"Bare hands", {}},
+    {"Oak Wand", {mainHand = wand("OakRod")}},
+    {"Pine Wand", {mainHand = wand("PineRod")}},
+    {"Cactus Wand", {mainHand = wand("CactusRod")}},
+    {"Oak Staff", {mainHand = staff("LargeOakRod")}},
+    {"Two Oak Wands", {mainHand = wand("OakRod"), offHand = wand("OakRod")}},
+    {"Oak Wand, copper core and cap", {mainHand = wand("OakRod", "CopperCore", "CopperCap")}},
+    {"Pine Wand + Bone set", with(BONE, {mainHand = wand("PineRod")})},
+    {"Pine Wand + Bone set + Gel Ring", with(BONE, {mainHand = wand("PineRod"), trinket1 = "GelRing"})},
+    {"Oak Wand + Arcane Focus", {mainHand = wand("OakRod"), focus = "ArcaneFocus"}},
+    {"Oak Wand + Siphon Focus", {mainHand = wand("OakRod"), focus = "SiphonFocus"}},
+}
+
+
+local function slots(runes)
+    local s = {}
+    for i = 1, SPELL_SLOTS do s[i] = runes[i] or false end
+    return s
+end
+
+
+local function castNumbers(spell, caster)
+    -- One cast of this spell by this caster: params after its gear(Spell.applyMods), damage with crits on average,
+    -- seconds from one cast to the next(cooldown, then the circle builds again), mana
+    local params = {}
+    for k, v in pairs(spell:getParams()) do params[k] = v end
+    Spell.applyMods(params, spell.core, caster)
+    local cs = caster.combatStats
+    local crit = 1 + cs.critChance * (cs.critMultiplier - 1)
+    local hit = params.damage * cs.spellDamage * crit
+    local windup = MagicCircle.timeline(spell, PLAYER_CAST_RING_TIME / cs.castSpeed, PLAYER_CAST_RUNE_TIME / cs.castSpeed).total
+    local cycle = spell:getCooldown(caster) + windup
+    return {params = params, hit = hit, cycle = cycle, mana = spell:getManaCost(caster), burn = (params.burnDps or 0) * (params.burnTime or 0)}
+end
+
+
+function Report.setups()
+    title("Wand setups: a plain Bullet, a level 1 player with no stat points")
+    line("%-34s %6s %6s %6s %6s %6s %7s %5s %5s", "Setup", "Hit", "Cycle", "DPS", "Mana", "Regen", "Kept", "Pier", "Bnce")
+    local spell = Spell:new("Bullet", slots({}))
+    for i, setup in ipairs(SETUPS) do
+        local c = creature(BASE_HP, nil, equipment(setup[2]))
+        local n = castNumbers(spell, c)
+        local rate = 1 / n.cycle                  -- Casts a second at full speed
+        local regen = c.manaBar.manaRegen
+        local siphon = 0
+        for j, entry in ipairs(c.combatStats.gearEvents.hit or {}) do
+            siphon = siphon + (entry.mana or 0) * math.min(rate, entry.cooldown and 1 / entry.cooldown or rate)
+        end
+        -- Casts a second it can keep up forever: as fast as it can, or as fast as mana comes back
+        local kept = n.mana > 0 and math.min(rate, (regen + siphon) / n.mana) or rate
+        line("%-34s %6.1f %5.2fs %6.1f %6.1f %6.1f %7.1f %5d %5d", setup[1], n.hit, n.cycle, n.hit * rate, n.mana,
+            regen + siphon, n.hit * kept, n.params.pierce or 0, n.params.bounces or 0)
+    end
+    line("Hit: damage of one hit with crits on average. Cycle: cooldown plus building the circle again.")
+    line("DPS: at full speed. Regen: mana a second(Siphon counted as if every shot hits). Kept: DPS that")
+    line("mana can keep up forever. Pierce and bounces are extra enemies a shot can reach, not counted in DPS.")
+end
+
+
+-- ----------------------------------------------------------------------------------------------------------------
+local ENEMIES = {
+    {"Zombie", ZOMBIE_HP, ZOMBIE_CONTACT_DAMAGE},
+    {"ScorchedZombie", 36, ZOMBIE_CONTACT_DAMAGE},
+    {"SkeletonArcher", SKELETON_HP, ARROW_DAMAGE, "arrow"},
+    {"Bat", BAT_HP, BAT_TOUCH},
+    {"Slime", SLIME_SIZES.big.hp, SLIME_SIZES.big.touch, "big"},
+    {"ApprenticeMage", MAGE_HP, MAGE_TOUCH},
+}
+local LEVELS = {1, 3, 5, 8}
+
+
+function Report.enemies()
+    title("Enemies by level: HP, hit, shots to kill with an Oak Wand, hits to kill the player")
+    local oak = creature(BASE_HP, nil, equipment({mainHand = wand("OakRod")}))
+    local oakHit = castNumbers(Spell:new("Bullet", slots({})), oak).hit
+    local plain = creature(BASE_HP, nil, equipment({}))
+    local boned = creature(BASE_HP, nil, equipment(BONE))
+    line("Oak Wand Bullet hit: %.1f. Bone set blocks %d%% of a hit.", oakHit, math.floor(boned.combatStats.damageReduction * 100 + 0.5))
+    line("%-22s %-4s %6s %6s %6s %6s %8s %5s", "Enemy", "Lvl", "HP", "Hit", "Shots", "XP", "To kill", "Bone")
+    for i, e in ipairs(ENEMIES) do
+        for j, level in ipairs(LEVELS) do
+            local n = enemy(e[1], level, e[2], e[3])
+            local taken = n.touch * (1 - plain.combatStats.damageReduction)
+            local takenBone = n.touch * (1 - boned.combatStats.damageReduction)
+            line("%-22s %-4d %6.0f %6.1f %6d %6d %8d %5d", j == 1 and (e[1] .. (e[4] and (" (" .. e[4] .. ")") or "")) or "",
+                level, n.hp, n.touch, math.ceil(n.hp / oakHit), n.xp, math.ceil(BASE_HP / taken), math.ceil(BASE_HP / takenBone))
+        end
+    end
+    line("Hit: its touch(or arrow) after its level's Strength. To kill / Bone: its hits that kill 100 HP, bare or")
+    line("in the full Bone set. Elemental touches also leave a status, not counted here.")
+end
+
+
+-- ----------------------------------------------------------------------------------------------------------------
+local function dropsOf(item)
+    -- Every enemy that drops it, with how many on average a kill gives
+    local found = {}
+    for name, class in pairs(ENTITY_REGISTRY) do
+        if type(class) == "table" then
+            for i, entry in ipairs(rawget(class, "loot") or {}) do
+                if entry.item == item then
+                    local avg = ((entry.min or 1) + (entry.max or entry.min or 1)) / 2 * (entry.chance or 1)
+                    table.insert(found, {name = name, avg = avg})
+                end
+            end
+        end
+    end
+    for size, list in pairs(rawget(ENTITY_REGISTRY.Slime, "LOOT") or {}) do
+        for i, entry in ipairs(list) do
+            if entry.item == item then
+                table.insert(found, {name = size .. " slime", avg = ((entry.min or 1) + (entry.max or entry.min or 1)) / 2 * (entry.chance or 1)})
+            end
+        end
+    end
+    table.sort(found, function(a, b)
+        if math.abs(a.avg - b.avg) > 1e-9 then return a.avg > b.avg end
+        return #a.name < #b.name    -- On a tie the plain one(Zombie before FrostbittenZombie)
+    end)
+    return found
+end
+
+
+local function recipeOf(output)
+    for i, r in ipairs(RECIPE_REGISTRY) do
+        if r.output == output then return r end
+    end
+end
+
+
+local function processOf(output)
+    for i, p in ipairs(PROCESS_REGISTRY) do
+        if p.output.item == output then return p end
+    end
+end
+
+
+local CRAFTS = {"BoneHelmet", "BoneChestplate", "BoneLeggings", "BoneBoots", "GelRing", "GhoulCharm", "CinderCharm",
+    "RimeCharm", "BlightCharm", "EchoCharm", "SiphonFocus", "ArcaneInk", "ThornCharm"}
+
+
+function Report.kills()
+    title("Kills to craft: average kills of the best enemy for each dropped material")
+    line("%-16s %s", "Item", "Kills needed (one craft)")
+    local total = {}
+    for i, name in ipairs(CRAFTS) do
+        local r = recipeOf(name)
+        local parts = {}
+        local function need(item, count)
+            local p = processOf(item)
+            if p ~= nil then
+                return need(p.input.item, count * p.input.count / (p.output.count or 1))
+            end
+            local drops = dropsOf(item)
+            if drops[1] then
+                local kills = count / drops[1].avg
+                table.insert(parts, string.format("%.0f %s (%g %s)", kills, drops[1].name, count, ITEM_REGISTRY[item].displayName or item))
+                if name:match("^Bone") then total[drops[1].name] = (total[drops[1].name] or 0) + kills end
+            end
+        end
+        if r then
+            for j, input in ipairs(r.inputs) do
+                if input.item then need(input.item, input.count / (r.count or 1)) end
+            end
+        end
+        line("%-16s %s", ITEM_REGISTRY[name].displayName or name, #parts > 0 and table.concat(parts, ", ") or "nothing dropped")
+    end
+    for who, kills in pairs(total) do
+        line("Whole Bone set: about %.0f %s kills", kills, who)
+    end
+end
+
+
+-- ----------------------------------------------------------------------------------------------------------------
+function Report.sustain()
+    title("Sustain: Ghoul Charm, Thorn Charm and Siphon Focus against level 1 and 5 enemies")
+    local plain = creature(BASE_HP, nil, equipment({}))
+    line("%-22s %-4s %8s %8s %10s %10s", "Enemy", "Lvl", "Its hit", "Ghoul %", "Thorns", "Touches")
+    for i, e in ipairs(ENEMIES) do
+        for j, level in ipairs({1, 5}) do
+            local n = enemy(e[1], level, e[2], e[3])
+            local taken = n.touch * (1 - plain.combatStats.damageReduction)
+            local thorns = taken * 0.5
+            line("%-22s %-4d %8.1f %7.0f%% %10.1f %10d", j == 1 and e[1] or "", level, taken, 5 / taken * 100, thorns,
+                e[4] == "arrow" and math.ceil(n.hp / thorns) or math.ceil(n.hp / thorns))
+        end
+    end
+    line("Ghoul %%: a kill's 5 HP against one of its hits. Thorns: damage back per hit taken. Touches: hits it")
+    line("has to land on the player for thorns alone to kill it(arrows: the archer, from range).")
+    local base = creature(BASE_HP, nil, equipment({mainHand = wand("OakRod")}))
+    local siphon = creature(BASE_HP, nil, equipment({mainHand = wand("OakRod"), focus = "SiphonFocus"}))
+    local n = castNumbers(Spell:new("Bullet", slots({})), siphon)
+    local hits = math.min(1 / n.cycle, SIPHON_LIMIT)
+    line("")
+    line("Siphon Focus, Oak Wand: %.1f casts a second, so up to %.1f mana a second from hits, -4 regen", 1 / n.cycle, hits * 2)
+    line("  Regen %.1f/s without it, %.1f/s with it plus hits: it pays off past %.0f%% of shots hitting", base.manaBar.manaRegen,
+        siphon.manaBar.manaRegen + hits * 2, math.min(100, 4 / (hits * 2) * 100))
+end
+
+
+function Report.run()
+    for i, part in ipairs({"setups", "enemies", "kills", "sustain"}) do
+        local ok, err = pcall(Report[part])
+        if not ok then
+            print("Balance report: " .. part .. " failed: " .. tostring(err))
+        end
+    end
+end
+
+return Report

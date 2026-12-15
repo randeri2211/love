@@ -33,6 +33,16 @@ function love.load(args)
     Slab.Initialize(args)
     Theme.apply()       -- Every Slab window in the game colors
     registerAll()       -- Before the first world, placing the player on the ground asks the biomes
+    if BALANCE_REPORT then
+        require("tests.balanceReport").run()      -- Numbers to judge balance by(see tests/balanceReport)
+        love.event.quit()
+        return
+    end
+    if RUN_TESTS then
+        local ok = require("tests.lootTests").run()   -- Loot and gear tests(see tests/lootTests)
+        love.event.quit(ok and 0 or 1)
+        return
+    end
     if LOOT_GRAPH then
         require("tools.lootGraph.dump").run()   -- Writes the item graph data and quits(see tools/lootGraph)
         love.event.quit()

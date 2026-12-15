@@ -116,7 +116,7 @@ Tiers (each cap is one point above the block it opens):
 
 ### Rod traits (Done)
 Every wood gives its rod a small trait (`items/wandParts`), a large rod (staff) has it twice over like the horn rods:
-**Oak** (sturdy) +3 max complexity (staff +6), **Pine** (light) Bullets 15% faster (staff 32%), **Cactus** (thorny, 4
+**Oak** (hard) +15% spell damage (staff +32%), the only wood part that adds damage, **Pine** (light) Bullets 15% faster (staff 32%), **Cactus** (thorny, 4
 cactus at the Woodworking Station) Bullets pierce one more (staff two). The wood still names the tool ("Cactus Wand").
 Wands already made get their rod's trait too (parts are read from the registry).
 

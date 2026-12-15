@@ -24,11 +24,15 @@ ART_PIXELS = 32
 -- Started with --loot-graph it writes the item graph data and quits(see tools/lootGraph/dump.lua)
 BENCHMARK = false
 LOOT_GRAPH = false
+RUN_TESTS = false               -- --test runs tests/lootTests and quits
+BALANCE_REPORT = false          -- --balance prints tests/balanceReport and quits
 ART_THEME = "selected"
 for _, a in ipairs(arg or {}) do
     ART_PIXELS = tonumber(a:match("^%-%-art(%d+)$")) or ART_PIXELS
     BENCHMARK = BENCHMARK or a == "--bench"
     LOOT_GRAPH = LOOT_GRAPH or a == "--loot-graph"
+    RUN_TESTS = RUN_TESTS or a == "--test"
+    BALANCE_REPORT = BALANCE_REPORT or a == "--balance"
     ART_THEME = a:match("^%-%-theme=([%w_%-]+)$") or ART_THEME
 end
 ART_FOLDER = "assets/art" .. ART_PIXELS .. "/"

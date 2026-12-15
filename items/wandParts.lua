@@ -5,10 +5,11 @@
 
 -- Rods from the woodworking station, the wood names the tool("Oak Wand") and gives it a small trait, a large rod
 -- has it twice over(trait(power), power 1 for a rod and 2 for a large one, like the horns below)
--- Oak is sturdy: room for bigger spells. Pine is light: faster bullets. Cactus is thorny: bullets go through one more
+-- Oak is hard: stronger spells, the only wood part that adds damage. Pine is light: faster bullets. Cactus is thorny:
+-- bullets go through one more
 local WOODS = {
     {name = "Oak", tint = {0.78, 0.58, 0.38, 1}, trait = function(power)
-        return {complexity = 3 * power}, nil, {}
+        return {damage = 1.15 ^ power}, nil, {}
     end},
     {name = "Pine", tint = {0.62, 0.42, 0.3, 1}, trait = function(power)
         local speed = 1.15 ^ power
