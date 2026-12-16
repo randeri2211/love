@@ -304,9 +304,9 @@ function love.keypressed(key)
         elseif not paused then
             if key == INTERACT_KEY then
                 player:interact()
-            elseif key == "y" then
+            elseif key == DEBUG_SLOWER_KEY then
                 player:addStat("swiftness", -10)
-            elseif key == "u" then
+            elseif key == DEBUG_FASTER_KEY then
                 player:addStat("swiftness", 10)
             elseif key == SPAWN_ZOMBIE_KEY then
                 local mx, my = mouseToLove()

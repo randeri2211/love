@@ -8,6 +8,8 @@ DEBUG_FORGET_KEY = "f"          -- Forgets every rune but the starting ones(to t
 DEBUG_GIVE_KEY = "g"            -- Gives every armor piece and wand part to test equipment
 DEBUG_GOD = false               -- The player takes no damage
 DEV_LINK_PORT = 27615           -- The Stream Deck plugin talks to the game on this local port(see devLink), nil turns it off
+DEBUG_SLOWER_KEY = "y"          -- Takes 10 Swiftness away, to test movement
+DEBUG_FASTER_KEY = "u"          -- Gives 10 Swiftness
 
 SCREEN_X  = 1920
 SCREEN_Y  = 1080
@@ -34,6 +36,26 @@ for _, a in ipairs(arg or {}) do
     RUN_TESTS = RUN_TESTS or a == "--test"
     BALANCE_REPORT = BALANCE_REPORT or a == "--balance"
     ART_THEME = a:match("^%-%-theme=([%w_%-]+)$") or ART_THEME
+end
+-- A build for testers(see tools/build) has a release.lua next to main.lua, every development tool is off in it
+RELEASE = love.filesystem.getInfo("release.lua") ~= nil
+GAME_NAME = "Magiam fac"        -- Latin for "make magic", a working name: the window title, and in a build the exe and save folder
+if RELEASE then
+    DEBUG = false
+    DEBUG_DAY_LENGTH = nil
+    DEBUG_ONE_HIT_BLOCKS = false
+    DEBUG_GLYPH_WALL_KEY = nil
+    DEBUG_CASTER_KEY = nil
+    DEBUG_FORGET_KEY = nil
+    DEBUG_GIVE_KEY = nil
+    DEBUG_SLOWER_KEY = nil
+    DEBUG_FASTER_KEY = nil
+    DEBUG_GOD = false
+    DEV_LINK_PORT = nil
+    BENCHMARK = false
+    LOOT_GRAPH = false
+    RUN_TESTS = false
+    BALANCE_REPORT = false
 end
 ART_FOLDER = "assets/art" .. ART_PIXELS .. "/"
 if ART_THEME ~= nil and love.filesystem.getInfo("assets/art" .. ART_PIXELS .. "_" .. ART_THEME, "directory") ~= nil then

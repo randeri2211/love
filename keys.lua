@@ -16,3 +16,8 @@ CHARACTER_KEY = "tab"      -- Character and inventory screen
 GRIMOIRE_KEY = "b"         -- The grimoire, every rune you know
 ITEM_LIST_KEY = "i"        -- Every item in the game with a filter, clicking one gives it(a development tool)
 SPAWN_ZOMBIE_KEY = "z"     -- Testing: spawns a zombie at the mouse
+-- The development keys above are off in a build for testers(see RELEASE in constants)
+if RELEASE then
+    ITEM_LIST_KEY = nil
+    SPAWN_ZOMBIE_KEY = nil
+end
