@@ -65,7 +65,7 @@ end
 -- Item icons that arent blocks, laid out like the tilesheet, drawn tinted by the item(see items/armor)
 ITEM_SHEET = artImage(ART_FOLDER .. "items.png")
 ITEM_TILES = {}
-for i, name in ipairs({"helmet", "chestplate", "leggings", "boots", "bar", "rod", "largeRod", "wand", "staff", "core", "mote", "tip",
+for i, name in ipairs({"helmet", "chestplate", "leggings", "boots", "bar", "rod", "largeRod", "wand", "staff", "core", "mote",
         "trinket", "focus", "scroll", "gel", "bone", "flesh", "ink", "hay", "shard", "dust", "wing", "tome", "shield"}) do
     ITEM_TILES[name] = love.graphics.newQuad((i - 1) * STEP, 0, TILE, TILE, ITEM_SHEET:getDimensions())
 end

@@ -33,10 +33,9 @@ Humanoid.LIE_LIFT = 8       -- Pixels a body lying down is raised, about half th
 
 -- Held items: side views on one sheet(assets/art*/held.png), laid out at the 16 pixel layout like SHEET and drawn
 -- pointing right. They ride on the arms as extra attachments(see setHeld), so they move, mirror and layer with their arm
--- An along piece runs out of the hand like the arm goes on: left is where it starts along the item from the grip,
--- the rod first and its core and cap further out. An upright piece(focus, tome, shield) is placed by its center and
--- stays upright whatever the arm does
--- Wands and staves arent here, they are put together from their parts' sprites(see animations/toolLook)
+-- Every piece here is upright(focus, tome, shield): placed by its center and upright whatever the arm does
+-- Wands and staves arent here, they are put together from their parts' sprites(see animations/toolLook): those run
+-- out of the hand like the arm goes on
 Humanoid.HELD = {
     focus = {x = 0, y = 9, w = 6, h = 6, upright = true},
     tome = {x = 6, y = 9, w = 10, h = 6, upright = true},          -- Open, read while casting
