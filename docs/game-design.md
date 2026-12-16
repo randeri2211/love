@@ -236,6 +236,26 @@ The off hand holds **one** of: a second wand, a **focus** (spell augmentations),
   every tome open and shut, every shield. It is held in the hand and is its inventory icon (a tome shut). An item with
   no picture of its own uses the plain one of its kind in its color.
 
+### Body and armor art (Done)
+- **The body** is slim and rounded (`animations/skinSheet.lua`): a round 8x8 head, a torso tapering from the shoulders
+  to the waist, thin arms with rounded shoulders and hands, long legs ending in a foot. Skins are drawn at single art
+  pixels, not 2x2 blocks. This is the style going forward.
+- **Skins and armor are drawn by `tools/skinart`** (`lovec tools/skinart <game folder> [art32_selected ...]`), from
+  smooth shapes with a palette per skin or material. Hand edited skins (`HAND_EDITED`, the player) are kept.
+- **Armor shows on the body** (`Humanoid.setArmor`, through `showEquipment`): each material has a sheet
+  (`assets/art*/armor/<material>.png`): one row of the five cells the slots use (helmet head, chest torso and
+  shoulder, legs leg, boots leg), each a part's cell 2 layout pixels bigger on every side (`skinSheet.armor`)
+  so pieces can stand out of the body. `armor/armor_template.png` in art32_selected shows the body in each cell. The helmet covers the head (face open), the chestplate the
+  torso down past the belt (the hips too) with shoulder pieces, the leggings the thighs and shins, the boots the ankles and feet.
+- **Skins and armor are 64 art pixels a tile** (`Humanoid.PIXELS`), whatever art set the blocks use, like the tool
+  sprites. The skin maker draws every folder's sheets at that size; a hand edited skin painted smaller is enlarged by
+  whole pixels. Armor gets a rim light, inner shadows, creases where plates meet and a texture per material (pitted
+  bone, hammered copper, brushed iron).
+- **Every material has its own shapes:** bone is a horned skull cap, a ribcage over the shirt, clawed shoulders,
+  lashed splints and clawed boots; copper a crested dome with green patina, scale mail with a sun disc, round
+  pauldrons, smooth greaves and curled toes; iron a pointed helm with a mail curtain, a ridged breastplate, a mail
+  skirt, stepped pauldrons, winged knees and pointed sabatons.
+
 ### Held items (Done)
 The wand or staff and the off hand item show on the player (`Humanoid.setHeld`, `Player:updateHeld`): sprites of
 `tools.png` (`animations/toolLook`), riding on the arm bones as extra attachments so they move, mirror and layer with

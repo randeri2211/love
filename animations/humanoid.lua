@@ -12,22 +12,30 @@ local Humanoid = {}
 Humanoid.BONES = {"head", "torso", "right_hand", "left_hand", "right_forearm", "left_forearm", "right_leg", "left_leg"}
 Humanoid.FOREARM_OF = {right_hand = "right_forearm", left_hand = "left_forearm"}
 
--- Skin sheet layout, the same for every humanoid skin(humanoid_template.png in the art folder shows it)
--- Written at the 16 pixel layout and made ART_UNIT times bigger for the art in use(a 32 pixel skin sheet is 58 x 26)
--- Parts are drawn upright facing right, pivot is the joint the part turns around
-Humanoid.SHEET = {
-    head = {x = 0, y = 0, w = 10, h = 10, pivot = {5, 10}},     -- Neck at the bottom
-    torso = {x = 10, y = 0, w = 10, h = 12, pivot = {5, 0}},    -- Hangs from the neck
-    -- The arm, cut at the elbow: the upper arm hangs from the shoulder, the forearm from the elbow
-    upperArm = {x = 20, y = 0, w = 4, h = 7, pivot = {2, 1}},   -- Shoulder at the top
-    forearm = {x = 20, y = 7, w = 4, h = 6, pivot = {2, 0}},    -- Elbow at the top
-    leg = {x = 24, y = 0, w = 5, h = 9, pivot = {2.5, 0}},      -- Hip at the top
-}
-for part, p in pairs(Humanoid.SHEET) do
-    p.x, p.y, p.w, p.h = p.x * ART_UNIT, p.y * ART_UNIT, p.w * ART_UNIT, p.h * ART_UNIT
-    p.pivot = {p.pivot[1] * ART_UNIT, p.pivot[2] * ART_UNIT}
+-- Skins and armor are 64 art pixels to a tile whatever art set the rest of the game uses, like the tool sprites,
+-- so a character can carry finer detail than the blocks
+Humanoid.PIXELS = 64
+Humanoid.UNIT = Humanoid.PIXELS / 16    -- Art pixels for every pixel of the 16 pixel layout
+
+-- Skin sheet layout(see animations/skinSheet), made UNIT times bigger
+-- ARMOR_SHEET the same for the armor sheets by slot then part, only the cells a slot uses(see skinSheet)
+local function scaledCell(p)
+    local U = Humanoid.UNIT
+    return {x = p.x * U, y = p.y * U, w = p.w * U, h = p.h * U, pivot = {p.pivot[1] * U, p.pivot[2] * U}}
 end
-Humanoid.ART_SCALE = ART_SCREEN     -- Screen pixels per art pixel, the same as the block tiles
+local layout = require "animations.skinSheet"
+Humanoid.SHEET = {}
+for part, p in pairs(layout) do
+    if type(p) == "table" and p.pivot ~= nil then
+        Humanoid.SHEET[part] = scaledCell(p)
+    end
+end
+Humanoid.ARMOR_SHEET = {}
+for _, cell in ipairs(layout.armor.cells) do
+    Humanoid.ARMOR_SHEET[cell.slot] = Humanoid.ARMOR_SHEET[cell.slot] or {}
+    Humanoid.ARMOR_SHEET[cell.slot][cell.part] = scaledCell(cell)
+end
+Humanoid.ART_SCALE = TILE_SIZE / Humanoid.PIXELS    -- Screen pixels per skin art pixel
 Humanoid.FAR_SHADE = 0.7    -- The far arm and leg are drawn darker, they are behind the body
 Humanoid.LIE_LIFT = 8       -- Pixels a body lying down is raised, about half the torso width
 
@@ -40,10 +48,22 @@ Humanoid.LIE_LIFT = 8       -- Pixels a body lying down is raised, about half th
 Humanoid.HELD_ARMS = {main = "right_forearm", off = "left_forearm"}    -- Held at the hand, the end of the forearm
 Humanoid.HELD_BOB_SPEED = 3     -- Radians a second a floating item(a focus, a tome) bobs at
 
+-- Armor: each material's pieces on one sheet(assets/art*/armor/<material>.png), a cell of ARMOR_SHEET for every part
+-- a slot covers. A worn piece rides on the bones it covers(bone = part), over them
+Humanoid.ARMOR_ROWS = {"head", "chest", "legs", "feet"}    -- The armor slots
+Humanoid.ARMOR_COVERS = {
+    head = {head = "head"},
+    chest = {torso = "torso", right_hand = "upperArm", left_hand = "upperArm"},     -- Shoulder pads on the upper arms
+    legs = {right_leg = "leg", left_leg = "leg"},       -- The chestplate covers the hips
+    feet = {right_leg = "leg", left_leg = "leg"},       -- Boots over the leggings
+}
+Humanoid.ARMOR_LAYER = {legs = 0.01, feet = 0.02, head = 0.01, chest = 0.02}     -- Boots over the leggings
+
 local PART_OF = {head = "head", torso = "torso", right_hand = "upperArm", left_hand = "upperArm", right_forearm = "forearm",
     left_forearm = "forearm", right_leg = "leg", left_leg = "leg"}
 
 local skins = {}    -- Skin sheet images by name, shared by every humanoid wearing that skin
+local armorSheets = {}  -- Armor sheet images by material, loaded the first time a piece of it is worn
 
 local function skinImage(skin)
     if skins[skin] == nil then
@@ -53,9 +73,23 @@ local function skinImage(skin)
 end
 
 
-local function skinVisual(image, part)
+local function armorImage(material)
+    -- The art set's armor sheet of a material, or the current art's when the set has none
+    if armorSheets[material] == nil then
+        local path = ART_FOLDER .. "armor/" .. material:lower() .. ".png"
+        if love.filesystem.getInfo(path) == nil then
+            path = "assets/art32/armor/" .. material:lower() .. ".png"
+        end
+        armorSheets[material] = love.filesystem.getInfo(path) and artImage(path) or false
+    end
+    return armorSheets[material] or nil
+end
+
+
+local function skinVisual(image, part, slot)
     -- One part of the sheet, turned so the upright art runs down the bone(bone angle 0 points down the body)
-    local p = Humanoid.SHEET[part]
+    -- slot picks that slot's cell of an armor sheet(see ARMOR_SHEET), a skin has none
+    local p = slot and Humanoid.ARMOR_SHEET[slot][part] or Humanoid.SHEET[part]
     local visual = lovebone.newVisual(image, p.x, p.y, p.w, p.h, image:getDimensions())
     visual:SetRotation(-math.pi / 2)
     visual:SetOrigin(p.pivot[1], p.pivot[2])
@@ -141,6 +175,7 @@ function Humanoid.build(width, height, skin)
     end
     anim.handLength = handLength    -- Shoulder to hand tip with the arm straight
     anim.held = {}      -- What each hand holds and how(see setHeld, setHeldPose)
+    anim.armor = {}     -- The armor pieces worn by slot(see setArmor)
     anim.shade = {}     -- Brightness per bone, the far limbs are darker(see face)
     anim.tint = {1, 1, 1}
     anim.alpha = 1
@@ -175,6 +210,13 @@ local function applyColors(anim)
     for i, bone in ipairs(Humanoid.BONES) do
         local shade = anim.shade[bone] or 1
         anim.attachments[bone]:SetColor(shade * tint[1], shade * tint[2], shade * tint[3], anim.alpha)
+    end
+    -- Armor shaded with the bone it is on
+    for slot, pieces in pairs(anim.armor or {}) do
+        for i, piece in ipairs(pieces) do
+            local shade = anim.shade[piece.bone] or 1
+            piece.attachment:SetColor(shade * tint[1], shade * tint[2], shade * tint[3], anim.alpha)
+        end
     end
     -- Held items in the color of their part, shaded with their arm
     for slot, held in pairs(anim.held or {}) do
@@ -249,6 +291,35 @@ function Humanoid.face(anim, direction)
         for i, bone in ipairs(Humanoid.BONES) do
             anim.attachments[bone]:GetVisual():SetScale(sx, S)
         end
+        for slot, pieces in pairs(anim.armor or {}) do
+            for i, piece in ipairs(pieces) do
+                piece.visual:SetScale(sx, S)
+            end
+        end
+    end
+end
+
+
+function Humanoid.setArmor(anim, slot, material)
+    -- Wears a material's piece in an armor slot(see ARMOR_COVERS), nil takes it off. Only skinned bodies wear armor,
+    -- a material without a sheet shows nothing
+    local onBones = anim.actor.Attachments
+    for i, piece in ipairs(anim.armor[slot] or {}) do
+        onBones[piece.bone][piece.name] = nil
+    end
+    anim.armor[slot] = {}
+    local image = material and anim.mirrorable and armorImage(material)
+    if image then
+        for bone, part in pairs(Humanoid.ARMOR_COVERS[slot]) do
+            local piece = {bone = bone, visual = skinVisual(image, part, slot), name = "armor_" .. slot}
+            piece.attachment = lovebone.newAttachment(piece.visual)
+            piece.attachment:SetLayerOffset(Humanoid.ARMOR_LAYER[slot])
+            anim.actor:SetAttachment(bone, piece.name, piece.attachment)
+            table.insert(anim.armor[slot], piece)
+        end
+    end
+    if anim.facing ~= nil then
+        Humanoid.face(anim, anim.facing)    -- Mirrored, shaded and layered like the body
     end
 end
 
@@ -308,7 +379,7 @@ function Humanoid.heldReach(anim, slot, pose)
         reach = math.max(reach, part.reach)
     end
     if reach > 0 and pose ~= nil then
-        reach = reach + (pose.slide or 0) * ART_UNIT * Humanoid.ART_SCALE
+        reach = reach + (pose.slide or 0) * Humanoid.UNIT * Humanoid.ART_SCALE
     end
     return reach
 end
@@ -397,6 +468,17 @@ function Humanoid.showEquipment(anim, equipment, poses)
     -- Puts the main hand and off hand stacks of equipment in the hands, built again only when they look different,
     -- each held in poses[its kind](HELD_POSES.walk or .cast). Needs holdSetup for the arm bends
     -- Returns the kind each hand holds, {main = "wand", off = "shield"}
+    -- Armor: each slot's material, put on again only when it changed
+    anim.wornArmor = anim.wornArmor or {}
+    for i, slot in ipairs(Humanoid.ARMOR_ROWS) do
+        local stack = equipment[slot]
+        local item = stack and ITEM_REGISTRY[stack.item]
+        local material = item and item.armor and item.armor.set or false
+        if anim.wornArmor[slot] ~= material then
+            anim.wornArmor[slot] = material
+            Humanoid.setArmor(anim, slot, material or nil)
+        end
+    end
     local key = Humanoid.heldKey(equipment.mainHand) .. "|" .. Humanoid.heldKey(equipment.offHand)
     if key ~= anim.heldKey then
         anim.heldKey = key
@@ -434,7 +516,7 @@ function Humanoid.updateHeld(anim, time)
     -- anim.stride is the walk cycle in radians while walking(nil standing), what a held item steps with
     local transformer = anim.actor:GetTransformer()
     local forward = anim.facing == "left" and 1 or -1      -- Turning the arm's way this far points it forward
-    local unit = ART_UNIT * Humanoid.ART_SCALE              -- Screen pixels per art pixel of the 16 pixel layout
+    local unit = Humanoid.UNIT * Humanoid.ART_SCALE              -- Screen pixels per art pixel of the 16 pixel layout
     for slot, held in pairs(anim.held) do
         local armAngle = transformer:GetAngle(Humanoid.HELD_ARMS[slot])
         local pose = held.pose

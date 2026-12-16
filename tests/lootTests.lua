@@ -628,6 +628,24 @@ function Tests.toolLook()
         and tome.alt.tomeClosed ~= nil and tome.alt.tomeClosed.sprite == "WardingTomeClosed")
     check("Only tomes have a shut picture", next(ToolLook.offHand("IronShield").alt) == nil)
     check("A wand isnt an off hand item", ToolLook.offHand("Wand") == nil)
+    -- Armor rides on the bones it covers: put on when equipped, taken off when not, only when it changed
+    local Humanoid = require "animations.humanoid"
+    local body = Humanoid.build(PLAYER_WIDTH, PLAYER_HEIGHT, PLAYER_SKIN)
+    Humanoid.face(body, "right")
+    local worn = {head = {item = "IronHelmet", count = 1}, chest = {item = "CopperChestplate", count = 1},
+        legs = {item = "BoneLeggings", count = 1}, feet = {item = "BoneBoots", count = 1}}
+    Humanoid.showEquipment(body, worn, HELD_POSES.walk)
+    local on = body.actor.Attachments
+    check("A helmet is on the head", on.head.armor_head ~= nil)
+    check("A chestplate covers the torso and both shoulders", on.torso.armor_chest ~= nil
+        and on.right_hand.armor_chest ~= nil and on.left_hand.armor_chest ~= nil)
+    check("Leggings and boots are both on each leg", on.right_leg.armor_legs ~= nil and on.left_leg.armor_feet ~= nil)
+    for _, material in ipairs({"bone", "copper", "iron"}) do
+        check("The " .. material .. " armor sheet exists", love.filesystem.getInfo("assets/art32/armor/" .. material .. ".png") ~= nil)
+    end
+    worn.head = nil
+    Humanoid.showEquipment(body, worn, HELD_POSES.walk)
+    check("Taking the helmet off takes it off the head", on.head.armor_head == nil and on.torso.armor_chest ~= nil)
 end
 
 
