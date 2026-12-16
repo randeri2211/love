@@ -1,4 +1,5 @@
 local lovebone = require "libraries.love-bone.lovebone"
+require "animations.loveBoneFixes" -- the game's changes to love-bone(see loveBoneFixes.lua)
 
 local Animateable = {}
 function Animateable:new()
