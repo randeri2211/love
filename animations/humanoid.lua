@@ -43,7 +43,8 @@ Humanoid.HELD = {
     staffCore = {x = 22, y = 4, w = 4, h = 4, left = 2},
     staffTip = {x = 26, y = 4, w = 3, h = 4, left = 5},
     focus = {x = 0, y = 9, w = 6, h = 6, upright = true},
-    tome = {x = 6, y = 9, w = 10, h = 6, upright = true},
+    tome = {x = 6, y = 9, w = 10, h = 6, upright = true},          -- Open, read while casting
+    tomeClosed = {x = 23, y = 10, w = 8, h = 5, upright = true},   -- Shut, carried while walking(see the piece pose)
     shield = {x = 16, y = 8, w = 6, h = 11, upright = true},
 }
 for name, p in pairs(Humanoid.HELD) do
@@ -275,6 +276,20 @@ local function heldImage()
 end
 
 
+local function heldVisual(piece)
+    -- The sheet picture of a piece in HELD, its origin at the grip(an along piece) or the center(an upright one)
+    local p = Humanoid.HELD[piece]
+    local image = heldImage()
+    local visual = lovebone.newVisual(image, p.x, p.y, p.w, p.h, image:getDimensions())
+    if p.upright then
+        visual:SetOrigin(p.w / 2, p.h / 2)
+    else
+        visual:SetOrigin(-p.left, p.h / 2)      -- The grip is at the hand tip
+    end
+    return visual, p
+end
+
+
 function Humanoid.setHeld(anim, slot, pieces)
     -- What a hand holds(slot "main" or "off", see HELD_ARMS): a list of {piece = a name in HELD, tint}, drawn in order
     -- (the rod under its core), nil or {} for nothing. The pose it is held in stays(see setHeldPose)
@@ -286,19 +301,12 @@ function Humanoid.setHeld(anim, slot, pieces)
     end
     held.parts = {}
     for i, info in ipairs(pieces or {}) do
-        local p = Humanoid.HELD[info.piece]
-        local image = heldImage()
-        local visual = lovebone.newVisual(image, p.x, p.y, p.w, p.h, image:getDimensions())
-        if p.upright then
-            visual:SetOrigin(p.w / 2, p.h / 2)
-        else
-            visual:SetOrigin(-p.left, p.h / 2)      -- The grip is at the hand tip
-        end
+        local visual, p = heldVisual(info.piece)
         local attachment = lovebone.newAttachment(visual)
         local name = "held_" .. slot .. "_" .. i
         anim.actor:SetAttachment(bone, name, attachment)
         table.insert(held.parts, {name = name, attachment = attachment, visual = visual, upright = p.upright,
-            tint = info.tint or {1, 1, 1},
+            piece = info.piece, shown = info.piece, tint = info.tint or {1, 1, 1},
             reach = not p.upright and (p.left + p.w) * Humanoid.ART_SCALE or 0})     -- Grip to its far end
     end
     anim.held[slot] = held
@@ -327,15 +335,23 @@ function Humanoid.setHeldPose(anim, slot, pose)
     -- points forward from a hanging arm), stand points one straight up whatever the arm does(a staff like a cane)
     -- slide moves it along itself by art pixels(the hand further down a staff), lift is art pixels it sits above the
     -- hand, bob how far a floating item goes up and down, step how far it goes up and down with the steps(see stride),
-    -- front draws it over the torso(a shield)
+    -- front draws it over the torso(a shield), piece shows another picture of the item in this pose(a closed tome)
     local held = anim.held[slot]
     if held == nil then
         return
     end
     local front = held.pose.front
     held.pose = pose
-    if (pose.front or false) ~= (front or false) then
-        placeHeld(anim)
+    local swapped = false
+    local first = held.parts and held.parts[1]
+    if first ~= nil and (pose.piece or first.piece) ~= first.shown then
+        first.shown = pose.piece or first.piece
+        first.visual = heldVisual(first.shown)
+        first.attachment:SetVisual(first.visual)
+        swapped = true
+    end
+    if swapped or (pose.front or false) ~= (front or false) then
+        placeHeld(anim)     -- Also mirrors a swapped picture for the facing
     end
 end
 

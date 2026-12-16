@@ -385,7 +385,7 @@ HELD_POSES = {
         wand = {angle = 50},
         -- Like a cane: straight up, gripped near the top, the hand forward, lifted with every step
         staff = {stand = true, arm = 10, elbow = 75, slide = 5, step = 1.5},
-        focus = {lift = 4, bob = 0.6}, tome = {lift = 1},
+        focus = {lift = 4, bob = 0.6}, tome = {lift = 1, piece = "tomeClosed"},
         shield = {front = true, arm = 10, elbow = 90, lift = 1},    -- Held up in front, forearm level
     },
     cast = {
