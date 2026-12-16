@@ -232,11 +232,14 @@ The off hand holds **one** of: a second wand, a **focus** (spell augmentations),
 - **Shields:** defense like armor, `hp` max HP, `hpRegen` HP a second, `block` a chance to stop a whole hit (capped at
   75%). **Wooden** (12 oak): 2 defense, +10 HP, +0.2/s, 5%. **Copper** (Forge, 6 copper bars, 4 oak): 4, +20, +0.3, 8%.
   **Iron** (Forge, 6 iron bars, 4 oak): 6, +30, +0.5, 12%.
-- Tome and shield icons are placeholders (new cells in items.png).
+- **Each off hand item has its own picture** on `tools.png`, the wand parts' sheet (`ToolLook.offHand`): every focus,
+  every tome open and shut, every shield. It is held in the hand and is its inventory icon (a tome shut). An item with
+  no picture of its own uses the plain one of its kind in its color.
 
-### Held items (Done, placeholder art)
-The wand or staff and the off hand item show on the player (`Humanoid.setHeld`, `Player:updateHeld`): side views on
-`assets/art*/held.png`, riding on the arm bones as extra attachments so they move, mirror and layer with their arm.
+### Held items (Done)
+The wand or staff and the off hand item show on the player (`Humanoid.setHeld`, `Player:updateHeld`): sprites of
+`tools.png` (`animations/toolLook`), riding on the arm bones as extra attachments so they move, mirror and layer with
+their arm.
 - **The main item is in the right arm** (a right handed body): facing right it is behind the body, the off hand item
   in front.
 - **Wands and staves are put together from their parts** (`animations/toolLook`): every rod, core and mote has its

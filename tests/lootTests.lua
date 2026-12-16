@@ -612,6 +612,22 @@ function Tests.toolLook()
     local ok = pcall(Items.drawIcon, "Wand", 0, 0, 48, Tools.build("Wand", {"CactusRod", "CopperCore", "GoldMote"}))
     love.graphics.setCanvas()
     check("A built wand draws its icon from its parts", ok)
+    -- Off hand items are one sprite each from the same sheet, held upright, a tome shut while walking
+    for name, item in pairs(ITEM_REGISTRY) do
+        if item.offHand ~= nil then
+            local piece = ToolLook.offHand(name)
+            check(name .. " has a held sprite", piece ~= nil and piece.upright and ToolLook.sprite(piece.sprite) ~= nil)
+            love.graphics.setCanvas(canvas)
+            local drawn = pcall(Items.drawIcon, name, 0, 0, 48)
+            love.graphics.setCanvas()
+            check(name .. " draws its icon from its sprite", drawn)
+        end
+    end
+    local tome = ToolLook.offHand("WardingTome")
+    check("A tome has its own open and shut pictures", tome ~= nil and tome.sprite == "WardingTome"
+        and tome.alt.tomeClosed ~= nil and tome.alt.tomeClosed.sprite == "WardingTomeClosed")
+    check("Only tomes have a shut picture", next(ToolLook.offHand("IronShield").alt) == nil)
+    check("A wand isnt an off hand item", ToolLook.offHand("Wand") == nil)
 end
 
 

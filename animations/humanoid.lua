@@ -31,21 +31,10 @@ Humanoid.ART_SCALE = ART_SCREEN     -- Screen pixels per art pixel, the same as 
 Humanoid.FAR_SHADE = 0.7    -- The far arm and leg are drawn darker, they are behind the body
 Humanoid.LIE_LIFT = 8       -- Pixels a body lying down is raised, about half the torso width
 
--- Held items: side views on one sheet(assets/art*/held.png), laid out at the 16 pixel layout like SHEET and drawn
--- pointing right. They ride on the arms as extra attachments(see setHeld), so they move, mirror and layer with their arm
--- Every piece here is upright(focus, tome, shield): placed by its center and upright whatever the arm does
--- Wands and staves arent here, they are put together from their parts' sprites(see animations/toolLook): those run
--- out of the hand like the arm goes on
-Humanoid.HELD = {
-    focus = {x = 0, y = 9, w = 6, h = 6, upright = true},
-    tome = {x = 6, y = 9, w = 10, h = 6, upright = true},          -- Open, read while casting
-    tomeClosed = {x = 23, y = 10, w = 8, h = 5, upright = true},   -- Shut, carried while walking(see the piece pose)
-    shield = {x = 16, y = 8, w = 6, h = 11, upright = true},
-}
-for name, p in pairs(Humanoid.HELD) do
-    p.x, p.y, p.w, p.h = p.x * ART_UNIT, p.y * ART_UNIT, p.w * ART_UNIT, p.h * ART_UNIT
-    p.left = p.left and p.left * ART_UNIT
-end
+-- Held items are sprites of the tools sheet(see animations/toolLook), riding on the arms as extra attachments(see
+-- setHeld), so they move, mirror and layer with their arm. A wand or staff is put together from its parts and runs out
+-- of the hand like the arm goes on, an off hand item(focus, tome, shield) is one sprite placed by its middle and kept
+-- upright whatever the arm does
 -- The main item is always in the right arm and the off hand item in the left, a right handed body: facing right
 -- the main item is behind the body and the off hand item in front
 Humanoid.HELD_ARMS = {main = "right_forearm", off = "left_forearm"}    -- Held at the hand, the end of the forearm
@@ -55,7 +44,6 @@ local PART_OF = {head = "head", torso = "torso", right_hand = "upperArm", left_h
     left_forearm = "forearm", right_leg = "leg", left_leg = "leg"}
 
 local skins = {}    -- Skin sheet images by name, shared by every humanoid wearing that skin
-local heldSheet = nil   -- The held items sheet, loaded the first time something is held
 
 local function skinImage(skin)
     if skins[skin] == nil then
@@ -265,31 +253,20 @@ function Humanoid.face(anim, direction)
 end
 
 
-local function heldImage()
-    if heldSheet == nil then
-        heldSheet = artImage(ART_FOLDER .. "held.png")
-    end
-    return heldSheet
-end
-
-
-local function heldVisual(piece)
-    -- The sheet picture of a piece in HELD, its origin at the grip(an along piece) or the center(an upright one)
-    local p = Humanoid.HELD[piece]
-    local image = heldImage()
-    local visual = lovebone.newVisual(image, p.x, p.y, p.w, p.h, image:getDimensions())
-    if p.upright then
-        visual:SetOrigin(p.w / 2, p.h / 2)
-    else
-        visual:SetOrigin(-p.left, p.h / 2)      -- The grip is at the hand tip
-    end
-    return visual, p
+local function spriteVisual(name, x, y)
+    -- A sprite of the tools sheet with its anchor at x, y sprite pixels from the hand tip(0, 0 for an upright one)
+    local s = ToolLook.sprite(name)
+    local image = ToolLook.image()
+    local visual = lovebone.newVisual(image, s.x, s.y, s.w, s.h, image:getDimensions())
+    visual:SetOrigin(s.anchor[1] - x, s.anchor[2] - y)
+    return visual, s
 end
 
 
 function Humanoid.setHeld(anim, slot, pieces)
-    -- What a hand holds(slot "main" or "off", see HELD_ARMS): a list of {piece = a name in HELD, tint}, drawn in order
-    -- (the rod under its core), nil or {} for nothing. The pose it is held in stays(see setHeldPose)
+    -- What a hand holds(slot "main" or "off", see HELD_ARMS): a list of sprite pieces(see ToolLook.pieces and
+    -- ToolLook.offHand), drawn in order(the rod over its cores), nil or {} for nothing. The pose it is held in stays
+    -- (see setHeldPose)
     local bone = Humanoid.HELD_ARMS[slot]
     local held = anim.held[slot] or {pose = {angle = 0}}
     local onArm = anim.actor.Attachments[bone]
@@ -299,19 +276,17 @@ function Humanoid.setHeld(anim, slot, pieces)
     held.parts = {}
     for i, info in ipairs(pieces or {}) do
         local part
-        if info.sprite ~= nil then
-            -- A wand or staff part(see ToolLook.pieces): placed by its anchor, info.x and info.y from the grip
-            local s = ToolLook.sprite(info.sprite)
-            local image = ToolLook.image()
-            local visual = lovebone.newVisual(image, s.x, s.y, s.w, s.h, image:getDimensions())
-            visual:SetOrigin(s.anchor[1] - info.x, s.anchor[2] - info.y)
+        if info.upright then
+            -- An off hand item: placed by its middle, its picture can change with the pose(see setHeldPose)
+            local visual, s = spriteVisual(info.sprite, 0, 0)
+            part = {visual = visual, scale = ToolLook.SCALE, tint = info.tint or {1, 1, 1}, sprite = s, info = info,
+                upright = true, shown = info.sprite, reach = 0}
+        else
+            -- A wand or staff part: placed by its anchor, info.x and info.y from the grip
+            local visual, s = spriteVisual(info.sprite, info.x, info.y)
             -- Grip to its far end, a mote circling it doesnt count
             part = {visual = visual, scale = ToolLook.SCALE, tint = info.tint or {1, 1, 1}, sprite = s, info = info,
                 reach = info.orbit == nil and (info.x - s.anchor[1] + s.w) * ToolLook.SCALE or 0}
-        else
-            local visual, p = heldVisual(info.piece)
-            part = {visual = visual, upright = p.upright, piece = info.piece, shown = info.piece,
-                tint = info.tint or {1, 1, 1}, reach = not p.upright and (p.left + p.w) * Humanoid.ART_SCALE or 0}
         end
         part.attachment = lovebone.newAttachment(part.visual)
         part.name = "held_" .. slot .. "_" .. i
@@ -353,11 +328,17 @@ function Humanoid.setHeldPose(anim, slot, pose)
     held.pose = pose
     local swapped = false
     local first = held.parts and held.parts[1]
-    if first ~= nil and (pose.piece or first.piece) ~= first.shown then
-        first.shown = pose.piece or first.piece
-        first.visual = heldVisual(first.shown)
-        first.attachment:SetVisual(first.visual)
-        swapped = true
+    if first ~= nil and first.upright then
+        local want = pose.piece and first.info.alt[pose.piece] or first.info      -- {sprite, tint}
+        if want.sprite ~= first.shown then
+            first.shown, first.tint = want.sprite, want.tint
+            first.visual, first.sprite = spriteVisual(want.sprite, 0, 0)
+            first.attachment:SetVisual(first.visual)
+            swapped = true
+        end
+    end
+    if swapped then
+        applyColors(anim)
     end
     if swapped or (pose.front or false) ~= (front or false) then
         placeHeld(anim)     -- Also mirrors a swapped picture for the facing
@@ -382,8 +363,8 @@ function Humanoid.heldOf(stack)
     if item.tool == "Wand" or item.tool == "Staff" then
         return ToolLook.pieces(stack), item.tool:lower()
     elseif item.offHand ~= nil then
-        local kind = item.offHand:lower()       -- "focus", "tome", "shield"
-        return {{piece = kind, tint = item.tint}}, kind
+        local piece = ToolLook.offHand(stack.item)
+        return piece and {piece}, item.offHand:lower()      -- "focus", "tome", "shield"
     end
     return nil, nil
 end

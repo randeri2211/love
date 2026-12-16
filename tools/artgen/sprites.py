@@ -52,6 +52,15 @@ KINDS = {
                 "right end a cage of two curved prongs that holds two magic gems, one single cohesive object",
     "core": "one single small round magic gem core, {material}, a bright highlight and a dark rim, detailed, close "
             "up, alone, nothing else, no handle, no stick, centered",
+    "focus": "one single floating magic focus crystal, {material}, a faceted gem pointed at the top and bottom, glowing "
+             "softly, close up, alone, nothing else, no stand, no hand, centered",
+    "tome": "one single open magic spellbook seen from the front, {material} cover under two curved cream pages with "
+            "lines of runic writing, the pages fanning up from the spine in the middle, close up, alone, nothing else, "
+            "no hands, centered",
+    "tomeClosed": "one single closed magic spellbook seen from the front, {material} cover, the spine on the left, "
+                  "cream page edges on the right, an emblem on the cover, close up, alone, nothing else, centered",
+    "shield": "one single heater shield seen from the front, {material}, a flat top curving down to a point, a rim "
+              "and a round boss in the middle, close up, alone, nothing else, no arm, centered",
     "mote": "one single tiny glowing magic spark of {material}, a small floating four pointed star of light with a "
             "bright white heart and a soft glow, close up, alone, nothing else, no handle, no stick, centered",
 }
@@ -84,7 +93,17 @@ LOOKS = {
     "iron": "polished steel grey iron, smooth and shiny",
     "gold": "polished gold set with a small blue gem",
     "slime": "translucent glossy green slime",
+    # Off hand items: focus crystals and tome covers(shields use wood, copper and iron above)
+    "ember": "a fiery orange and red ember crystal with a flame flickering at its tip",
+    "lancer": "a tall narrow mint green prism crystal, sharp like a lance",
+    "arcane": "a deep blue arcane crystal with a glowing white rune inside",
+    "siphon": "a dark violet crystal with a swirling purple vortex inside",
+    "warding": "pale blue leather with silver ward runes and silver corners",
+    "arcaneTome": "deep violet leather with glowing lilac arcane symbols and gold corners",
 }
+# Kinds drawn as one whole object(the off hand items): cut out where the placeholder was and in its outline(see
+# in_place), the model keeps them where they were. Finding them against the grey would lose a grey shield or focus
+WHOLE = ("focus", "tome", "tomeClosed", "shield")
 
 
 def layout():
@@ -187,6 +206,12 @@ def fit(raw, sw, sh, speckless=False):
     return part, shape
 
 
+def in_place(raw, spot, sw, sh):
+    # The drawing where the placeholder was on the start image(spot, in sprite pixels), shrunk to sprite pixels
+    x, y = spot[0] * SCALE, spot[1] * SCALE
+    return shrink(raw.crop((x, y, x + sw * SCALE, y + sh * SCALE)), SCALE)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("theme", help="a theme file(see themes/example.json)")
@@ -234,8 +259,12 @@ def main():
         if not os.path.exists(path):
             continue
         raw = Image.open(path).convert("RGB")
-        small, shape = fit(raw, sw, sh, kind in ("mote", "core"))
         current = sheet.crop((x, y, x + sw, y + sh)).getchannel("A").point(lambda a: 255 if a >= 128 else 0)
+        if kind in WHOLE:
+            spot = json.load(open(os.path.join(raw_dir, name + ".json")))["spot"]
+            made[name], shapes[name] = in_place(raw, spot, sw, sh), current
+            continue
+        small, shape = fit(raw, sw, sh, kind in ("mote", "core"))
         made[name] = small
         # Where the model drew almost nothing the placeholder's shape is kept, so a part never goes missing
         enough = sum(1 for a in shape.getdata() if a) >= sum(1 for a in current.getdata() if a) // 3

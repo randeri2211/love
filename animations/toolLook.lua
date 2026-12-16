@@ -3,6 +3,7 @@ local ToolSprites = require "animations.toolSprites"
 -- How a wand or staff looks, put together from its parts' sprites(see toolSprites): the rod, with the core and the
 -- second core at the rod's sockets and the mote circling them. Used in the hands(see Humanoid.heldOf and
 -- Humanoid.updateHeld, where the mote goes around) and for its icon(drawIcon, the mote held still)
+-- Off hand items(a focus, tome or shield) are one sprite from the same sheet, in the hand and as an icon(see offHand)
 local ToolLook = {}
 
 ToolLook.SCALE = TILE_SIZE / ToolSprites.PIXELS    -- Screen pixels per sprite pixel, the sprites are 32 to a tile
@@ -10,6 +11,7 @@ ToolLook.SCALE = TILE_SIZE / ToolSprites.PIXELS    -- Screen pixels per sprite p
 local sprites = ToolSprites.pack()
 local sheet = nil       -- The sheet image, loaded the first time a tool is shown
 local icons = {}        -- Icons already drawn, by the parts they show(see drawIcon)
+local quads = {}        -- Sprite quads by name, made the first time an off hand icon is drawn
 
 
 ToolLook.HOLE = 1.5     -- Sprite pixels a core is bigger than the hole it sits in, all round(see carve)
@@ -195,6 +197,54 @@ function ToolLook.drawIcon(stack, x, y, size)
     local canvas = iconCanvas(stack, pieces)
     local k = size / canvas:getWidth()
     love.graphics.draw(canvas, x, y, 0, k, k)
+    return true
+end
+
+
+local function ownOrPlain(name, kind, tint)
+    -- A sprite and its color: the item's own sprite untinted, or the plain one of its kind in the item's color
+    if sprites[name] ~= nil then
+        return {sprite = name, tint = {1, 1, 1}}
+    end
+    return {sprite = kind, tint = tint or {1, 1, 1}}
+end
+
+
+function ToolLook.offHand(name)
+    -- An off hand item's picture for Humanoid.setHeld: {sprite, tint, upright, alt}, alt the pictures a pose can ask
+    -- for instead({tomeClosed = {sprite, tint}}, see HELD_POSES), nil when it isnt an off hand item
+    local item = ITEM_REGISTRY[name]
+    local kind = item and item.offHand and item.offHand:lower()     -- "focus", "tome", "shield"
+    if kind == nil or sprites[kind] == nil then
+        return nil
+    end
+    local piece = ownOrPlain(name, kind, item.tint)
+    piece.upright, piece.alt = true, {}
+    if sprites[kind .. "Closed"] ~= nil then
+        piece.alt[kind .. "Closed"] = ownOrPlain(name .. "Closed", kind .. "Closed", item.tint)
+    end
+    return piece
+end
+
+
+function ToolLook.drawOffHandIcon(name, x, y, size)
+    -- An off hand item's sprite as its icon, as big as fits a size x size square(a tome shut), false when it has none
+    local piece = ToolLook.offHand(name)
+    if piece == nil then
+        return false
+    end
+    local shown = piece.alt.tomeClosed or piece
+    local s = sprites[shown.sprite]
+    local image = ToolLook.image()
+    if quads[shown.sprite] == nil then
+        quads[shown.sprite] = love.graphics.newQuad(s.x, s.y, s.w, s.h, image:getDimensions())
+    end
+    local k = size * 0.9 / math.max(s.w, s.h)
+    local r, g, b, a = love.graphics.getColor()
+    local t = shown.tint
+    love.graphics.setColor(r * t[1], g * t[2], b * t[3], a)
+    love.graphics.draw(image, quads[shown.sprite], x + (size - s.w * k) / 2, y + (size - s.h * k) / 2, 0, k, k)
+    love.graphics.setColor(r, g, b, a)
     return true
 end
 

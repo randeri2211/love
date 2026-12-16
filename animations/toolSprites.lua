@@ -1,5 +1,5 @@
 -- The wand and staff part sprites on their sheet(assets/art32/tools.png): what each one is, its size, its anchor and,
--- for rods, its sockets. Pure data, read by the game(animations/toolLook) and by the placeholder art maker(tools/partart)
+-- for rods, its sockets. The off hand items(focus, tome, shield) are on it too, held upright(see ToolLook.offHand). Pure data, read by the game(animations/toolLook) and by the placeholder art maker(tools/partart)
 -- Sprites are drawn at 32 art pixels to a tile, pointing right: the grip end of a rod on the left, its head on the right
 -- The anchor is the point a sprite is placed by: the hand grip on a rod, the middle of a core or mote
 -- A rod's sockets are where its core(core, and core2 on a large rod) sits and what its mote circles(orbit), in its own
@@ -13,10 +13,15 @@ ToolSprites.DETAIL = 2
 ToolSprites.PIXELS = 32 * ToolSprites.DETAIL    -- Sprite pixels a tile, whatever art set the rest of the game uses
 ToolSprites.SHEET_W = 72 * ToolSprites.DETAIL   -- Sprites are packed in rows this wide(see pack)
 
--- The shape every core and mote of a kind shares, so any of them fits any rod's socket
+-- The shape every core and mote of a kind shares, so any of them fits any rod's socket, and the shape of each off hand
+-- item, placed by its middle(a tome has an open picture, read while casting, and a closed one, carried while walking)
 ToolSprites.KINDS = {
     core = {w = 7, h = 7, anchor = {3.5, 3.5}},
     mote = {w = 5, h = 5, anchor = {2.5, 2.5}},
+    focus = {w = 12, h = 12, anchor = {6, 6}},
+    tome = {w = 20, h = 12, anchor = {10, 6}},
+    tomeClosed = {w = 16, h = 10, anchor = {8, 5}},
+    shield = {w = 12, h = 22, anchor = {6, 11}},
 }
 
 -- Rods each have their own shape: line is the middle of the stick({x, y} points, straight between them) and thick is
@@ -83,6 +88,22 @@ ToolSprites.LIST = {
     {name = "CopperMote", kind = "mote", look = "copper"},
     {name = "IronMote", kind = "mote", look = "iron"},
     {name = "GoldMote", kind = "mote", look = "gold"},
+    -- Off hand items, named after the item(items/trinkets, items/offHands), after the wand parts so their places stay
+    {name = "focus", kind = "focus", look = "plain"},
+    {name = "EmberFocus", kind = "focus", look = "ember"},
+    {name = "LancerFocus", kind = "focus", look = "lancer"},
+    {name = "ArcaneFocus", kind = "focus", look = "arcane"},
+    {name = "SiphonFocus", kind = "focus", look = "siphon"},
+    {name = "tome", kind = "tome", look = "plain"},
+    {name = "WardingTome", kind = "tome", look = "warding"},
+    {name = "ArcaneTome", kind = "tome", look = "arcaneTome"},
+    {name = "tomeClosed", kind = "tomeClosed", look = "plain"},
+    {name = "WardingTomeClosed", kind = "tomeClosed", look = "warding"},
+    {name = "ArcaneTomeClosed", kind = "tomeClosed", look = "arcaneTome"},
+    {name = "shield", kind = "shield", look = "plain"},
+    {name = "WoodenShield", kind = "shield", look = "wood"},
+    {name = "CopperShield", kind = "shield", look = "copper"},
+    {name = "IronShield", kind = "shield", look = "iron"},
 }
 
 

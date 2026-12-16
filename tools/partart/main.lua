@@ -20,6 +20,14 @@ local LOOKS = {
     iron = {"25262c", "5c606c", "8a8f9c", "b8bcc8", "eef0f5"},
     gold = {"4a3208", "a07418", "d4a52a", "f0cd4e", "fff4b0"},
     slime = {"1c4a1c", "3a8a3a", "5cc05a", "8ee08a", "e2ffd8"},
+    -- Off hand items: focus crystals and tome covers
+    ember = {"3a0e06", "9a2a10", "e0561c", "ff9a3c", "ffe08a"},
+    lancer = {"0e3a2a", "2a8a62", "4fc89a", "8ef0c8", "e6fff4"},
+    arcane = {"10163e", "2a3a9a", "4a64d8", "8aa4ff", "e0e8ff"},
+    siphon = {"1e0a2e", "4a1a72", "7a36b0", "b070e6", "efd8ff"},
+    warding = {"10243a", "2a5a8a", "4a88c0", "86bde6", "e0f2ff"},
+    arcaneTome = {"1e0e34", "4a2482", "7044b8", "a07ae6", "eadcff"},
+    page = {"6a5a3a", "b0a07a", "d8ccaa", "efe6cc", "fffaee"},
 }
 for name, look in pairs(LOOKS) do
     for k, v in pairs(look) do
@@ -336,7 +344,134 @@ local function mote(g, look)
 end
 
 
-local DRAW = {rod = rod, largeRod = rod, core = core, mote = mote}
+-- Off hand items -------------------------------------------------------------------------------------------------------
+-- Drawn at the sheet's full detail(k sprite pixels a design pixel), like the generated wand parts: their edges, outlines
+-- and shading are single sprite pixels. u, v are a pixel's middle in design pixels
+
+local function each(g, k, f)
+    for y = 0, g.h - 1 do
+        for x = 0, g.w - 1 do
+            local c = f((x + 0.5) / k, (y + 0.5) / k)
+            if c ~= nil then
+                set(g, x, y, c)
+            end
+        end
+    end
+end
+
+
+local function focus(g, look, name, k)
+    -- A floating crystal, lit from the left: a point on top and bottom, widest in the middle. Ember has a flame's tip,
+    -- lancer is a tall narrow prism, arcane holds a rune, siphon a dark swirl
+    local L = LOOKS[look]
+    local narrow = look == "lancer" and 0.6 or 1
+    each(g, k, function(u, v)
+        local half = (v < 4 and v or v > 8 and (12 - v) or 4) * 1.5 * narrow
+        local dx = u - 6
+        if math.abs(dx) > half then
+            return nil
+        end
+        local r = math.sqrt(dx * dx + (v - 6) ^ 2)
+        if look == "arcane" and math.abs(math.abs(dx) - math.abs(v - 6)) < 0.35 and r < 1.6 then
+            return L.outline                            -- A cross rune
+        elseif look == "siphon" and math.abs(r - 1.4 - math.atan2(v - 6, dx) * 0.25) < 0.3 and r < 2.6 then
+            return L.outline                            -- A swirl
+        end
+        if v > 9 then
+            return dx < 0 and L.mid or L.dark          -- The underside in shadow
+        end
+        return dx < -half * 0.4 and L.light or dx < 0.4 and L.hi or dx < half * 0.6 and L.mid or L.dark
+    end)
+    if look == "ember" then
+        set(g, 4.5 * k, 0.3 * k, L.hi) set(g, 7.2 * k, 1 * k, L.light)       -- Flickers off the tip
+    end
+    outline(g, L.outline)
+end
+
+
+local function tome(g, look, name, k)
+    -- An open book seen from the front: two pages curving up from the spine in the middle, the cover under them
+    local L, P = LOOKS[look], LOOKS.page
+    each(g, k, function(u, v)
+        if u < 0.4 or u > 19.6 then
+            return v > 4 and (u < 10 and L.light or L.mid) or nil     -- The cover's edges at the sides
+        end
+        local out = math.abs(u - 10) / 9.6              -- 0 at the spine, 1 at the outer edge
+        local top = 6 - 4.5 * out ^ 0.8
+        if v > 11 then
+            return L.dark
+        elseif v > 10 then
+            return L.mid
+        elseif v < top then
+            return nil
+        elseif v < top + 0.6 then
+            return P.hi
+        elseif math.abs(u - 10) < 0.6 then
+            return P.mid                                -- The spine's fold
+        end
+        local line = (v - top) % 1.6
+        if line < 0.5 and v > top + 1.2 and v < 9.5 and out > 0.1 and out < 0.85 and math.floor(u * 1.7) % 5 ~= 0 then
+            return P.dark                               -- Lines of writing
+        end
+        return P.light
+    end)
+    outline(g, L.outline)
+end
+
+
+local function tomeClosed(g, look, name, k)
+    -- A shut book from the front: the spine down the left, page edges down the right, a diamond emblem on the cover
+    local L, P = LOOKS[look], LOOKS.page
+    each(g, k, function(u, v)
+        if u < 2 then
+            return u < 1 and L.mid or L.dark            -- The spine
+        elseif u > 14 and v > 0.6 and v < 9.4 then
+            return math.floor(v * 2) % 2 == 0 and P.light or P.mid     -- Page edges
+        end
+        local d = math.abs(u - 8.5) + math.abs(v - 5)
+        if d < 1 then
+            return L.light
+        elseif d < 2.4 then
+            return L.hi                                 -- The emblem
+        end
+        return v < 1.5 and L.light or v > 8.5 and L.dark or L.mid
+    end)
+    outline(g, L.outline)
+end
+
+
+local function shield(g, look, name, k)
+    -- A heater shield from the front: flat top, straight sides, curving to a point, a rim and a boss in the middle.
+    -- A wooden one has planks and an iron rim
+    local L = LOOKS[look]
+    local R = look == "wood" and LOOKS.iron or L
+    each(g, k, function(u, v)
+        local half = v < 12 and 6 or 6 * math.sqrt(math.max(0, 1 - ((v - 11.5) / 10.4) ^ 2))
+        local dx = u - 6
+        if math.abs(dx) > half - 0.3 then
+            return nil
+        end
+        local boss = dx * dx + (v - 8.5) ^ 2
+        if boss < 0.8 then
+            return R.hi
+        elseif boss < 4.5 then
+            return dx < 0 and R.light or R.mid
+        elseif math.abs(dx) > half - 1.2 or v < 0.9 then
+            return dx < 0 and R.light or R.mid          -- The rim
+        elseif look == "wood" and (math.abs(u - 4) < 0.3 or math.abs(u - 8) < 0.3) then
+            return L.dark                               -- Between the planks
+        end
+        return dx < -2 and L.light or dx < 2 and L.mid or L.dark
+    end)
+    outline(g, L.outline)
+end
+
+
+-- Drawn at the sheet's full detail, the rest in design pixels
+local FULL = {focus = true, tome = true, tomeClosed = true, shield = true}
+
+local DRAW = {rod = rod, largeRod = rod, core = core, mote = mote, focus = focus, tome = tome, tomeClosed = tomeClosed,
+    shield = shield}
 
 function love.load()
     ToolSprites = assert(loadfile(GAME .. "/animations/toolSprites.lua"))()
@@ -345,11 +480,12 @@ function love.load()
     -- The placeholders are drawn in design pixels, each one DETAIL x DETAIL sprite pixels on the sheet
     local D = ToolSprites.DETAIL
     for name, s in pairs(sprites) do
-        local g = newGrid(s.w / D, s.h / D)
-        DRAW[s.kind](g, s.look, name)
+        local k = FULL[s.kind] and 1 or D       -- Sprite pixels a grid pixel
+        local g = newGrid(s.w / k, s.h / k)
+        DRAW[s.kind](g, s.look, name, D)
         for y = 0, s.h - 1 do
             for x = 0, s.w - 1 do
-                local c = get(g, math.floor(x / D), math.floor(y / D))
+                local c = get(g, math.floor(x / k), math.floor(y / k))
                 if c ~= nil then
                     data:setPixel(s.x + x, s.y + y, c[1], c[2], c[3], 1)
                 end

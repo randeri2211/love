@@ -1,6 +1,8 @@
 -- Helpers for items(ITEM_REGISTRY): names and icons
 -- An item is a table registered by name: {displayName, maxStack, block(the block it places and looks like), tile}
 -- A stack is {item, count} and can carry data of its own(a wand keeps its parts in data), items with data never stack
+local ToolLook = require "animations.toolLook"
+
 local Items = {}
 
 local sampleBlocks = {}     -- One block of each block item, drawn as its icon
@@ -94,6 +96,8 @@ function Items.drawIcon(name, x, y, size, stack)
         end
     elseif stack ~= nil and stack.data ~= nil and item.drawStack ~= nil and item.drawStack(stack, x, y, size) then
         return      -- The stack drew its own icon from its data(a wand from its parts)
+    elseif item.offHand ~= nil and ToolLook.drawOffHandIcon(name, x, y, size) then
+        return      -- A focus, tome or shield is its sprite from the tools sheet
     elseif item.icon ~= nil then
         -- An icon from the item sheet tinted with the item color(one shape serves every material)
         local quad = ITEM_TILES[item.icon]
