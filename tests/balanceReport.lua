@@ -74,8 +74,8 @@ end
 
 
 -- ----------------------------------------------------------------------------------------------------------------
-local function wand(rod, core, cap) return Tools.build("Wand", {rod, core or "WoodenCore", cap or "WoodenCap"}) end
-local function staff(rod, core, tip) return Tools.build("Staff", {rod, core or "WoodenCore", core or "WoodenCore", tip or "WoodenTip"}) end
+local function wand(rod, core, mote) return Tools.build("Wand", {rod, core or "WoodenCore", mote or "WoodenMote"}) end
+local function staff(rod, core, mote) return Tools.build("Staff", {rod, core or "WoodenCore", core or "WoodenCore", mote or "WoodenMote"}) end
 
 local BONE = {head = "BoneHelmet", chest = "BoneChestplate", legs = "BoneLeggings", feet = "BoneBoots"}
 
@@ -93,7 +93,7 @@ local SETUPS = {
     {"Cactus Wand", {mainHand = wand("CactusRod")}},
     {"Oak Staff", {mainHand = staff("LargeOakRod")}},
     {"Two Oak Wands", {mainHand = wand("OakRod"), offHand = wand("OakRod")}},
-    {"Oak Wand, copper core and cap", {mainHand = wand("OakRod", "CopperCore", "CopperCap")}},
+    {"Oak Wand, copper core and mote", {mainHand = wand("OakRod", "CopperCore", "CopperMote")}},
     {"Pine Wand + Bone set", with(BONE, {mainHand = wand("PineRod")})},
     {"Pine Wand + Bone set + Gel Ring", with(BONE, {mainHand = wand("PineRod"), trinket1 = "GelRing"})},
     {"Oak Wand + Arcane Focus", {mainHand = wand("OakRod"), offHand = "ArcaneFocus"}},

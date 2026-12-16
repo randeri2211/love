@@ -5,11 +5,19 @@ BLOCK_IMG["FALLBACK"]:setFilter("nearest", "nearest")
 -- Every art image with the file it came from, so the art can be read again while the game runs(see devLink, reloadArt)
 local ART_IMAGES = {}
 
-function artImage(path)
+function artImage(path, prepare)
     -- A pixel art image, kept sharp when scaled up
-    local image = love.graphics.newImage(path)
+    -- prepare(imageData) changes the pixels before they are used, every time the file is read(see animations/toolLook)
+    local image
+    if prepare ~= nil then
+        local data = love.image.newImageData(path)
+        prepare(data)
+        image = love.graphics.newImage(data)
+    else
+        image = love.graphics.newImage(path)
+    end
     image:setFilter("nearest", "nearest")
-    table.insert(ART_IMAGES, {image = image, path = path})
+    table.insert(ART_IMAGES, {image = image, path = path, prepare = prepare})
     return image
 end
 
@@ -21,6 +29,9 @@ function reloadArt()
     for _, art in ipairs(ART_IMAGES) do
         local ok, data = pcall(love.image.newImageData, art.path)
         if ok and data:getWidth() == art.image:getWidth() and data:getHeight() == art.image:getHeight() then
+            if art.prepare ~= nil then
+                art.prepare(data)
+            end
             art.image:replacePixels(data)
             done = done + 1
         else
@@ -54,7 +65,7 @@ end
 -- Item icons that arent blocks, laid out like the tilesheet, drawn tinted by the item(see items/armor)
 ITEM_SHEET = artImage(ART_FOLDER .. "items.png")
 ITEM_TILES = {}
-for i, name in ipairs({"helmet", "chestplate", "leggings", "boots", "bar", "rod", "largeRod", "wand", "staff", "core", "cap", "tip",
+for i, name in ipairs({"helmet", "chestplate", "leggings", "boots", "bar", "rod", "largeRod", "wand", "staff", "core", "mote", "tip",
         "trinket", "focus", "scroll", "gel", "bone", "flesh", "ink", "hay", "shard", "dust", "wing", "tome", "shield"}) do
     ITEM_TILES[name] = love.graphics.newQuad((i - 1) * STEP, 0, TILE, TILE, ITEM_SHEET:getDimensions())
 end

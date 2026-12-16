@@ -171,15 +171,15 @@ function Tests.chests()
         check("camp level 1 never has a Copper Core", near1.CopperCore == nil)
         check("camp level 1 never has iron", near1.IronBar == nil)
         check("camp level 1 always has torches", near1.Torch == N)
-        local share = (near1.CopperCap or 0) / N
-        check("camp level 1 Copper Cap about 20%", share > 0.15 and share < 0.25, share)
+        local share = (near1.CopperMote or 0) / N
+        check("camp level 1 Copper Mote about 20%", share > 0.15 and share < 0.25, share)
 
         local far = fillMany(camp, 6, N)
         local core = (far.CopperCore or 0) / N
         check("camp level 6 Copper Core about 16%", core > 0.12 and core < 0.20, core)
         check("camp level 6 always copper bars", far.CopperBar == N)
 
-        local parts = {IronCore = true, IronCap = true, IronTip = true, GoldCap = true}
+        local parts = {IronCore = true, IronMote = true, GoldMote = true}
         local accessories = {GlassLens = true, Prism = true, EmberFocus = true, LancerFocus = true, ArcaneFocus = true}
         for _, level in ipairs({1, 6}) do
             local _, chests = fillMany(tower, level, N)
@@ -303,8 +303,8 @@ end
 -- ----------------------------------------------------------------------------------------------------------------
 function Tests.offHand()
     section = "off hand"
-    local function wand(rod) return Tools.build("Wand", {rod or "OakRod", "WoodenCore", "WoodenCap"}) end
-    local staff = Tools.build("Staff", {"LargeOakRod", "WoodenCore", "WoodenCore", "WoodenTip"})
+    local function wand(rod) return Tools.build("Wand", {rod or "OakRod", "WoodenCore", "WoodenMote"}) end
+    local staff = Tools.build("Staff", {"LargeOakRod", "WoodenCore", "WoodenCore", "WoodenMote"})
     local function fits(slot, item, worn)
         return (Equipments.fits(slot, type(item) == "table" and item or {item = item, count = 1}, equipment(worn or {})))
     end
@@ -400,8 +400,8 @@ function Tests.rods()
     local function hands(main, off)
         return Tools.effect(equipment({mainHand = main, offHand = off or false}))
     end
-    local function wand(rod) return Tools.build("Wand", {rod, "WoodenCore", "WoodenCap"}) end
-    local function staff(rod) return Tools.build("Staff", {rod, "WoodenCore", "WoodenCore", "WoodenTip"}) end
+    local function wand(rod) return Tools.build("Wand", {rod, "WoodenCore", "WoodenMote"}) end
+    local function staff(rod) return Tools.build("Staff", {rod, "WoodenCore", "WoodenCore", "WoodenMote"}) end
 
     for _, rod in ipairs({"OakRod", "PineRod", "CactusRod"}) do
         check(rod .. " makes a wand", wand(rod) ~= nil)
@@ -508,7 +508,7 @@ function Tests.poses()
     local Humanoid = require "animations.humanoid"
     local Player = require "entities.player"
     local Tools = require "items.tools"
-    local wand = Tools.build("Wand", {"OakRod", "WoodenCore", "CopperCap"})
+    local wand = Tools.build("Wand", {"OakRod", "WoodenCore", "CopperMote"})
     for _, setup in ipairs({{"wand", {mainHand = wand}}, {"wand and shield", {mainHand = wand, offHand = {item = "WoodenShield", count = 1}}}}) do
         local fake = setmetatable({direction = "right", equipment = setup[2], height = PLAYER_HEIGHT}, {__index = Player})
         fake.anim, fake.handLength = Humanoid.build(PLAYER_WIDTH, PLAYER_HEIGHT, PLAYER_SKIN)
@@ -543,8 +543,8 @@ function Tests.origins()
     local Humanoid = require "animations.humanoid"
     local Player = require "entities.player"
     local Tools = require "items.tools"
-    local wand = Tools.build("Wand", {"OakRod", "WoodenCore", "CopperCap"})
-    local staff = Tools.build("Staff", {"LargeOakRod", "WoodenCore", "WoodenCore", "CopperTip"})
+    local wand = Tools.build("Wand", {"OakRod", "WoodenCore", "CopperMote"})
+    local staff = Tools.build("Staff", {"LargeOakRod", "WoodenCore", "WoodenCore", "CopperMote"})
     local function reach(equipment)
         local fake = setmetatable({direction = "", equipment = equipment, height = PLAYER_HEIGHT,
             body = {getWorldCenter = function() return 0, 0 end}}, {__index = Player})
@@ -571,6 +571,50 @@ function Tests.origins()
 end
 
 
+function Tests.toolLook()
+    -- Wands and staves are put together from their parts' sprites: every part has a sprite(its own or its kind's),
+    -- the sockets place the cores past the grip, the mote circles them, and a built tool draws its own icon
+    section = "tool look"
+    local ToolLook = require "animations.toolLook"
+    local Tools = require "items.tools"
+    for name, item in pairs(ITEM_REGISTRY) do
+        if item.part ~= nil then
+            check(name .. " has a sprite", ToolLook.sprite(name) ~= nil or ToolLook.sprite(item.part.kind) ~= nil)
+        end
+    end
+    local wand = ToolLook.pieces(Tools.build("Wand", {"OakRod", "GoldCore", "IronMote"}))
+    check("A wand is its core under its rod, then its mote", wand ~= nil and #wand == 3 and wand[1].sprite == "GoldCore"
+        and wand[2].sprite == "OakRod" and wand[3].sprite == "IronMote")
+    check("A wand's core sits past the grip and its mote circles it", wand ~= nil and wand[1].x > 0
+        and wand[3].orbit ~= nil and wand[3].orbit.x == wand[1].x and wand[3].orbit.y == wand[1].y)
+    local staff = ToolLook.pieces(Tools.build("Staff", {"LargePineRod", "WoodenCore", "SlimeCore", "GoldMote"}))
+    check("A staff shows both its cores and its mote circles between them", staff ~= nil and #staff == 4
+        and staff[2].sprite == "SlimeCore" and staff[2].x > staff[1].x and staff[3].sprite == "LargePineRod"
+        and staff[4].orbit.x == (staff[1].x + staff[2].x) / 2)
+    -- Around the orbit: in front of the rod half the way, behind it the other half, never further than the ring
+    local fronts, inRing = 0, true
+    for k = 0, 7 do
+        local x, y, front = ToolLook.orbit(wand[3], k * math.pi / 4 + 0.1)
+        local o = wand[3].orbit
+        inRing = inRing and math.abs(x - o.x) <= o.along + 1e-6 and math.abs(y - o.y) <= o.across + 1e-6
+        fronts = fronts + (front and 1 or 0)
+    end
+    check("A mote goes in front of its rod half the way round", fronts == 4, fronts)
+    check("A mote stays on its ring", inRing)
+    local Items0 = require "items.items"
+    local old = Items0.renameOld({item = "Wand", count = 1, data = {parts = {"OakRod", "IronCore", "GoldCap"}}})
+    check("An old wand's cap loads as a mote", old.data.parts[3] == "GoldMote" and Tools.isValid(old))
+    check("An old staff tip in the bag loads as a mote", Items0.renameOld({item = "CopperTip", count = 2}).item == "CopperMote")
+    check("A plain wand stack has no pieces", ToolLook.pieces({item = "Wand", count = 1}) == nil)
+    local Items = require "items.items"
+    local canvas = love.graphics.newCanvas(64, 64)
+    love.graphics.setCanvas(canvas)
+    local ok = pcall(Items.drawIcon, "Wand", 0, 0, 48, Tools.build("Wand", {"CactusRod", "CopperCore", "GoldMote"}))
+    love.graphics.setCanvas()
+    check("A built wand draws its icon from its parts", ok)
+end
+
+
 function Tests.graph()
     section = "item graph"
     local ok, data = pcall(require("tools.lootGraph.dump").data)
@@ -591,7 +635,7 @@ end
 
 
 function Tests.run()
-    for _, name in ipairs({"registry", "chests", "drops", "sets", "accessories", "offHand", "rods", "events", "echo", "poses", "origins", "graph"}) do
+    for _, name in ipairs({"registry", "chests", "drops", "sets", "accessories", "offHand", "rods", "events", "echo", "poses", "origins", "toolLook", "graph"}) do
         local ok, err = pcall(Tests[name])
         if not ok then
             table.insert(failed, name .. ": crashed: " .. tostring(err))

@@ -102,17 +102,20 @@ Tiers (each cap is one point above the block it opens):
 - **Dual wielding:** a second wand in the off hand **does not cast a spell of its own**.
   It adds **half of its overall stats** on top of the main wand(`OFF_HAND_SHARE = 0.5`): its wand base and all of its parts, as it would be on its own.
   (Was 1: the balance report showed two Oak wands beating every other setup with no trade-off.)
-  Two caps match one staff tip(a tip does twice a cap), so dual wands and a staff cost and give about the same in parts;
+  A mote does twice as much on a staff as on a wand, so dual wands and a staff cost and give about the same in parts;
   the difference is the base: two wands hit for 0.72x every 0.64x the cooldown(the fast build), a staff 1.3x every 1.25x(the big hits).
 - **Wands give mana regen**(+3/s each, `TOOL_KINDS`) instead of cheaper casts, to keep up with casting fast. Staves give none,
   they are the mana efficient choice already(fewer, bigger casts).
 - **Wands are modular** and built from parts, and each part is responsible for different stats and optional rune bonuses.
   Plain materials do nothing special (wood), special ones add an effect (a bloodwood rod gives life leech on hit).
 - **Staves are slower and stronger, wands weaker and faster** with more mana regen and on-hit bonuses. Staves can favour a form or rune.
-- **Wand parts:** rod, magic core, end cap (3 parts).
-- **Staff parts:** large rod, **2 magic cores**, tip (4 parts). Two cores make a staff cost the same as two wands.
+- **Wand parts:** rod, magic core, mote (3 parts).
+- **Staff parts:** large rod, **2 magic cores**, mote (4 parts). Two cores make a staff cost the same as two wands.
   The staff's dig cap is the **higher** of its two cores, not their sum.
-  Tips come in different shapes with different bonus options, from drops and crafting.
+- **Motes** took the place of wand end caps and staff tips: a spark of wood or metal that circles the core (between
+  the two cores on a staff) instead of a piece fixed to the rod, so one part fits every rod shape. A mote does twice
+  as much on a staff (`staffBonus`). Saves with caps and tips load them as the mote of the same material
+  (`ITEM_RENAMES`, `Items.renameOld`). Forge: 3 bars, Woodworking Station: 3 wood.
 - A staff is two-handed, so it takes the off hand too and can't be dual-wielded.
 
 ### Rod traits (Done)
@@ -139,14 +142,14 @@ Each part answers a different question:
 |---|---|---|
 | **Rod** (wood types) | How does it feel? Cast speed and a special effect | Oak: nothing. Bloodwood: life leech on hit. Ironbark: knockback. Frostpine: slow on hit |
 | **Magic core** (gems, refined ore) | How powerful is it? **Dig cap**, max complexity, maybe how deep trigger chains can go | Copper core: cap 21. Iron core: cap 26. Arcanite (boss): cap 36 |
-| **End cap** (metals, trophies) | What does it favour? Mana cost, cooldown, crit, a rune or form bonus | Gold cap: −15% mana cost. Fang cap: +crit. Prism cap: +laser width |
+| **Mote** (metals, trophies) | What does it favour? Mana cost, cooldown, crit, a rune or form bonus | Gold mote: −15% mana cost. Fang mote: +crit. Prism mote: +laser width |
 
-The dig cap on the core keeps ore progression in one place. Rods and caps are sideways choices, so no tier is just the best one.
+The dig cap on the core keeps ore progression in one place. Rods and motes are sideways choices, so no tier is just the best one.
 A staff being two-handed (no dual wield) gives it a clear identity against wands.
 
 ### Decided (details)
 - **Dig cap with two wands:** the higher of the main and off-hand cores, like a staff.
-- **Staff cores both count at full strength.** It makes up for having only one rod and one tip, against dual wands at 100% + 50%.
+- **Staff cores both count at full strength.** It makes up for having only one rod and one mote, against dual wands at 100% + 50%.
   If that turns out unbalanced, a primary and a secondary core can be added later.
 
 ### Blocks with item slots keep their items (Decided, applies to every such block)
@@ -157,7 +160,7 @@ This is the same for every block with a screen and slots (arcane table, future s
 - Breaking such a block **drops its items into the world** (as dropped items, like the block itself).
 
 ### Building notes
-- A wand is the first item with data of its own: `{item = "Wand", count = 1, parts = {rod = "Bloodwood", core = "IronCore", cap = "GoldCap"}}`.
+- A wand is the first item with data of its own: `{item = "Wand", count = 1, parts = {rod = "Bloodwood", core = "IronCore", mote = "GoldMote"}}`.
   The inventory, saving and display names ("Bloodwood Wand") need to handle stacks with extra fields.
 - Equipment gets `mainHand` and `offHand` slots next to the armor (`ARMOR_SLOTS`, `Equipments.fits`):
   a wand fits either, a staff only fits the main hand and needs the off hand empty.
@@ -235,7 +238,18 @@ The off hand holds **one** of: a second wand, a **focus** (spell augmentations),
 The wand or staff and the off hand item show on the player (`Humanoid.setHeld`, `Player:updateHeld`): side views on
 `assets/art*/held.png`, riding on the arm bones as extra attachments so they move, mirror and layer with their arm.
 - **The main item is in the right arm** (a right handed body): facing right it is behind the body, the off hand item
-  in front. Wands and staves are drawn from their parts, each in its part's color.
+  in front.
+- **Wands and staves are put together from their parts** (`animations/toolLook`): every rod, core and mote has its
+  own sprite on `tools.png` (64 to a tile in every art set, finer than the world: the art set's own sheet, or the
+  placeholders in `assets/art32`). Each rod is a whole wand or staff with a mount for its core (a cage for two on a
+  large rod) and marks sockets for its cores and the orbit of its mote (`animations/toolSprites`), so any part fits
+  any rod. A wand's head has a style of its own: Oak and Cactus grow tendrils round the core, Pine and the horn hold
+  it in a crown of prongs. A hole is cut into the rod where each core sits as the sheet loads, and cores draw behind
+  the rod, so the mount's rim holds them like a set stone (`ToolLook`, any art set). The mote circles the core while held, in front of the rod half the way round and behind it the other
+  half (`ToolLook.orbit`, `Humanoid.updateHeld`), and sits still in front of it on the icon. A part with no sprite of
+  its own uses the plain one of its kind in its color. A built tool's inventory icon is the same parts, turned to
+  point up and right. Placeholders come from `tools/partart` (run `lovec tools/partart <game folder>`), generated art
+  from `tools/artgen/sprites.py`.
 - **Arms bend at the elbow:** every humanoid arm is an upper arm and a forearm (the skin's arm cut at the elbow), held
   items ride on the forearm. Poses that leave the forearm out keep the arm straight, so enemies are unchanged.
 - **Always shown,** held while walking (`HELD_POSES.walk`), posed while casting (`HELD_POSES.cast`): the wand
@@ -294,7 +308,7 @@ A structure's `loot` is a list of **level bands** (`Structures.lootBand`): `{lev
 `always` entries roll their own chance, a **pool** gives one (or `picks`) of its entries by weight when its chance comes
 up, so a chest never holds two of a pool's rare items. Camp: levels 1-4 copper and charms, no core (it would open iron
 before the forge), 5+ a Copper Core in the pool and some iron. Tower: always one iron part and one trinket or focus,
-from level 6 more gold, a Gold Cap and the focuses more often. `tools/lootGraph` draws every item's sources and uses.
+from level 6 more gold, a Gold Mote and the focuses more often. `tools/lootGraph` draws every item's sources and uses.
 
 ### Boss drops (Open)
 Some set items and trinkets are boss drops. Which ones and why is decided once bosses exist.
@@ -616,7 +630,7 @@ A new player's first hours, walked through the code as it is (with the testing s
 1. **Spawn:** 100 hp, 100 mana, an empty inventory, Bullet, Damage and Dig known. Bare hands dig cap 10: dirt, sand,
    snow, sandstone, not stone.
 2. **Wood:** trees for wood, 10 makes a Woodworking Station by hand, torches from wood.
-3. **First wand:** rod, Wooden Core, Wooden Cap and the Arcane Table, about 37 wood. Dig cap 15 opens stone and copper.
+3. **First wand:** rod, Wooden Core, Wooden Mote and the Arcane Table, about 38 wood. Dig cap 15 opens stone and copper.
 4. **Night 1:** zombies, slimes, skeleton archers. Kills give only XP, death sends the player back to world spawn.
 5. **Day 2:** 20 stone and 4 wood make a Forge, copper from 20 deep, smelted with wood. Copper armor, a Copper Core
    (cap 21) opens deepstone and iron.
@@ -664,7 +678,7 @@ more bounce on main circle Bullets, a curve on main circle Lasers (`main` spell 
   Rarely a **Slime Core**: a wand core between copper and iron (dig cap about 23, complexity between), that adds
   **Gravity** to every spell of the main circle (arcing, bouncing shots). Drops from **2% of medium slimes and 1% of
   big ones** (a big slime splits into two medium ones, so it gets more chances that way).
-- **Skeletons:** bones. Proposed uses: bone ash for the middle ink, a bone cap or tip with crit chance, light bone armor
+- **Skeletons:** bones. Proposed uses: bone ash for the middle ink, a bone mote with crit chance, light bone armor
   before copper.
 - **Zombies:** rotten flesh, for regeneration potions once alchemy exists.
 

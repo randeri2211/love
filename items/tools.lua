@@ -1,12 +1,13 @@
 -- Wands and staves(see docs/game-design): one item each, its parts are in the stack data(data.parts, in slot order)
--- A wand is a rod, a core and an end cap, a staff a large rod, two cores and a tip
+-- A wand is a rod, a core and a mote, a staff a large rod, two cores and a mote(it circles the cores)
 -- Tools.effect turns what is in the hands into what every spell gets(read through the combat stats)
 local Tools = {}
+local ToolLook = require "animations.toolLook"
 
 -- The part kind each slot takes, in order
 Tools.LAYOUTS = {
-    Wand = {"rod", "core", "cap"},
-    Staff = {"largeRod", "core", "core", "tip"},
+    Wand = {"rod", "core", "mote"},
+    Staff = {"largeRod", "core", "core", "mote"},
 }
 
 
@@ -35,6 +36,10 @@ for kind in pairs(Tools.LAYOUTS) do
         stackTint = function(stack)
             local rod = rodOf(stack)
             return rod and rod.tint
+        end,
+        -- A built tool's icon is its own parts put together(see animations/toolLook)
+        drawStack = function(stack, x, y, size)
+            return ToolLook.drawIcon(stack, x, y, size)
         end,
     })
 end
@@ -79,6 +84,7 @@ local MULTIPLIED = {damage = true, cooldown = true, manaCost = true}
 local function addParts(effect, stack, share)
     -- Adds what every part of a tool does, share is how much of it counts(an off hand wand gives part of it)
     -- The dig cap is the highest core in the hands, it doesnt get weaker in the off hand
+    local staff = ITEM_REGISTRY[stack.item].tool == "Staff"
     for i, name in ipairs(stack.data.parts) do
         local part = partOf(name)
         if part.digCap ~= nil then
@@ -90,7 +96,8 @@ local function addParts(effect, stack, share)
                 table.insert(effect.spells, mod)
             end
         end
-        for key, value in pairs(part.bonus or {}) do
+        -- A mote does more on a staff(staffBonus)
+        for key, value in pairs(staff and part.staffBonus or part.bonus or {}) do
             if MULTIPLIED[key] then
                 effect[key] = effect[key] * (1 + (value - 1) * share)
             else
@@ -142,7 +149,7 @@ end
 
 -- Describing parts and tools for tooltips and the arcane table: lists of {text, good}
 -- good is true for a line that helps, false for one that costs, nil for plain information
-local PART_KINDS = {rod = "Wand rod", largeRod = "Staff rod", core = "Core, for wands and staves", cap = "Wand end cap", tip = "Staff tip"}
+local PART_KINDS = {rod = "Wand rod", largeRod = "Staff rod", core = "Core, for wands and staves", mote = "Mote, circles the core of a wand or staff"}
 local KIND_LINES = {
     Wand = "Wand: faster, weaker spells, two can be held",
     Staff = "Staff: slower, stronger spells, takes both hands",
@@ -224,6 +231,13 @@ function Tools.describe(stack)
         end
         for i, line in ipairs(Tools.bonusLines(part.bonus or {})) do
             table.insert(lines, line)
+        end
+        -- What a mote does on a staff instead
+        if part.staffBonus ~= nil and next(part.staffBonus) ~= nil then
+            table.insert(lines, {text = "On a staff:"})
+            for i, line in ipairs(Tools.bonusLines(part.staffBonus)) do
+                table.insert(lines, {text = "  " .. line.text, good = line.good})
+            end
         end
         if #lines == 1 then
             table.insert(lines, {text = "No special effect"})

@@ -29,6 +29,23 @@ local function copyData(value)
 end
 
 
+function Items.renameOld(stack)
+    -- A stack read from a save, with the items that were renamed since given their new names(ITEM_RENAMES), the parts
+    -- of a tool too. Changes the stack and returns it, anything that isnt a stack comes back as it is
+    if type(stack) ~= "table" then
+        return stack
+    end
+    stack.item = ITEM_RENAMES[stack.item] or stack.item
+    local parts = type(stack.data) == "table" and stack.data.parts
+    if type(parts) == "table" then
+        for i, name in pairs(parts) do
+            parts[i] = ITEM_RENAMES[name] or name
+        end
+    end
+    return stack
+end
+
+
 function Items.copy(stack, count)
     -- A new stack of the same item with its own copy of the data, count defaults to the same count
     return {item = stack.item, count = count or stack.count, data = copyData(stack.data)}
@@ -75,6 +92,8 @@ function Items.drawIcon(name, x, y, size, stack)
             block.x, block.y, block.width, block.height = x, y, size, size
             block:draw()
         end
+    elseif stack ~= nil and stack.data ~= nil and item.drawStack ~= nil and item.drawStack(stack, x, y, size) then
+        return      -- The stack drew its own icon from its data(a wand from its parts)
     elseif item.icon ~= nil then
         -- An icon from the item sheet tinted with the item color(one shape serves every material)
         local quad = ITEM_TILES[item.icon]

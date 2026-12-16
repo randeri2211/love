@@ -1,6 +1,7 @@
 local lovebone = require "libraries.love-bone.lovebone"
 local Animateable = require "animations.animateable"
 local Animation = require "animations.animation"
+local ToolLook = require "animations.toolLook"
 
 -- The body plan the player and humanoid enemies share: a torso with a head, two legs and two arms, each arm an upper
 -- arm(the "hand" bones, what poses turn) and a forearm that bends at the elbow(straight unless a pose bends it)
@@ -35,13 +36,8 @@ Humanoid.LIE_LIFT = 8       -- Pixels a body lying down is raised, about half th
 -- An along piece runs out of the hand like the arm goes on: left is where it starts along the item from the grip,
 -- the rod first and its core and cap further out. An upright piece(focus, tome, shield) is placed by its center and
 -- stays upright whatever the arm does
+-- Wands and staves arent here, they are put together from their parts' sprites(see animations/toolLook)
 Humanoid.HELD = {
-    wandRod = {x = 0, y = 0, w = 10, h = 3, left = -1},
-    wandCore = {x = 10, y = 0, w = 3, h = 3, left = 8},
-    wandCap = {x = 13, y = 0, w = 2, h = 3, left = 11},
-    staffRod = {x = 0, y = 4, w = 22, h = 3, left = -19},    -- Held near the top, like a cane
-    staffCore = {x = 22, y = 4, w = 4, h = 4, left = 2},
-    staffTip = {x = 26, y = 4, w = 3, h = 4, left = 5},
     focus = {x = 0, y = 9, w = 6, h = 6, upright = true},
     tome = {x = 6, y = 9, w = 10, h = 6, upright = true},          -- Open, read while casting
     tomeClosed = {x = 23, y = 10, w = 8, h = 5, upright = true},   -- Shut, carried while walking(see the piece pose)
@@ -216,12 +212,14 @@ local function placeHeld(anim)
             base = math.max(0.5, anim.bones["torso"]:GetLayer() + 0.5 - armLayer)
         end
         for i, part in ipairs(held.parts) do
-            part.attachment:SetLayerOffset(base + i * 0.01)     -- A core over its rod
+            part.layer = base + i * 0.01
+            part.attachment:SetLayerOffset(part.layer)      -- A core over its rod
             -- Along pieces turn with the arm, so mirroring flips them across it, upright ones flip sideways
+            local s = part.scale or S
             if part.upright then
-                part.visual:SetScale(left and -S or S, S)
+                part.visual:SetScale(left and -s or s, s)
             else
-                part.visual:SetScale(S, left and -S or S)
+                part.visual:SetScale(s, left and -s or s)
             end
         end
     end
@@ -301,13 +299,25 @@ function Humanoid.setHeld(anim, slot, pieces)
     end
     held.parts = {}
     for i, info in ipairs(pieces or {}) do
-        local visual, p = heldVisual(info.piece)
-        local attachment = lovebone.newAttachment(visual)
-        local name = "held_" .. slot .. "_" .. i
-        anim.actor:SetAttachment(bone, name, attachment)
-        table.insert(held.parts, {name = name, attachment = attachment, visual = visual, upright = p.upright,
-            piece = info.piece, shown = info.piece, tint = info.tint or {1, 1, 1},
-            reach = not p.upright and (p.left + p.w) * Humanoid.ART_SCALE or 0})     -- Grip to its far end
+        local part
+        if info.sprite ~= nil then
+            -- A wand or staff part(see ToolLook.pieces): placed by its anchor, info.x and info.y from the grip
+            local s = ToolLook.sprite(info.sprite)
+            local image = ToolLook.image()
+            local visual = lovebone.newVisual(image, s.x, s.y, s.w, s.h, image:getDimensions())
+            visual:SetOrigin(s.anchor[1] - info.x, s.anchor[2] - info.y)
+            -- Grip to its far end, a mote circling it doesnt count
+            part = {visual = visual, scale = ToolLook.SCALE, tint = info.tint or {1, 1, 1}, sprite = s, info = info,
+                reach = info.orbit == nil and (info.x - s.anchor[1] + s.w) * ToolLook.SCALE or 0}
+        else
+            local visual, p = heldVisual(info.piece)
+            part = {visual = visual, upright = p.upright, piece = info.piece, shown = info.piece,
+                tint = info.tint or {1, 1, 1}, reach = not p.upright and (p.left + p.w) * Humanoid.ART_SCALE or 0}
+        end
+        part.attachment = lovebone.newAttachment(part.visual)
+        part.name = "held_" .. slot .. "_" .. i
+        anim.actor:SetAttachment(bone, part.name, part.attachment)
+        table.insert(held.parts, part)
     end
     anim.held[slot] = held
     applyColors(anim)
@@ -361,8 +371,8 @@ Humanoid.HOLD_BONES = {main = {"right_hand", "right_forearm"}, off = {"left_hand
 
 
 function Humanoid.heldOf(stack)
-    -- What a hand shows for an equipment stack: the pieces(see Humanoid.HELD) and the kind of item, wands and staves
-    -- built from their parts in the parts' colors
+    -- What a hand shows for an equipment stack: the pieces(see setHeld) and the kind of item, wands and staves put
+    -- together from their parts(see ToolLook.pieces)
     if not stack then
         return nil, nil
     end
@@ -370,17 +380,8 @@ function Humanoid.heldOf(stack)
     if item == nil then
         return nil, nil
     end
-    local function tintOf(name)
-        local part = name and ITEM_REGISTRY[name]
-        return part and part.tint or {1, 1, 1}
-    end
-    local parts = type(stack.data) == "table" and stack.data.parts or {}
-    if item.tool == "Wand" then
-        return {{piece = "wandRod", tint = tintOf(parts[1])}, {piece = "wandCore", tint = tintOf(parts[2])},
-            {piece = "wandCap", tint = tintOf(parts[3])}}, "wand"
-    elseif item.tool == "Staff" then
-        return {{piece = "staffRod", tint = tintOf(parts[1])}, {piece = "staffCore", tint = tintOf(parts[2])},
-            {piece = "staffTip", tint = tintOf(parts[4])}}, "staff"
+    if item.tool == "Wand" or item.tool == "Staff" then
+        return ToolLook.pieces(stack), item.tool:lower()
     elseif item.offHand ~= nil then
         local kind = item.offHand:lower()       -- "focus", "tome", "shield"
         return {{piece = kind, tint = item.tint}}, kind
@@ -475,6 +476,12 @@ function Humanoid.updateHeld(anim, time)
         for i, part in ipairs(held.parts) do
             part.attachment:SetRotation(part.upright and -armAngle or rotation)
             part.attachment:SetTranslation(x, y)
+            if part.info and part.info.orbit then
+                -- A mote goes around its orbit, over the whole tool in front of it and under the rod behind it
+                local ox, oy, front = ToolLook.orbit(part.info, time * ToolLook.ORBIT_SPEED)
+                part.visual:SetOrigin(part.sprite.anchor[1] - ox, part.sprite.anchor[2] - oy)
+                part.attachment:SetLayerOffset(front and part.layer or held.parts[1].layer - 0.005)
+            end
         end
     end
 end

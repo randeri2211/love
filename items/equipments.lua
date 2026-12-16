@@ -228,26 +228,26 @@ function Equipments.fromData(data)
     local equipment = Equipment()
     local leftover = {}
     for i, slot in ipairs(ARMOR_SLOTS) do
-        local stack = type(data) == "table" and data[slot.name]
+        local stack = Items.renameOld(type(data) == "table" and data[slot.name])
         if type(stack) == "table" and Equipments.fits(slot.name, stack) then
             equipment[slot.name] = {item = stack.item, count = 1}
         end
     end
     -- The main hand first, the off hand checks it(a wand cant sit next to a staff)
     for i, slot in ipairs(HAND_SLOTS) do
-        local stack = type(data) == "table" and data[slot.name]
+        local stack = Items.renameOld(type(data) == "table" and data[slot.name])
         if type(stack) == "table" and Equipments.fits(slot.name, stack, equipment) then
             equipment[slot.name] = Items.copy(stack, 1)
         end
     end
     for i, slot in ipairs(ACCESSORY_SLOTS) do
-        local stack = type(data) == "table" and data[slot.name]
+        local stack = Items.renameOld(type(data) == "table" and data[slot.name])
         if type(stack) == "table" and Equipments.fits(slot.name, stack, equipment) then
             equipment[slot.name] = {item = stack.item, count = 1}
         end
     end
     -- The focus slot is gone: a focus worn there goes to an empty off hand, or back to the bag
-    local focus = type(data) == "table" and data.focus
+    local focus = Items.renameOld(type(data) == "table" and data.focus)
     if type(focus) == "table" and ITEM_REGISTRY[focus.item] ~= nil then
         if not equipment.offHand and Equipments.fits("offHand", focus, equipment) then
             equipment.offHand = {item = focus.item, count = 1}

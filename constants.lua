@@ -385,13 +385,16 @@ HELD_POSES = {
         wand = {angle = 50},
         -- Like a cane: straight up, gripped near the top, the hand forward, lifted with every step
         staff = {stand = true, arm = 10, elbow = 75, slide = 5, step = 1.5},
-        focus = {lift = 4, bob = 0.6}, tome = {lift = 1, piece = "tomeClosed"},
+        focus = {lift = 6, bob = 0.6, arm = 60, elbow = 30, front = true},  -- Held out forward like when casting
+        tome = {lift = 1, piece = "tomeClosed"},                    -- Carried shut at the side
         shield = {front = true, arm = 10, elbow = 90, lift = 1},    -- Held up in front, forearm level
     },
     cast = {
         wand = {angle = 0}, staff = {angle = 0, slide = 10},      -- Thrust with the hand down the middle
         -- Held well forward and in front of the body, so they clear the torso from the far arm too
-        focus = {lift = 6, bob = 1, arm = 85, front = true}, tome = {lift = 1, bob = 0.5, arm = 85, front = true},
+        -- Both float over the hand, the tome open
+        focus = {lift = 6, bob = 1, arm = 60, elbow = 30, front = true},  -- Bent a little at the elbow, forearm level
+        tome = {lift = 6, bob = 1, arm = 60, elbow = 30, front = true},
         shield = {front = true, arm = 25, elbow = 95, lift = 2},  -- Raised higher, up toward the face
     },
 }
@@ -542,6 +545,13 @@ DEFAULT_BIOME_SIZE = 2      -- Index in BIOME_SIZES
 
 -- Runes that were renamed, saves with the old name load the new rune(spells, knowledge)
 RUNE_RENAMES = {Slow = "Decelerate"}
+-- Items that were renamed, saves with the old name load the new item(stacks and the parts of tools, see Items.renameOld)
+-- Wand caps and staff tips became motes
+ITEM_RENAMES = {}
+for i, metal in ipairs({"Wooden", "Copper", "Iron", "Gold"}) do
+    ITEM_RENAMES[metal .. "Cap"] = metal .. "Mote"
+    ITEM_RENAMES[metal .. "Tip"] = metal .. "Mote"
+end
 
 -- Rune knowledge(see magic/knowledge): unknown runes cant be drawn, discovered ones are drawn from memory,
 -- templated ones have a trace guide and a quality floor

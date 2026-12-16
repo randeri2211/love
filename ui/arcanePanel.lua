@@ -19,7 +19,7 @@ local SLOT_SPOTS = {
     Staff = {{120, 230}, {64, 112}, {176, 112}, {120, 50}},
 }
 local OUTPUT_SPOT = {236, 160}
-local LABELS = {rod = "Rod", largeRod = "Large rod", core = "Core", cap = "Cap", tip = "Tip"}
+local LABELS = {rod = "Rod", largeRod = "Large rod", core = "Core", mote = "Mote"}
 
 -- Colors
 local SLOT_COLOR = {0.12, 0.11, 0.22, 1}

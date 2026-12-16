@@ -57,7 +57,7 @@ registerStructure("MageTower", {
             levels = {1, 5},
             always = {{"Torch", 6, 10}, {"IronBar", 3, 6}, {"GoldBar", 1, 2, 0.3}},
             pools = {
-                {{"IronCore", 1, 1, 2}, {"IronCap", 1, 1, 3}, {"IronTip", 1, 1, 2}},
+                {{"IronCore", 1, 1, 2}, {"IronMote", 1, 1, 5}},
                 {{"GlassLens", 1, 1, 3}, {"Prism", 1, 1, 2}, {"EmberFocus", 1, 1, 1}, {"LancerFocus", 1, 1, 1},
                     {"ArcaneFocus", 1, 1, 1}},
             },
@@ -66,7 +66,7 @@ registerStructure("MageTower", {
             levels = {6},
             always = {{"Torch", 6, 10}, {"IronBar", 4, 8}, {"GoldBar", 1, 3, 0.6}},
             pools = {
-                {{"IronCore", 1, 1, 2}, {"IronTip", 1, 1, 2}, {"GoldCap", 1, 1, 1}},
+                {{"IronCore", 1, 1, 2}, {"IronMote", 1, 1, 2}, {"GoldMote", 1, 1, 1}},
                 {{"GlassLens", 1, 1, 2}, {"Prism", 1, 1, 2}, {"EmberFocus", 1, 1, 2}, {"LancerFocus", 1, 1, 2},
                     {"ArcaneFocus", 1, 1, 2}},
                 {chance = 0.25, {"GlassLens", 1, 1, 1}, {"Prism", 1, 1, 1}, {"Feather", 1, 1, 1}, {"SandHourglass", 1, 1, 1}},

@@ -23,8 +23,8 @@ local HINT_COLOR = {0.6, 0.62, 0.7, 1}
 
 -- What a tool sample is built from
 local SAMPLE_PARTS = {
-    Wand = {"OakRod", "WoodenCore", "WoodenCap"},
-    Staff = {"LargeOakRod", "WoodenCore", "WoodenCore", "WoodenTip"},
+    Wand = {"OakRod", "WoodenCore", "WoodenMote"},
+    Staff = {"LargeOakRod", "WoodenCore", "WoodenCore", "WoodenMote"},
 }
 
 

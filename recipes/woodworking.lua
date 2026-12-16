@@ -14,8 +14,7 @@ end
 
 -- Wooden parts: the first core(dig cap 15, enough for stone and copper), a plain cap and tip
 registerRecipe({output = "WoodenCore", inputs = {{group = "Wood", count = 6}}, station = "WoodworkingStation", tier = 1, category = "Wand parts"})
-registerRecipe({output = "WoodenCap", inputs = {{group = "Wood", count = 2}}, station = "WoodworkingStation", tier = 1, category = "Wand parts"})
-registerRecipe({output = "WoodenTip", inputs = {{group = "Wood", count = 4}}, station = "WoodworkingStation", tier = 1, category = "Wand parts"})
+registerRecipe({output = "WoodenMote", inputs = {{group = "Wood", count = 3}}, station = "WoodworkingStation", tier = 1, category = "Wand parts"})
 
 -- Bone armor, bones bound with plant fiber: the first set, before the forge(see items/armor and items/sets)
 local BONE_PIECES = {{word = "Helmet", bones = 3}, {word = "Chestplate", bones = 5}, {word = "Leggings", bones = 4}, {word = "Boots", bones = 3}}

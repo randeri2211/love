@@ -165,6 +165,7 @@ function Inventories.fromData(data, size)
         if i > inventory.size then
             break
         end
+        slot = Items.renameOld(slot)
         if type(slot) == "table" and ITEM_REGISTRY[slot.item] ~= nil and type(slot.count) == "number" then
             local count = math.max(1, math.min(Items.maxStack(slot.item), math.floor(slot.count)))
             -- Tools whose parts dont exist anymore are dropped too

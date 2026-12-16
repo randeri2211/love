@@ -71,16 +71,15 @@ registerItem("SlimeCore", {displayName = "Slime Core", icon = "core", tint = {0.
         },
         text = {"Main circle spells arc with gravity", "Bullets bounce once more"}}})
 
--- End caps for wands and tips for staves, one per metal, a tip does twice what the cap of its metal does
-local ENDS = {
-    {name = "Wooden", tint = {0.78, 0.58, 0.38, 1}, cap = {}, tip = {}},
-    {name = "Copper", tint = {0.95, 0.6, 0.35, 1}, cap = {cooldown = 0.9}, tip = {cooldown = 0.8}},
-    {name = "Iron", tint = {0.8, 0.8, 0.86, 1}, cap = {knockback = 0.5}, tip = {knockback = 1}},
-    {name = "Gold", tint = {1, 0.84, 0.3, 1}, cap = {manaCost = 0.85}, tip = {manaCost = 0.7}},
+-- Motes: a spark of wood or metal that circles the core of a wand or staff, one per material(they took the place of
+-- wand caps and staff tips, see ITEM_RENAMES). On a staff it does twice what it does on a wand(staffBonus)
+local MOTES = {
+    {name = "Wooden", tint = {0.78, 0.58, 0.38, 1}, wand = {}, staff = {}},
+    {name = "Copper", tint = {0.95, 0.6, 0.35, 1}, wand = {cooldown = 0.9}, staff = {cooldown = 0.8}},
+    {name = "Iron", tint = {0.8, 0.8, 0.86, 1}, wand = {knockback = 0.5}, staff = {knockback = 1}},
+    {name = "Gold", tint = {1, 0.84, 0.3, 1}, wand = {manaCost = 0.85}, staff = {manaCost = 0.7}},
 }
-for i, piece in ipairs(ENDS) do
-    registerItem(piece.name .. "Cap", {displayName = piece.name .. " Cap", icon = "cap", tint = piece.tint,
-        part = {kind = "cap", bonus = piece.cap}})
-    registerItem(piece.name .. "Tip", {displayName = piece.name .. " Tip", icon = "tip", tint = piece.tint,
-        part = {kind = "tip", bonus = piece.tip}})
+for i, mote in ipairs(MOTES) do
+    registerItem(mote.name .. "Mote", {displayName = mote.name .. " Mote", icon = "mote", tint = mote.tint,
+        part = {kind = "mote", bonus = mote.wand, staffBonus = mote.staff}})
 end

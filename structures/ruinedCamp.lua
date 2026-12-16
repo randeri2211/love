@@ -46,14 +46,14 @@ registerStructure("RuinedCamp", {
             levels = {1, 4},
             always = {{"Torch", 4, 8}, {"OakWood", 5, 12, 0.6}, {"CopperBar", 2, 5, 0.6}},
             pools = {
-                {chance = 0.6, {"CopperCap", 1, 1, 3}, {"SlimeInk", 1, 2, 3}, {"Feather", 1, 1, 2}, {"SandHourglass", 1, 1, 1}},
+                {chance = 0.6, {"CopperMote", 1, 1, 3}, {"SlimeInk", 1, 2, 3}, {"Feather", 1, 1, 2}, {"SandHourglass", 1, 1, 1}},
             },
         },
         {
             levels = {5},
             always = {{"Torch", 6, 10}, {"CopperBar", 3, 6}, {"IronBar", 1, 2, 0.4}},
             pools = {
-                {chance = 0.8, {"CopperCore", 1, 1, 2}, {"CopperCap", 1, 1, 2}, {"BoneInk", 1, 2, 2}, {"Feather", 1, 1, 2},
+                {chance = 0.8, {"CopperCore", 1, 1, 2}, {"CopperMote", 1, 1, 2}, {"BoneInk", 1, 2, 2}, {"Feather", 1, 1, 2},
                     {"SandHourglass", 1, 1, 2}},
             },
         },
