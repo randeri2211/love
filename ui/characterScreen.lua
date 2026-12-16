@@ -88,6 +88,7 @@ function CharacterScreen:new(owner, block)
     -- Its own copy of the body for the preview, standing still and facing right
     screen.preview = Humanoid.build(owner.width, owner.height, PLAYER_SKIN)
     Humanoid.face(screen.preview, "right")
+    Humanoid.holdSetup(screen.preview)     -- Holds what the character holds(see characterWindow)
     return screen
 end
 
@@ -197,7 +198,9 @@ function CharacterScreen:characterWindow(x, y)
         love.graphics.translate(cw / 2, PREVIEW_H / 2)
         love.graphics.scale(PREVIEW_SCALE)
         Humanoid.place(self.preview, 0, 0, owner.height)
+        Humanoid.showEquipment(self.preview, owner.equipment or {}, HELD_POSES.walk)
         self.preview.actor:Update(0)
+        Humanoid.updateHeld(self.preview, love.timer.getTime())     -- After the update, a focus still bobs
         self.preview.actor:Draw()
         love.graphics.pop()
         Slab.Image("CharacterPreview", {Image = self.previewCanvas})

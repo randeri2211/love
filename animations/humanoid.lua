@@ -340,6 +340,97 @@ function Humanoid.setHeldPose(anim, slot, pose)
 end
 
 
+-- Each hand's hold pose(see holdSetup): the arm bent to hold its item, over the walk swing
+Humanoid.HOLD_BONES = {main = {"right_hand", "right_forearm"}, off = {"left_hand", "left_forearm"}}
+
+
+function Humanoid.heldOf(stack)
+    -- What a hand shows for an equipment stack: the pieces(see Humanoid.HELD) and the kind of item, wands and staves
+    -- built from their parts in the parts' colors
+    if not stack then
+        return nil, nil
+    end
+    local item = ITEM_REGISTRY[stack.item]
+    if item == nil then
+        return nil, nil
+    end
+    local function tintOf(name)
+        local part = name and ITEM_REGISTRY[name]
+        return part and part.tint or {1, 1, 1}
+    end
+    local parts = type(stack.data) == "table" and stack.data.parts or {}
+    if item.tool == "Wand" then
+        return {{piece = "wandRod", tint = tintOf(parts[1])}, {piece = "wandCore", tint = tintOf(parts[2])},
+            {piece = "wandCap", tint = tintOf(parts[3])}}, "wand"
+    elseif item.tool == "Staff" then
+        return {{piece = "staffRod", tint = tintOf(parts[1])}, {piece = "staffCore", tint = tintOf(parts[2])},
+            {piece = "staffTip", tint = tintOf(parts[4])}}, "staff"
+    elseif item.offHand ~= nil then
+        local kind = item.offHand:lower()       -- "focus", "tome", "shield"
+        return {{piece = kind, tint = item.tint}}, kind
+    end
+    return nil, nil
+end
+
+
+function Humanoid.heldKey(stack)
+    -- Changes whenever what a hand holds looks different(another item, other parts)
+    if not stack then
+        return ""
+    end
+    local parts = type(stack.data) == "table" and stack.data.parts
+    return stack.item .. (parts and (":" .. table.concat(parts, ",")) or "")
+end
+
+
+function Humanoid.holdSetup(anim)
+    -- A layer on each arm that bends it to hold a shield or staff(see showEquipment), over the walk swing and under a
+    -- cast pose, off until the hand holds one
+    local transformer = anim.actor:GetTransformer()
+    anim.holdPoses = {}
+    for slot, bones in pairs(Humanoid.HOLD_BONES) do
+        anim.holdPoses[slot] = {[bones[1]] = {rotation = 0}, [bones[2]] = {rotation = 0}}
+        transformer:SetTransform("hold_" .. slot, anim.holdPoses[slot], bones)
+        transformer:SetPriority("hold_" .. slot, 1, bones)
+    end
+end
+
+
+function Humanoid.showEquipment(anim, equipment, poses)
+    -- Puts the main hand and off hand stacks of equipment in the hands, built again only when they look different,
+    -- each held in poses[its kind](HELD_POSES.walk or .cast). Needs holdSetup for the arm bends
+    -- Returns the kind each hand holds, {main = "wand", off = "shield"}
+    local key = Humanoid.heldKey(equipment.mainHand) .. "|" .. Humanoid.heldKey(equipment.offHand)
+    if key ~= anim.heldKey then
+        anim.heldKey = key
+        anim.heldKinds = {}
+        for slot, name in pairs({main = "mainHand", off = "offHand"}) do
+            local pieces, kind = Humanoid.heldOf(equipment[name])
+            Humanoid.setHeld(anim, slot, pieces)
+            anim.heldKinds[slot] = kind
+        end
+    end
+    local transformer = anim.actor:GetTransformer()
+    local forward = anim.facing == "left" and 1 or -1       -- Turning an arm this way points it forward
+    for slot, bones in pairs(Humanoid.HOLD_BONES) do
+        local kind = anim.heldKinds[slot]
+        if kind ~= nil then
+            Humanoid.setHeldPose(anim, slot, poses[kind])
+        end
+        -- An item that needs the arm bent(a shield, a staff) holds it bent: upper arm and elbow
+        local hold = kind and HELD_POSES.walk[kind]
+        if hold ~= nil and hold.arm ~= nil and anim.holdPoses ~= nil then
+            anim.holdPoses[slot][bones[1]].rotation = forward * math.rad(hold.arm)
+            anim.holdPoses[slot][bones[2]].rotation = forward * math.rad(hold.elbow or 0)
+            transformer:SetPower("hold_" .. slot, 1)
+        elseif anim.holdPoses ~= nil then
+            transformer:SetPower("hold_" .. slot, 0)
+        end
+    end
+    return anim.heldKinds
+end
+
+
 function Humanoid.updateHeld(anim, time)
     -- Places held items for this frame, after the rig update(the arm angles come from the pose it worked out)
     -- An along piece turns with its arm, an upright one is turned back to stand up. Both can then be lifted straight up

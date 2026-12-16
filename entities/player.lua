@@ -16,8 +16,6 @@ AD = 1
 
 -- Cast pose(see Player:castAt)
 CAST_HAND_BONES = {"right_hand", "left_hand", "right_forearm", "left_forearm"}
--- Each hand's hold pose(see Player:updateHeld): the arm bent to hold its item, over the walk swing
-HOLD_BONES = {main = {"right_hand", "right_forearm"}, off = {"left_hand", "left_forearm"}}
 CAST_HAND_SPREAD = math.rad(8)  -- Small angle between the two hands so they dont draw on top of each other
 CAST_POSE_HOLD = 0.3            -- Seconds the hands stay up after the last cast
 CAST_POSE_OUT_SPEED = 4         -- How fast it blends back to the walk
@@ -242,78 +240,13 @@ function Player:update(dt)
 end
 
 
-local function heldOf(stack)
-    -- What a hand shows for an equipment stack: the pieces(see Humanoid.HELD) and the kind of item, wands and staves
-    -- built from their parts in the parts' colors
-    if not stack then
-        return nil, nil
-    end
-    local item = ITEM_REGISTRY[stack.item]
-    if item == nil then
-        return nil, nil
-    end
-    local function tintOf(name)
-        local part = name and ITEM_REGISTRY[name]
-        return part and part.tint or {1, 1, 1}
-    end
-    local parts = type(stack.data) == "table" and stack.data.parts or {}
-    if item.tool == "Wand" then
-        return {{piece = "wandRod", tint = tintOf(parts[1])}, {piece = "wandCore", tint = tintOf(parts[2])},
-            {piece = "wandCap", tint = tintOf(parts[3])}}, "wand"
-    elseif item.tool == "Staff" then
-        return {{piece = "staffRod", tint = tintOf(parts[1])}, {piece = "staffCore", tint = tintOf(parts[2])},
-            {piece = "staffTip", tint = tintOf(parts[4])}}, "staff"
-    elseif item.offHand ~= nil then
-        local kind = item.offHand:lower()       -- "focus", "tome", "shield"
-        return {{piece = kind, tint = item.tint}}, kind
-    end
-    return nil, nil
-end
-
-
-local function heldKey(stack)
-    -- Changes whenever what a hand holds looks different(another item, other parts)
-    if not stack then
-        return ""
-    end
-    local parts = type(stack.data) == "table" and stack.data.parts
-    return stack.item .. (parts and (":" .. table.concat(parts, ",")) or "")
-end
-
-
 function Player:updateHeld()
-    -- The wand or staff and the off hand item in the hands(see Humanoid.setHeld), built again when the equipment
-    -- changes, held loosely while walking and in the cast pose while casting(see castAt)
-    local equipment = self.equipment or {}
-    local key = heldKey(equipment.mainHand) .. "|" .. heldKey(equipment.offHand)
-    if key ~= self.heldKey then
-        self.heldKey = key
-        self.heldKinds = {}
-        for slot, name in pairs({main = "mainHand", off = "offHand"}) do
-            local pieces, kind = heldOf(equipment[name])
-            Humanoid.setHeld(self.anim, slot, pieces)
-            self.heldKinds[slot] = kind
-        end
-    end
+    -- The wand or staff and the off hand item in the hands(see Humanoid.showEquipment), held loosely while walking
+    -- and in the cast pose while casting(see castAt)
     local poses = self.castPower > 0.5 and HELD_POSES.cast or HELD_POSES.walk
-    local transformer = self.anim.actor:GetTransformer()
-    local forward = self.anim.facing == "left" and 1 or -1     -- Turning an arm this way points it forward
-    for slot, bones in pairs(HOLD_BONES) do
-        local kind = self.heldKinds[slot]
-        if kind ~= nil then
-            Humanoid.setHeldPose(self.anim, slot, poses[kind])
-        end
-        -- Walking, an item that needs the arm bent(a shield, a staff) holds it bent: upper arm and elbow
-        local hold = kind and HELD_POSES.walk[kind]
-        if hold ~= nil and hold.arm ~= nil then
-            self.holdPoses[slot][bones[1]].rotation = forward * math.rad(hold.arm)
-            self.holdPoses[slot][bones[2]].rotation = forward * math.rad(hold.elbow or 0)
-            transformer:SetPower("hold_" .. slot, 1)
-        else
-            transformer:SetPower("hold_" .. slot, 0)
-        end
-    end
+    self.heldKinds = Humanoid.showEquipment(self.anim, self.equipment or {}, poses)
     -- Where in the walk cycle the body is, what a staff steps with(see Humanoid.updateHeld)
+    local transformer = self.anim.actor:GetTransformer()
     if self.direction ~= "" and self.walkCycle ~= nil then
         local time = transformer:GetVariables("player").time or 0
         self.anim.stride = 2 * math.pi * time / self.walkCycle
@@ -516,13 +449,8 @@ function Player:castSetup()
     transformer:SetTransform("cast", self.castPose, CAST_HAND_BONES)
     -- Higher priority than the walk("player") and the hold poses on the arms, so the cast takes them over as it blends in
     transformer:SetPriority("cast", 2, CAST_HAND_BONES)
-    -- A hand holding a shield or staff keeps its arm bent instead of swinging(see updateHeld), off until it holds one
-    self.holdPoses = {}
-    for slot, bones in pairs(HOLD_BONES) do
-        self.holdPoses[slot] = {[bones[1]] = {rotation = 0}, [bones[2]] = {rotation = 0}}
-        transformer:SetTransform("hold_" .. slot, self.holdPoses[slot], bones)
-        transformer:SetPriority("hold_" .. slot, 1, bones)
-    end
+    -- A hand holding a shield or staff keeps its arm bent instead of swinging(see Humanoid.holdSetup)
+    Humanoid.holdSetup(self.anim)
     self.castPower = 0      -- How much of the cast pose shows, 0 to 1
     self.castHold = 0       -- Seconds the pose stays up after the last cast
 end

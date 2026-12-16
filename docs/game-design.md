@@ -245,7 +245,8 @@ The wand or staff and the off hand item show on the player (`Humanoid.setHeld`, 
 - **Staff:** walking it is a cane, straight up and gripped near the top, the hand forward, lifted off the ground with
   every step. Casting it is raised up and forward while the circle builds (`STAFF_RAISE`) and thrust at the target
   when the spell goes off, the hand further down it, the other hand lower still (`STAFF_GRIP`).
-- Not yet: the character screen preview and enemies don't hold anything (the same `Humanoid` calls would do it).
+- The character screen preview holds the same items in the walk pose (`Humanoid.showEquipment`).
+- Not yet: enemies don't hold anything (the same `Humanoid` calls would do it).
 
 ### Trinkets and focuses (Done in part)
 More creative bonuses: laser speed and width, area growth rate, Split amplification and so on.
