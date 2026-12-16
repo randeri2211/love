@@ -69,9 +69,12 @@ try {
     $stream.Dispose()
 }
 
-# 3. LOVE's dlls and license go next to the exe
+# 3. LOVE's dlls and license and the README go next to the exe
 Copy-Item (Join-Path $LoveFolder "*.dll") $out
 Copy-Item (Join-Path $LoveFolder "license.txt") $out
+# The note for testers(how to start, controls, where saves and crash logs are), with Windows line endings for Notepad
+$readme = [System.IO.File]::ReadAllText((Join-Path $PSScriptRoot "README.txt")) -replace "`r?`n", "`r`n"
+[System.IO.File]::WriteAllText((Join-Path $out "README.txt"), $readme)
 
 # 4. Zip the folder for sending, the folder itself is inside the zip so unzipping makes one folder
 New-Item -ItemType Directory $builds -Force | Out-Null

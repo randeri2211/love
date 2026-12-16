@@ -1,0 +1,52 @@
+Magiam fac - test build
+=======================
+
+Thanks for testing! This is an early build: things will be missing, rough or broken, and that is what
+I want to hear about.
+
+
+Starting the game
+-----------------
+1. Unzip the whole folder somewhere (the game needs the .dll files next to it).
+2. Double-click "Magiam fac.exe".
+3. Windows may say "Windows protected your PC", because the game isn't signed.
+   Click "More info", then "Run anyway".
+
+
+Controls
+--------
+Press F1 in the game, or "Controls" on the main menu or the pause menu (Esc), for the full list.
+
+  A / D           walk              Space        jump
+  Left mouse      cast a spell      Right mouse  place a block
+  1-0 or wheel    hotbar            Shift + 1-0  pick a spell
+  C               spell editor      B            grimoire (your runes)
+  Tab             inventory         E            use chests and stations
+  M               map               Esc          pause menu (save, load, quit)
+
+You start knowing three runes: Bullet, Damage and Dig. Open the spell editor (C) and draw them to
+write spells. Dig is how you mine blocks.
+
+
+Your saves
+----------
+Worlds are saved in:  %APPDATA%\Magiam fac\saves
+(paste that into the Explorer address bar to open it)
+New builds can open worlds from older builds, so you can keep playing the same world.
+
+
+If something goes wrong
+-----------------------
+When the game crashes it saves a crash log and shows where it is. The logs are in:
+  %APPDATA%\Magiam fac\crashes
+Please send me the log, and what you were doing when it happened.
+
+The version is in the bottom-right corner of the main menu. Please include it in any report.
+
+
+What I'd like to hear
+---------------------
+- Where you got stuck or didn't know what to do next
+- Anything that felt too easy, too hard, or too slow
+- Bugs: what happened, and what you expected to happen
+- What you enjoyed

@@ -7,6 +7,7 @@ local Hud = require "ui.hud"
 local Grimoire = require "ui.grimoire"
 local ItemBrowser = require "ui.itemBrowser"
 local Theme = require "ui.theme"
+local Controls = require "ui.controls"
 local PixelFont = require "ui.pixelFont"
 local Spellbooks = require "magic.spellbooks"
 
@@ -27,6 +28,7 @@ function UIHandler:new()
     uihandler.leavingWorld = false  -- The confirmation is for going back to the main menu instead of quitting
     uihandler.wasPaused = false     -- Pause state to go back to when the quit confirmation is cancelled
     uihandler.showPauseMenu = false
+    uihandler.showControls = false  -- The controls screen, over the main menu or the world
     uihandler.pauseMessage = nil    -- Feedback line in the pause menu, like "Saved"
 
     return uihandler
@@ -37,6 +39,8 @@ function UIHandler:escape()
     -- Closes the top open menu, if nothing is open opens the pause menu in a world or asks to quit
     if self.showQuitConfirm then
         self:closeQuitConfirm()
+    elseif self.showControls then
+        self:toggleControls()
     elseif self.showPauseMenu then
         self:closePauseMenu()
     elseif self.itemBrowser ~= nil then
@@ -85,7 +89,7 @@ end
 function UIHandler:pauseMenu()
     -- Escape menu in a world: resume, save, load the last save or quit
     local w, h = love.graphics.getDimensions()
-    local ww, wh = 260, 260
+    local ww, wh = 260, 300
     local buttonW = ww - 40
 
     Slab.BeginWindow("PauseMenu", {
@@ -117,6 +121,9 @@ function UIHandler:pauseMenu()
             if Slab.Button("Load last save", {W = buttonW, Disabled = not hasSave(currentWorld)}) then
                 loadScene(currentWorld)
                 self:closePauseMenu()
+            end
+            if Slab.Button("Controls", {W = buttonW}) then
+                self:toggleControls()
             end
             if Slab.Button("Main menu", {W = buttonW}) then
                 self:openQuitConfirm(true)
@@ -155,7 +162,7 @@ end
 function UIHandler:leaveWorld(save)
     -- Back to the main menu from a world, saving it first when asked
     -- Every world menu closes(the character screen puts a held stack back first, so the save keeps it)
-    self.showQuitConfirm, self.leavingWorld, self.showPauseMenu = false, false, false
+    self.showQuitConfirm, self.leavingWorld, self.showPauseMenu, self.showControls = false, false, false, false
     if self.characterScreen ~= nil then
         self:toggleCharacterScreen()
     end
@@ -244,6 +251,12 @@ function UIHandler:toggleItemBrowser()
 end
 
 
+function UIHandler:toggleControls()
+    -- The controls screen, the game keeps its pause state behind it
+    self.showControls = not self.showControls
+end
+
+
 function UIHandler:toast(text, color)
     -- A short message at the top of the screen that fades(learning a rune)
     table.insert(self.toasts, {text = text, color = color, time = 0})
@@ -309,6 +322,11 @@ function UIHandler:update()
 
     if self.showPauseMenu then
         self:pauseMenu()
+    end
+
+    -- Over the pause menu it was opened from
+    if self.showControls then
+        Controls.window(function() self:toggleControls() end)
     end
 
     -- Drawn last so it sits on top of every other menu

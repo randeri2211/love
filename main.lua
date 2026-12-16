@@ -280,6 +280,12 @@ function love.keypressed(key)
         return
     end
 
+    -- The controls screen opens anywhere: the main menu, the world list and a world
+    if key == CONTROLS_KEY then
+        uihandler:toggleControls()
+        return
+    end
+
     -- IN_WORLD State handling
     if game_state == IN_WORLD_STATE then
         -- Check pausing first

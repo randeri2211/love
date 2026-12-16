@@ -155,19 +155,22 @@ local function menuButtons()
     local x, y = w / 2 - MENU_BUTTON_W / 2, h * 0.55
     return {
         play = {x = x, y = y, w = MENU_BUTTON_W, h = MENU_BUTTON_H, label = "Play"},
-        quit = {x = x, y = y + MENU_BUTTON_H + 16, w = MENU_BUTTON_W, h = MENU_BUTTON_H, label = "Quit", danger = true},
+        controls = {x = x, y = y + MENU_BUTTON_H + 16, w = MENU_BUTTON_W, h = MENU_BUTTON_H, label = "Controls"},
+        quit = {x = x, y = y + 2 * (MENU_BUTTON_H + 16), w = MENU_BUTTON_W, h = MENU_BUTTON_H, label = "Quit", danger = true},
     }
 end
 
 
 function Menu()
     -- Main menu clicks, drawn by DrawMenu
-    Theme.inputBlocked = uihandler.showQuitConfirm
+    Theme.inputBlocked = uihandler.showQuitConfirm or uihandler.showControls
     local buttons = menuButtons()
     if Theme.clicked(buttons.play) then
         worlds = nil
         scroll = 0
         game_state = PICK_WORKD_STATE
+    elseif Theme.clicked(buttons.controls) then
+        uihandler:toggleControls()
     elseif Theme.clicked(buttons.quit) then
         uihandler:openQuitConfirm()
     end
@@ -286,7 +289,7 @@ function PickWorld()
         worlds = readWorlds()
     end
     local dialogOpen = worldToDelete ~= nil or creatingWorld
-    Theme.inputBlocked = dialogOpen or uihandler.showQuitConfirm
+    Theme.inputBlocked = dialogOpen or uihandler.showQuitConfirm or uihandler.showControls
     local layout = pickLayout()
 
     local mx, my = love.mouse.getPosition()
