@@ -38,7 +38,10 @@ for _, a in ipairs(arg or {}) do
     ART_THEME = a:match("^%-%-theme=([%w_%-]+)$") or ART_THEME
 end
 -- A build for testers(see tools/build) has a release.lua next to main.lua, every development tool is off in it
-RELEASE = love.filesystem.getInfo("release.lua") ~= nil
+-- It returns the build's version: the day and commit it was built from, "+changes" when there were uncommitted changes
+local release = love.filesystem.getInfo("release.lua") ~= nil and love.filesystem.load("release.lua")() or nil
+RELEASE = release ~= nil
+GAME_VERSION = release ~= nil and release.version or "dev"     -- On the main menu and in crash logs(see crashLog)
 GAME_NAME = "Magiam fac"        -- Latin for "make magic", a working name: the window title, and in a build the exe and save folder
 if RELEASE then
     DEBUG = false

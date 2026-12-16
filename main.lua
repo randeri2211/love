@@ -1,3 +1,4 @@
+require "crashLog"    -- First, so an error anywhere after this writes a crash log(see crashLog.lua)
 require "registry"
 require "system_utils"
 

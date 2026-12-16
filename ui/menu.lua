@@ -134,7 +134,7 @@ local function newWorldDialog()
 end
 
 -- Main menu and world list screens
-local GAME_TITLE = "Some Magic Craft Game"
+local GAME_TITLE = GAME_NAME
 local MENU_BUTTON_W, MENU_BUTTON_H = 320, 60
 local CARD_H = 74
 local CARD_GAP = 10
@@ -185,6 +185,9 @@ function DrawMenu()
     for name, button in pairs(menuButtons()) do
         Theme.drawButton(button)
     end
+    -- The version in the corner, so a tester's report says which build it was
+    love.graphics.setColor(Theme.COLORS.textDim)
+    PixelFont.print("Version " .. GAME_VERSION, w - 16, h - 16 - PixelFont.height(2), 2, "right")
 end
 
 

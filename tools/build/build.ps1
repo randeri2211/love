@@ -48,7 +48,11 @@ robocopy $root $stage /E /XD @($skipFolders | ForEach-Object { Join-Path $root $
 if ($LASTEXITCODE -ge 8) { throw "Copying the game files failed (robocopy $LASTEXITCODE)" }
 # Submodules keep a .git file in their own folder
 Get-ChildItem $stage -Recurse -Force -Filter ".git*" | Remove-Item -Recurse -Force
-[System.IO.File]::WriteAllText((Join-Path $stage "release.lua"), "-- Marks a build for testers, constants.lua turns the development tools off when this file is there`nreturn true`n")
+# The version: the day and commit, "+changes" when there were uncommitted changes(builds/ is ignored so it never counts)
+$commit = (git -C $root rev-parse --short HEAD).Trim()
+if (git -C $root status --porcelain) { $commit += "+changes" }
+$version = "$date $commit"
+[System.IO.File]::WriteAllText((Join-Path $stage "release.lua"), "-- Marks a build for testers, constants.lua turns the development tools off when this file is there`nreturn {version = `"$version`"}`n")
 
 # 2. Zip them into a .love and join it onto love.exe, which makes an exe that runs the game
 $loveFile = Join-Path $work "game.love"
@@ -74,5 +78,5 @@ New-Item -ItemType Directory $builds -Force | Out-Null
 Write-Zip $out $zipPath ($Name + "/")
 
 $size = [math]::Round((Get-Item $zipPath).Length / 1MB, 1)
-Write-Host "Built $zipPath ($size MB)"
+Write-Host "Built $zipPath ($size MB), version $version"
 Write-Host "Unzipped folder to try it: $out"
