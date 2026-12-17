@@ -19,12 +19,18 @@ local SpellTurret = Block:new()
 SpellTurret.turret = true
 
 -- Tiers: the level its stat points are from, its material and how sturdy it is(columns of the sheet)
+-- recipe is how every kind of the tier is made: wood at the Woodworking Station, a metal's bars at the Forge
 SpellTurret.TIERS = {
-    {name = "Wood", level = 1, hp = 6},
-    {name = "Copper", level = 5, hp = 10},
-    {name = "Iron", level = 10, hp = 14},
-    {name = "Gold", level = 15, hp = 16},
-    {name = "Arcanite", level = 20, hp = 20},
+    {name = "Wood", level = 1, hp = 6, recipe = {station = "WoodworkingStation", tier = 1,
+        inputs = {{group = "Wood", count = 10}, {item = "PlantFiber", count = 4}}}},
+    {name = "Copper", level = 5, hp = 10, recipe = {station = "Forge", tier = 2,
+        inputs = {{item = "CopperBar", count = 6}, {item = "Stone", count = 6}}}},
+    {name = "Iron", level = 10, hp = 14, recipe = {station = "Forge", tier = 3,
+        inputs = {{item = "IronBar", count = 6}, {item = "Stone", count = 6}}}},
+    {name = "Gold", level = 15, hp = 16, recipe = {station = "Forge", tier = 4,
+        inputs = {{item = "GoldBar", count = 6}, {item = "Stone", count = 6}}}},
+    {name = "Arcanite", level = 20, hp = 20, recipe = {station = "Forge", tier = 5,
+        inputs = {{item = "ArcaniteBar", count = 6}, {item = "Stone", count = 6}}}},
 }
 -- Kinds: how the points are spread(rows of the sheet)
 SpellTurret.KINDS = {
@@ -292,6 +298,7 @@ for t, tier in ipairs(SpellTurret.TIERS) do
         local class = SpellTurret:new()
         class.info = {name = tier.name .. kind.name .. "Turret", title = tier.name .. " " .. kind.name .. " Turret",
             tier = tier, kind = kind, tierIndex = t, kindIndex = k}
+        class.recipes = {{station = tier.recipe.station, tier = tier.recipe.tier, category = "Turrets", inputs = tier.recipe.inputs}}
         registerBlock(class.info.name, class)
     end
 end

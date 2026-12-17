@@ -7,7 +7,7 @@ local Levels = require "components.stats.levels"
 -- Gravity doesnt pull them, blocks still stop them, out of sight they drift about
 local Bat = Enemy:new()
 registerEntity("Bat", Bat)
-Bat.loot = {{item = "BatWing", chance = 0.5}}   -- For the Echo Charm(see recipes/forge)
+Bat.loot = {{item = "BatWing", chance = 0.5}}   -- For the Echo Charm(see items/trinkets)
 Bat.xpReward = BAT_XP
 -- Where its level's stat points go: mostly faster, then a harder bite
 Bat.build = {swiftness = 5, strength = 3, constitution = 2}

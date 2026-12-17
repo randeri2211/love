@@ -356,11 +356,12 @@ PLACE_OK_COLOR = {0.4, 1, 0.5, 0.9}
 PLACE_BLOCKED_COLOR = {1, 0.35, 0.35, 0.9}
 HOTBAR_SIZE = 10                -- The first row of the inventory is the hotbar, picked with 1-9 and 0
 -- Armor slots in the order they show, name is the key in the equipment component and armor.slot of the items
+-- word names a set's piece(BoneHelmet, see registerArmorSet), icon is its shape in ITEM_TILES(assets/items.png)
 ARMOR_SLOTS = {
-    {name = "head", label = "Helmet"},
-    {name = "chest", label = "Chest"},
-    {name = "legs", label = "Leggings"},
-    {name = "feet", label = "Boots"},
+    {name = "head", label = "Helmet", word = "Helmet", icon = "helmet"},
+    {name = "chest", label = "Chest", word = "Chestplate", icon = "chestplate"},
+    {name = "legs", label = "Leggings", word = "Leggings", icon = "leggings"},
+    {name = "feet", label = "Boots", word = "Boots", icon = "boots"},
 }
 -- Hand slots next to the armor: wands and staves(see items/tools), a staff takes both hands
 HAND_SLOTS = {

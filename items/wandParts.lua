@@ -7,16 +7,17 @@
 -- has it twice over(trait(power), power 1 for a rod and 2 for a large one, like the horns below)
 -- Oak is hard: stronger spells, the only wood part that adds damage. Pine is light: faster bullets. Cactus is thorny:
 -- bullets go through one more
+-- item is what the rods are carved from at the Woodworking Station, a large rod takes twice as much
 local WOODS = {
-    {name = "Oak", tint = {0.78, 0.58, 0.38, 1}, trait = function(power)
+    {name = "Oak", item = "OakWood", tint = {0.78, 0.58, 0.38, 1}, trait = function(power)
         return {damage = 1.15 ^ power}, nil, {}
     end},
-    {name = "Pine", tint = {0.62, 0.42, 0.3, 1}, trait = function(power)
+    {name = "Pine", item = "PineWood", tint = {0.62, 0.42, 0.3, 1}, trait = function(power)
         local speed = 1.15 ^ power
         return {}, {{form = "Bullet", param = "speed", mult = speed}},
             {string.format("Bullets fly %d%% faster", math.floor((speed - 1) * 100 + 0.5))}
     end},
-    {name = "Cactus", tint = {0.45, 0.7, 0.38, 1}, trait = function(power)
+    {name = "Cactus", item = "Cactus", tint = {0.45, 0.7, 0.38, 1}, trait = function(power)
         return {}, {{form = "Bullet", param = "pierce", add = power}},
             {power == 1 and "Bullets pierce one more" or string.format("Bullets pierce %d more", power)}
     end},
@@ -25,6 +26,7 @@ for i, wood in ipairs(WOODS) do
     for power, size in ipairs({{kind = "rod", prefix = "", word = ""}, {kind = "largeRod", prefix = "Large", word = "Large "}}) do
         local bonus, spells, text = wood.trait(power)
         registerItem(size.prefix .. wood.name .. "Rod", {displayName = size.word .. wood.name .. " Rod", icon = size.kind,
+            recipes = {{station = "WoodworkingStation", tier = 1, category = "Wand parts", inputs = {{item = wood.item, count = 4 * power}}}},
             tint = wood.tint, part = {kind = size.kind, wood = wood.name, tint = wood.tint, bonus = bonus, spells = spells, text = text}})
     end
 end
@@ -48,15 +50,26 @@ for i, horn in ipairs(HORNS) do
                 string.format("-%d%% held beam mana cost", math.floor((1 - hold) * 100 + 0.5))}}})
 end
 
+-- Wooden and metal parts are made the same way: wood at the Woodworking Station, a metal's bars at the Forge at the
+-- metal's tier(count: how much a core or a mote takes)
+local function madeOf(material, count)
+    if material.bar == nil then
+        return {{station = "WoodworkingStation", tier = 1, category = "Wand parts", inputs = {{group = "Wood", count = count}}}}
+    end
+    return {{station = "Forge", tier = material.tier, category = "Wand parts", inputs = {{item = material.bar, count = count}}}}
+end
+
 -- Cores: how powerful the tool is, every ore makes a core that opens the next ore(see the dig cap table in the design doc)
+-- The wooden core(dig cap 15) is enough for stone and copper
 local CORES = {
     {name = "Wooden", tint = {0.78, 0.58, 0.38, 1}, digCap = 15, complexity = 0},
-    {name = "Copper", tint = {0.95, 0.6, 0.35, 1}, digCap = 21, complexity = 5},
-    {name = "Iron", tint = {0.8, 0.8, 0.86, 1}, digCap = 26, complexity = 10},
-    {name = "Gold", tint = {1, 0.84, 0.3, 1}, digCap = 31, complexity = 15},
+    {name = "Copper", tint = {0.95, 0.6, 0.35, 1}, digCap = 21, complexity = 5, bar = "CopperBar", tier = 2},
+    {name = "Iron", tint = {0.8, 0.8, 0.86, 1}, digCap = 26, complexity = 10, bar = "IronBar", tier = 3},
+    {name = "Gold", tint = {1, 0.84, 0.3, 1}, digCap = 31, complexity = 15, bar = "GoldBar", tier = 4},
 }
 for i, core in ipairs(CORES) do
     registerItem(core.name .. "Core", {displayName = core.name .. " Core", icon = "core", tint = core.tint,
+        recipes = madeOf(core, core.bar and 4 or 6),
         part = {kind = "core", digCap = core.digCap, bonus = {complexity = core.complexity}}})
 end
 
@@ -75,11 +88,12 @@ registerItem("SlimeCore", {displayName = "Slime Core", icon = "core", tint = {0.
 -- wand caps and staff tips, see ITEM_RENAMES). On a staff it does twice what it does on a wand(staffBonus)
 local MOTES = {
     {name = "Wooden", tint = {0.78, 0.58, 0.38, 1}, wand = {}, staff = {}},
-    {name = "Copper", tint = {0.95, 0.6, 0.35, 1}, wand = {cooldown = 0.9}, staff = {cooldown = 0.8}},
-    {name = "Iron", tint = {0.8, 0.8, 0.86, 1}, wand = {knockback = 0.5}, staff = {knockback = 1}},
-    {name = "Gold", tint = {1, 0.84, 0.3, 1}, wand = {manaCost = 0.85}, staff = {manaCost = 0.7}},
+    {name = "Copper", tint = {0.95, 0.6, 0.35, 1}, wand = {cooldown = 0.9}, staff = {cooldown = 0.8}, bar = "CopperBar", tier = 2},
+    {name = "Iron", tint = {0.8, 0.8, 0.86, 1}, wand = {knockback = 0.5}, staff = {knockback = 1}, bar = "IronBar", tier = 3},
+    {name = "Gold", tint = {1, 0.84, 0.3, 1}, wand = {manaCost = 0.85}, staff = {manaCost = 0.7}, bar = "GoldBar", tier = 4},
 }
 for i, mote in ipairs(MOTES) do
     registerItem(mote.name .. "Mote", {displayName = mote.name .. " Mote", icon = "mote", tint = mote.tint,
+        recipes = madeOf(mote, 3),
         part = {kind = "mote", bonus = mote.wand, staffBonus = mote.staff}})
 end

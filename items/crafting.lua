@@ -1,6 +1,7 @@
 local Inventories = require "items.inventories"
+local Items = require "items.items"
 
--- Crafting from the recipe list(RECIPE_REGISTRY, filled by the recipes folder)
+-- Crafting from the recipe list(RECIPE_REGISTRY, filled from the recipes written on the items, see addRecipes)
 -- A recipe is {output, count, inputs = {{item = name or group = name, count}...}, station, tier, category},
 -- recipes without a station are made by hand, the others need that station within interaction distance
 -- Inputs come from every chest within interaction distance and the player inventory(see Crafting.sources),
@@ -104,6 +105,21 @@ function Crafting.sources(player)
 end
 
 
+local function listOrder(a, b)
+    -- By tier, then category, then name, then the smaller batch first: the same order whatever loads first
+    if a.tier ~= b.tier then
+        return a.tier < b.tier
+    elseif a.category ~= b.category then
+        return a.category < b.category
+    end
+    local nameA, nameB = Items.displayName(a.output), Items.displayName(b.output)
+    if nameA ~= nameB then
+        return nameA < nameB
+    end
+    return a.count < b.count or (a.count == b.count and a.id < b.id)
+end
+
+
 function Crafting.available(stations)
     -- Recipes that can be made here: by hand, or at one of the stations(a set of names)
     local list = {}
@@ -112,6 +128,7 @@ function Crafting.available(stations)
             table.insert(list, recipe)
         end
     end
+    table.sort(list, listOrder)
     return list
 end
 

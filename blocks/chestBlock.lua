@@ -10,10 +10,16 @@ local ChestBlock = Block:new()
 ChestBlock.chest = true
 
 -- Chests by block name: rows of CHEST_COLUMNS slots, their tile, how sturdy they are, and a light for the ones that glow
+-- recipes: each one is the chest before it bound in metal, so a chest grows with the ores
 local CHESTS = {
-    {name = "WoodenChest", tile = "woodenChest", rows = 4, hp = 6},
-    {name = "IronChest", tile = "ironChest", rows = 6, hp = 10},
-    {name = "ArcaniteChest", tile = "arcaniteChest", rows = 10, hp = 14, light = {0.12, 0.3, 0.4}},
+    {name = "WoodenChest", tile = "woodenChest", rows = 4, hp = 6,
+        recipes = {{station = "WoodworkingStation", tier = 1, category = "Storage", inputs = {{group = "Wood", count = 12}}}}},
+    {name = "IronChest", tile = "ironChest", rows = 6, hp = 10,
+        recipes = {{station = "Forge", tier = 3, category = "Storage",
+            inputs = {{item = "WoodenChest", count = 1}, {item = "IronBar", count = 8}}}}},
+    {name = "ArcaniteChest", tile = "arcaniteChest", rows = 10, hp = 14, light = {0.12, 0.3, 0.4},
+        recipes = {{station = "Forge", tier = 5, category = "Storage",
+            inputs = {{item = "IronChest", count = 1}, {item = "ArcaniteBar", count = 8}}}}},
 }
 
 
@@ -83,6 +89,7 @@ end
 for i, info in ipairs(CHESTS) do
     local class = ChestBlock:new()
     class.info = info
+    class.recipes = info.recipes
     class.light = info.light
     registerBlock(info.name, class)
 end

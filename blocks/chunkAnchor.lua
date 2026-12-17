@@ -94,6 +94,8 @@ function ChunkAnchor:load(data)
 end
 
 
+ChunkAnchor.recipes = {{station = "Forge", tier = 4, category = "Mana",
+    inputs = {{item = "IronBar", count = 6}, {item = "GoldBar", count = 2}, {item = "Stone", count = 12}}}}
 registerBlock("ChunkAnchor", ChunkAnchor)
 
 return ChunkAnchor

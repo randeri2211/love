@@ -73,6 +73,8 @@ function ScribesDesk:load(data)
 end
 
 
+ScribesDesk.recipes = {{station = "WoodworkingStation", tier = 1, category = "Stations",
+    inputs = {{group = "Wood", count = 10}, {item = "PlantFiber", count = 4}}}}
 registerBlock("ScribesDesk", ScribesDesk)
 
 return ScribesDesk

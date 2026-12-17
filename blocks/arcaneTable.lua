@@ -9,6 +9,8 @@ local ArcaneTables = require "items.arcaneTables"
 local ArcaneTable = BigBlock:new()
 ArcaneTable.footprint = {2, 1}
 ArcaneTable.art = "arcaneTable"
+-- Made without stone(bare hands cant dig stone)
+ArcaneTable.recipes = {{station = "WoodworkingStation", tier = 1, category = "Stations", inputs = {{group = "Wood", count = 15}}}}
 registerBlock("ArcaneTable", ArcaneTable)
 
 function ArcaneTable:new(x, y, width, height)

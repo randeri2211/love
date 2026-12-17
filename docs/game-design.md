@@ -213,7 +213,18 @@ Several ores at different depths with different hardnesses. Copper, Iron, Gold, 
 - Sets give a **set bonus** plus **individual piece bonuses**: mana regen, health regen, intelligence, speed and so on.
 - **Done:** Copper and Iron armor, defense as diminishing damage reduction.
 
+- **Done: recipes live on what they make.** An item or block lists `recipes = {{station, tier, category, inputs,
+  count}}` (no station: by hand); a recipe with a `time` is done inside its station over time instead (one input item,
+  `needsMana`, `mana`), like smelting. `registerItem` puts them in `RECIPE_REGISTRY` / `PROCESS_REGISTRY`, the index
+  each station reads by its own name, so a station knows nothing about items and a new item (or a mod's) shows up in
+  its station by itself. Blocks set `Block.recipes`, passed on through their item (`items/blockItems`). The crafting
+  list sorts by tier, category, then name.
+
 - **Done: item sets** (`items/sets`): armor pieces name their set, 2 and 4 worn pieces turn on its bonuses.
+  A set is one `registerArmorSet(name, {tint, pieces, tiers})` call (`registry.lua`, sets in `items/armor`): it makes an
+  item of every piece given (name + the slot's word from `ARMOR_SLOTS`, e.g. BoneHelmet) and registers the bonuses.
+  Each piece carries its own `recipes`. The body draws its pieces from `assets/art*/armor/<name lowercased>.png`, so a
+  new set (or a mod's) needs only that call and its sheet.
   Copper: +8 every resistance / Area spells 20% bigger. Iron: +4 defense / +12 every resistance and Area spells 30% bigger.
   Tooltips show the set with the tiers you have lit, the character screen lists the active bonuses.
 - **Done: Bone armor** (Woodworking Station, bones and plant fiber, 15 bones for the set): the first set, before the
@@ -343,7 +354,7 @@ Some set items and trinkets are boss drops. Which ones and why is decided once b
 | # | Gap | Why it matters |
 |---|---|---|
 | 1 | **Raw materials:** trees (wood), plants or silk (fibre), enemy drops (hides), gems | Every crafting station needs inputs, and they give biomes a reason to visit. **Done:** oak, pine, cactus and tall grass (see `world_utils/flora`), enemy loot tables (empty for now). Still to come: hides, gems |
-| 2 | **Crafting core:** recipe registry, a "near a station" check, a crafting screen | Stations do nothing without it. **Done:** recipes folder (`registerRecipe`), stations within interaction distance, a crafting list in the Tab screen by tier and category, Woodworking Station and Forge, bars and rods |
+| 2 | **Crafting core:** recipe registry, a "near a station" check, a crafting screen | Stations do nothing without it. **Done:** recipes on the items (`item.recipes`, see below), stations within interaction distance, a crafting list in the Tab screen by tier and category, Woodworking Station and Forge, bars and rods |
 | 3 | **Damage types, crit and status effects** | Forge resistances and tanning crit have nothing to work on yet (elements are decided, see below) |
 | 4 | **Light:** torches and light from spells | Night and underground are dark, and deep ores are planned. **Done:** tile light (see Light below). |
 | 5 | **Storage and home:** chests, spawn point or bed, the respawn timer | Basic sandbox loop (death itself is decided, see below). **Done:** chests (see Storage below) and the respawn timer. Still to come: a bed or spawn point |

@@ -13,12 +13,17 @@ StationBlock.station = true
 -- Stations by block name: their tile, how sturdy they are, whether they process, and whether they only work on mana
 -- (manaOnly: no fuel slot, see items/processing). An aura is glyphs circling over it, livelier while it works
 -- (see magic/glyphAura). A station bigger than a tile has a footprint and its picture in assets/art*/machines/<art>.png
--- instead of a tile(see blocks/bigBlock)
+-- instead of a tile(see blocks/bigBlock). recipes are how it is made(see addRecipes in registry): the first two by hand
 local STATIONS = {
-    {name = "WoodworkingStation", tile = "woodworking", hp = 6},
-    {name = "Forge", tile = "forge", hp = 10, light = FORGE_LIGHT, processes = true},
+    {name = "WoodworkingStation", tile = "woodworking", hp = 6,
+        recipes = {{tier = 1, category = "Stations", inputs = {{group = "Wood", count = 10}}}}},
+    {name = "Forge", tile = "forge", hp = 10, light = FORGE_LIGHT, processes = true,
+        recipes = {{tier = 1, category = "Stations", inputs = {{item = "Stone", count = 20}, {group = "Wood", count = 4}}}}},
+    -- It only works on a mana network(see the Mana-Infused Hay Bale)
     {name = "InfusionTable", displayName = "Infusion Table", footprint = {2, 1}, art = "infusionTable", hp = 8,
         processes = true, manaOnly = true,
+        recipes = {{station = "WoodworkingStation", tier = 3, category = "Stations",
+            inputs = {{group = "Wood", count = 20}, {item = "IronBar", count = 4}}}},
         aura = {runes = {"Focus", "Light", "Repeat"}, color = MANA_GLYPH_COLOR, y = 0.1, width = 1.4, size = 5}},
 }
 
@@ -124,6 +129,7 @@ end
 for i, info in ipairs(STATIONS) do
     local class = StationBlock:new()
     class.info = info
+    class.recipes = info.recipes
     class.light = info.light    -- A lit forge glows(see world_utils/lighting)
     if info.footprint then
         -- Everything that makes a big block(its parts, box, breaking and picture), its own draw keeps it loose

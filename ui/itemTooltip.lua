@@ -29,11 +29,11 @@ function ItemTooltip.lines(stack)
             table.insert(lines, {text = string.format("%+d %s resistance", amount, element), good = amount > 0})
         end
         -- Its set: every tier, lit when the player wears enough pieces of it
-        local set = item.armor.set and Sets.LIST[item.armor.set]
+        local set = item.armor.set and ARMOR_SET_REGISTRY[item.armor.set]
         if set ~= nil then
             local worn = player ~= nil and player.equipment and Sets.worn(player.equipment)[item.armor.set] or 0
-            table.insert(lines, {text = string.format("%s set (%d/4)", set.title, worn)})
-            for need = 1, 4 do
+            table.insert(lines, {text = string.format("%s set (%d/%d)", set.title, worn, #ARMOR_SLOTS)})
+            for need = 1, #ARMOR_SLOTS do
                 local tier = set.tiers[need]
                 if tier ~= nil then
                     for j, text in ipairs(tier.text) do

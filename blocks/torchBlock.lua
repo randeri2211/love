@@ -41,6 +41,11 @@ function TorchBlock:interact()
 end
 
 
+-- By hand from wood, slime gel makes it burn for twice as many
+TorchBlock.recipes = {
+    {tier = 1, category = "Light", count = 4, inputs = {{group = "Wood", count = 1}}},
+    {tier = 1, category = "Light", count = 8, inputs = {{group = "Wood", count = 1}, {item = "SlimeGel", count = 1}}},
+}
 registerBlock("Torch", TorchBlock)
 
 return TorchBlock

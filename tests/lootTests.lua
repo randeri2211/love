@@ -93,7 +93,22 @@ function Tests.registry()
     end
     for i, p in ipairs(PROCESS_REGISTRY) do
         check("process " .. p.input.item .. " -> " .. p.output.item, exists(p.input.item) and exists(p.output.item) and exists(p.station))
+        check("process " .. p.output.item .. " takes time", type(p.time) == "number" and p.time > 0)
     end
+    -- Recipes come from the items, so the crafting list sorts them itself: every one listed, tiers going up
+    local Crafting = require "items.crafting"
+    local everyStation = {}
+    for i, r in ipairs(RECIPE_REGISTRY) do
+        if r.station then everyStation[r.station] = true end
+    end
+    local list = Crafting.available(everyStation)
+    check("every recipe in the crafting list", #list == #RECIPE_REGISTRY)
+    local ordered = true
+    for i = 2, #list do
+        local a, b = list[i - 1], list[i]
+        if a.tier > b.tier or (a.tier == b.tier and a.category > b.category) then ordered = false end
+    end
+    check("crafting list by tier then category", ordered)
     for name, class in pairs(ENTITY_REGISTRY) do
         if type(class) == "table" then
             for j, entry in ipairs(rawget(class, "loot") or {}) do

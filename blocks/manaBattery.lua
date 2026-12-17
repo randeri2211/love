@@ -97,6 +97,7 @@ function ManaBattery:load(data)
 end
 
 
+ManaBattery.recipes = {{station = "Forge", tier = 3, category = "Mana", inputs = {{item = "IronBar", count = 8}, {item = "Stone", count = 16}}}}
 registerBlock("ManaBattery", ManaBattery)
 
 return ManaBattery

@@ -78,7 +78,8 @@ function Scrolls.lines(stack)
 end
 
 
-registerItem("BlankScroll", {displayName = "Blank Scroll", icon = "scroll", tint = PARCHMENT})
+registerItem("BlankScroll", {displayName = "Blank Scroll", icon = "scroll", tint = PARCHMENT,
+    recipes = {{tier = 1, category = "Scrolls", inputs = {{item = "PlantFiber", count = 2}}}}})     -- By hand
 
 registerItem("BoundScroll", {
     displayName = "Bound Scroll",

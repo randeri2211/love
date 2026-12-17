@@ -2,6 +2,7 @@
 -- (ACCESSORY_SLOTS), two different ones at once, a focus in the off hand(with tomes and shields, see items/offHands),
 -- so it takes the place of a second wand and a staff leaves no room for it. Trinkets tune one form or rune, a focus shapes a whole style:
 -- an element, a form or casting itself. Where each comes from is decided one by one(structure chests for now)
+-- recipes, for the ones that are made(see addRecipes in registry)
 local TRINKETS = {
     {name = "GlassLens", displayName = "Glass Lens", tint = {0.7, 0.9, 1, 1},
         effect = {spells = {{form = "Laser", param = "width", mult = 1.4}}, text = {"Laser beams 40% wider"}}},
@@ -11,34 +12,45 @@ local TRINKETS = {
         effect = {spells = {{param = "count", add = 1, when = "count", above = 1}}, text = {"Split spells fan one more"}}},
     {name = "Feather", displayName = "Feather Charm", tint = {0.95, 0.95, 0.9, 1},
         effect = {spells = {{form = "Bullet", param = "speed", mult = 1.3}}, text = {"Bullets fly 30% faster"}}},
-    -- Crafted from slime gel(see recipes/woodworking): every Bullet, not only the main circle's like the Slime Core
+    -- Slime gel set into a wooden band: every Bullet, not only the main circle's like the Slime Core
     {name = "GelRing", displayName = "Gel Ring", tint = {0.5, 0.95, 0.5, 1},
+        recipes = {{station = "WoodworkingStation", tier = 1, category = "Trinkets",
+            inputs = {{item = "SlimeGel", count = 8}, {group = "Wood", count = 2}}}},
         effect = {spells = {{form = "Bullet", param = "bounces", add = 1}}, text = {"Bullets bounce once more"}}},
-    -- From bat wings(see recipes/forge): hears what moves in the dark(see Enemies:drawEcho)
+    -- Bat wings set in copper: hears what moves in the dark(see Enemies:drawEcho)
     {name = "EchoCharm", displayName = "Echo Charm", tint = {0.62, 0.8, 0.95, 1},
+        recipes = {{station = "Forge", tier = 2, category = "Trinkets", inputs = {{item = "BatWing", count = 4}, {item = "CopperBar", count = 2}}}},
         effect = {echoSight = true, text = {"Shows enemies near you", "that hide in the dark"}}},
-    -- From cured zombie flesh(see recipes/forge): every kill feeds the wearer(see magic/gearEvents)
+    -- Cured zombie flesh set in copper: every kill feeds the wearer(see magic/gearEvents)
     {name = "GhoulCharm", displayName = "Ghoul Charm", tint = {0.66, 0.74, 0.5, 1},
+        recipes = {{station = "Forge", tier = 2, category = "Trinkets", inputs = {{item = "CuredFlesh", count = 4}, {item = "CopperBar", count = 2}}}},
         effect = {on = {kill = {{heal = 5}}}, text = {"Heal 5 HP on every kill"}}},
-    -- Elemental charms from the shards of the elemental zombies(see recipes/forge): their element resisted and
-    -- stronger, a step below the Ember Focus
+    -- Elemental charms, the shards of the elemental zombies set in copper between the copper and iron tiers: their
+    -- element resisted and stronger, a step below the Ember Focus
     {name = "CinderCharm", displayName = "Cinder Charm", tint = {1, 0.5, 0.22, 1},
+        recipes = {{station = "Forge", tier = 2, category = "Trinkets", inputs = {{item = "Cinder", count = 4}, {item = "CopperBar", count = 2}}}},
         effect = {resist = {Fire = 15}, spells = {{param = "burnDps", mult = 1.15, when = "burnDps"}},
             text = {"+15 fire resistance", "Fire burns 15% hotter"}}},
     {name = "RimeCharm", displayName = "Rime Charm", tint = {0.6, 0.86, 1, 1},
+        recipes = {{station = "Forge", tier = 2, category = "Trinkets", inputs = {{item = "RimeShard", count = 4}, {item = "CopperBar", count = 2}}}},
         effect = {resist = {Frost = 15}, spells = {{param = "frostTime", mult = 1.3, when = "frostSlow"}},
             text = {"+15 frost resistance", "Frost slows 30% longer"}}},
     {name = "BlightCharm", displayName = "Blight Charm", tint = {0.55, 0.85, 0.35, 1},
+        recipes = {{station = "Forge", tier = 2, category = "Trinkets", inputs = {{item = "BlightShard", count = 4}, {item = "CopperBar", count = 2}}}},
         effect = {resist = {Poison = 15}, spells = {{param = "poisonMax", add = 1, when = "poisonDps"}},
             text = {"+15 poison resistance", "Poison stacks once more"}}},
-    -- Cactus spines bound with bone(see recipes/woodworking): what hurts the wearer gets hurt back(see magic/gearEvents)
+    -- Cactus spines bound with bone: what hurts the wearer gets hurt back(see magic/gearEvents)
     {name = "ThornCharm", displayName = "Thorn Charm", tint = {0.45, 0.7, 0.38, 1},
+        recipes = {{station = "WoodworkingStation", tier = 1, category = "Trinkets",
+            inputs = {{item = "Cactus", count = 6}, {item = "Bone", count = 2}}}},
         effect = {on = {hurt = {{thorns = 0.5}}}, text = {"Deals back 50% of the damage", "you take to whoever did it"}}},
     -- One more cast at once(see magic/playerCasting), a placeholder until where it comes from is decided
     {name = "TwinSigil", displayName = "Twin Sigil", tint = {1, 0.75, 0.4, 1},
         effect = {castSlots = 1, text = {"Cast one more spell at once"}}},
     -- Shows the ley lines(see world_utils/leyLines), for finding where a mana network can tap one
     {name = "LeyGoggles", displayName = "Ley Goggles", tint = {0.85, 0.6, 1, 1},
+        recipes = {{station = "Forge", tier = 2, category = "Mana",
+            inputs = {{item = "CopperBar", count = 4}, {item = "PlantFiber", count = 2}}}},
         effect = {leySight = true, text = {"Shows ley lines", "and the mana they give"}}},
 }
 
@@ -54,18 +66,20 @@ local FOCUSES = {
     -- Casting: faster circles, cheaper spells
     {name = "ArcaneFocus", displayName = "Arcane Focus", tint = {0.55, 0.6, 1, 1},
         effect = {castSpeed = 0.2, manaCost = 0.9, text = {"+20% cast speed", "Spells cost 10% less mana"}}},
-    -- Casting the other way: mana comes from hitting, not waiting(crafted from arcane dust, see recipes/forge), the
+    -- Casting the other way: mana comes from hitting, not waiting(arcane dust set in iron at the forge), the
     -- cooldown keeps a fan of split bullets from refilling it at once(see magic/gearEvents)
     {name = "SiphonFocus", displayName = "Siphon Focus", tint = {0.75, 0.45, 0.95, 1},
+        recipes = {{station = "Forge", tier = 3, category = "Trinkets",
+            inputs = {{item = "ArcaneDust", count = 6}, {item = "IronBar", count = 2}}}},
         effect = {manaRegen = -4, on = {hit = {{mana = 2, cooldown = 0.2}}},
             text = {"+2 mana when a spell hits", "(at most 5 times a second)", "-4 mana regen"}}},
 }
 
 for i, info in ipairs(TRINKETS) do
     registerItem(info.name, {displayName = info.displayName, maxStack = 1, icon = "trinket", tint = info.tint,
-        trinket = true, effect = info.effect})
+        trinket = true, effect = info.effect, recipes = info.recipes})
 end
 for i, info in ipairs(FOCUSES) do
     registerItem(info.name, {displayName = info.displayName, maxStack = 1, icon = "focus", tint = info.tint,
-        focus = true, offHand = "Focus", effect = info.effect})
+        focus = true, offHand = "Focus", effect = info.effect, recipes = info.recipes})
 end

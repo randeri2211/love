@@ -10,8 +10,9 @@ registerItem("PlantFiber", {displayName = "Plant Fiber", tile = "tallGrass"})
 registerItem("SlimeGel", {displayName = "Slime Gel", icon = "gel", tint = {0.5, 0.95, 0.5, 1}})
 registerItem("Bone", {icon = "bone", tint = {0.95, 0.92, 0.84, 1}})
 registerItem("RottenFlesh", {displayName = "Rotten Flesh", icon = "flesh", tint = {0.62, 0.72, 0.42, 1}})
--- Rotten flesh dried in the forge(see recipes/forge), for the Ghoul Charm
-registerItem("CuredFlesh", {displayName = "Cured Flesh", icon = "flesh", tint = {0.72, 0.5, 0.36, 1}})
+-- Rotten flesh dried over the forge's fire, like smelting it takes fuel and time, for the Ghoul Charm
+registerItem("CuredFlesh", {displayName = "Cured Flesh", icon = "flesh", tint = {0.72, 0.5, 0.36, 1},
+    recipes = {{station = "Forge", inputs = {{item = "RottenFlesh", count = 3}}, time = SMELT_TIME}}})
 -- Cave bats' wings(see entities/bat), for the Echo Charm
 registerItem("BatWing", {displayName = "Bat Wing", icon = "wing", tint = {0.55, 0.48, 0.58, 1}})
 -- What is left of an apprentice mage's spells(see entities/apprenticeMage), for Arcane Ink
@@ -23,8 +24,12 @@ registerItem("BlightShard", {displayName = "Blight Shard", icon = "shard", tint 
 
 -- Hay from plant fiber, and the hay a mana network soaked at the Infusion Table: what summons the Unicorn at the altar
 -- of its lair(see structures/unicornLair)
-registerItem("HayBale", {displayName = "Hay Bale", icon = "hay", tint = {0.95, 0.82, 0.45, 1}})
+registerItem("HayBale", {displayName = "Hay Bale", icon = "hay", tint = {0.95, 0.82, 0.45, 1},
+    recipes = {{station = "WoodworkingStation", tier = 1, category = "Summoning", inputs = {{item = "PlantFiber", count = 9}}}}})
+-- The Infusion Table only works on a mana network, so the first boss waits for the mana network
 registerItem("ManaInfusedHayBale", {displayName = "Mana-Infused Hay Bale", icon = "hay", tint = {0.78, 0.62, 1, 1},
+    recipes = {{station = "InfusionTable", inputs = {{item = "HayBale", count = 1}}, time = INFUSE_TIME * STATION_POWERED_SPEED,
+        needsMana = true, mana = INFUSE_MANA}},
     tooltipLines = function()
         return {{text = "Summons the Unicorn", good = true}, {text = "Use it on the altar of a unicorn lair"}}
     end})
@@ -32,14 +37,21 @@ registerItem("ManaInfusedHayBale", {displayName = "Mana-Infused Hay Bale", icon 
 ITEM_REGISTRY.OakWood.group = "Wood"
 ITEM_REGISTRY.PineWood.group = "Wood"
 
--- Bars smelted from ore at the forge, one bar icon tinted per metal like the armor
+-- Bars smelted from ore inside the forge over time(see items/processing), one bar icon tinted per metal like the armor
+-- ores are the ores that smelt into it, arcanite only with a mana network powering the forge
+local ORE_PER_BAR = 3
 local BARS = {
-    {name = "CopperBar", tint = {0.95, 0.6, 0.35, 1}},
-    {name = "IronBar", tint = {0.8, 0.8, 0.86, 1}},
-    {name = "GoldBar", tint = {1, 0.84, 0.3, 1}},
-    {name = "ArcaniteBar", tint = {0.45, 0.88, 1, 1}},
+    {name = "CopperBar", tint = {0.95, 0.6, 0.35, 1}, ores = {"CopperOre"}},
+    {name = "IronBar", tint = {0.8, 0.8, 0.86, 1}, ores = {"IronOre"}},
+    {name = "GoldBar", tint = {1, 0.84, 0.3, 1}, ores = {"GoldOre", "DeepGoldOre"}},
+    {name = "ArcaniteBar", tint = {0.45, 0.88, 1, 1}, ores = {"ArcaniteOre"}, needsMana = true},
 }
 for i, bar in ipairs(BARS) do
-    registerItem(bar.name, {icon = "bar", tint = bar.tint})
+    local recipes = {}
+    for j, ore in ipairs(bar.ores) do
+        table.insert(recipes, {station = "Forge", inputs = {{item = ore, count = ORE_PER_BAR}}, time = SMELT_TIME,
+            needsMana = bar.needsMana})
+    end
+    registerItem(bar.name, {icon = "bar", tint = bar.tint, recipes = recipes})
 end
 

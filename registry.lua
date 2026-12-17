@@ -3,9 +3,12 @@ ENTITY_REGISTRY = {}
 RUNE_REGISTRY = {}
 BIOME_REGISTRY = {}
 ITEM_REGISTRY = {}
-RECIPE_REGISTRY = {}    -- A list, recipes show in the order they were registered within their tier and category
+-- Recipes are written on the item(or block) they make(item.recipes, see addRecipes), these two lists are the index
+-- the stations read: a station only looks up its own name, so a new item or a mod's shows up in it by itself
+RECIPE_REGISTRY = {}    -- A list, what is made from a station's list(see items/crafting)
 PROCESS_REGISTRY = {}   -- A list, what processing stations turn into what over time(see items/processing)
 STRUCTURE_REGISTRY = {} -- A list, structures placed by world generation(see world_utils/structures)
+ARMOR_SET_REGISTRY = {} -- Armor sets by name, their pieces and bonuses(see registerArmorSet and items/sets)
 
 
 function registerAll()
@@ -15,7 +18,6 @@ function registerAll()
     registerFolder("biomes")
     registerFolder("structures")
     registerFolder("items")     -- After blocks, every block becomes an item(see items/blockItems)
-    registerFolder("recipes")   -- After items, recipes name them
 end
 
 
@@ -43,21 +45,69 @@ function registerRune(runeName, rune)
 end
 
 
+local function addRecipes(itemName, recipes)
+    -- Puts the recipes written on an item in the index the stations read. A recipe is
+    -- {station(nil for by hand), tier, category, inputs = {{item = name or group = name, count}...}, count(made, 1)}
+    -- A recipe with a time is done inside its station over time instead(a process, see items/processing): one input
+    -- item, needsMana for only on a mana network, mana for its own mana instead of the station's
+    for i, recipe in ipairs(recipes or {}) do
+        if recipe.time ~= nil then
+            local input = recipe.inputs[1]
+            assert(#recipe.inputs == 1 and input.item ~= nil, itemName .. ": a recipe with a time takes one input item")
+            registerProcess({station = recipe.station, input = {item = input.item, count = input.count},
+                output = {item = itemName, count = recipe.count}, time = recipe.time, needsMana = recipe.needsMana,
+                mana = recipe.mana})
+        else
+            registerRecipe({output = itemName, count = recipe.count, inputs = recipe.inputs, station = recipe.station,
+                tier = recipe.tier, category = recipe.category})
+        end
+    end
+end
+
+
 function registerItem(itemName, item)
+    -- item.recipes are the ways to make it(see addRecipes), blocks pass theirs on through their item(items/blockItems)
     item.name = itemName
     ITEM_REGISTRY[itemName] = item
+    addRecipes(itemName, item.recipes)
 end
 
 
 function registerRecipe(recipe)
-    -- recipe = {output, count, inputs = {{item or group, count}...}, station(nil for by hand), tier, category}
+    -- One entry of the recipe index(see addRecipes), items register theirs with item.recipes
     recipe.count = recipe.count or 1
     recipe.id = #RECIPE_REGISTRY + 1
     table.insert(RECIPE_REGISTRY, recipe)
 end
 
 
+function registerArmorSet(setName, set)
+    -- set = {title, tint, pieces = {head = {defense, stats, resist, recipes}...}, tiers = {[2] = effect, [4] = effect}}
+    -- Registers an item for every piece given(setName .. the slot's word, see ARMOR_SLOTS) and the set's bonuses,
+    -- a tier is an effect turned on with that many pieces worn(see items/sets for what an effect holds)
+    -- The body draws the pieces from assets/art*/armor/<setName lowercased>.png(see animations/humanoid)
+    set.name = setName
+    set.title = set.title or setName
+    set.tiers = set.tiers or {}
+    ARMOR_SET_REGISTRY[setName] = set
+    for i, slot in ipairs(ARMOR_SLOTS) do
+        local piece = set.pieces[slot.name]
+        if piece ~= nil then
+            registerItem(setName .. slot.word, {
+                displayName = set.title .. " " .. slot.word,
+                maxStack = 1,
+                icon = slot.icon,
+                tint = set.tint,
+                armor = {slot = slot.name, defense = piece.defense, stats = piece.stats, resist = piece.resist, set = setName},
+                recipes = piece.recipes,
+            })
+        end
+    end
+end
+
+
 function registerProcess(process)
+    -- One entry of the process index(see addRecipes), items register theirs as recipes with a time
     -- process = {station, input = {item, count}, output = {item, count}, time(seconds), needsMana(only on a mana network)}
     -- Done inside the station over time instead of from the crafting list(see items/processing)
     process.output.count = process.output.count or 1

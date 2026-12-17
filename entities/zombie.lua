@@ -324,7 +324,7 @@ end
 -- Elemental zombies: the same body and walk, their own skin, a touch of their element and resistances(see Enemy)
 -- touch is how strong the statuses their touch leaves are(Elements.valuesFor), resistances block their own element
 -- and leave them weak to its opposite. drop is a shard of their element on top of the rotten flesh(the elemental
--- charms are made from them, see recipes/forge)
+-- charms are made from them, see items/trinkets)
 local VARIANTS = {
     {name = "ScorchedZombie", skin = "zombie_scorched", hp = 36, element = "Fire", touch = {Fire = 0.75}, resistances = {Fire = 50, Frost = -50},
         drop = {item = "Cinder", chance = 0.35}},

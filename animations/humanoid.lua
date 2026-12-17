@@ -50,7 +50,6 @@ Humanoid.HELD_BOB_SPEED = 3     -- Radians a second a floating item(a focus, a t
 
 -- Armor: each material's pieces on one sheet(assets/art*/armor/<material>.png), a cell of ARMOR_SHEET for every part
 -- a slot covers. A worn piece rides on the bones it covers(bone = part), over them
-Humanoid.ARMOR_ROWS = {"head", "chest", "legs", "feet"}    -- The armor slots
 Humanoid.ARMOR_COVERS = {
     head = {head = "head"},
     chest = {torso = "torso", right_hand = "upperArm", left_hand = "upperArm"},     -- Shoulder pads on the upper arms
@@ -470,7 +469,8 @@ function Humanoid.showEquipment(anim, equipment, poses)
     -- Returns the kind each hand holds, {main = "wand", off = "shield"}
     -- Armor: each slot's material, put on again only when it changed
     anim.wornArmor = anim.wornArmor or {}
-    for i, slot in ipairs(Humanoid.ARMOR_ROWS) do
+    for i, armorSlot in ipairs(ARMOR_SLOTS) do
+        local slot = armorSlot.name
         local stack = equipment[slot]
         local item = stack and ITEM_REGISTRY[stack.item]
         local material = item and item.armor and item.armor.set or false

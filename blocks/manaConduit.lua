@@ -100,6 +100,8 @@ function ManaConduit:tooltip()
 end
 
 
+ManaConduit.recipes = {{station = "Forge", tier = 3, category = "Mana", count = 2,
+    inputs = {{item = "IronBar", count = 2}, {item = "Stone", count = 4}}}}
 registerBlock("ManaConduit", ManaConduit)
 
 return ManaConduit

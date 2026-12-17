@@ -243,7 +243,7 @@ end
 
 -- Armor -------------------------------------------------------------------------------------------------------------
 -- Each material's pieces on one sheet(assets/art*/armor/<material>.png): a band per slot in the order of
--- Humanoid.ARMOR_ROWS(head, chest, legs, feet), each part's cell padded(see skinSheet's armor) so a piece can stand
+-- ARMOR_SLOTS(head, chest, legs, feet), each part's cell padded(see skinSheet's armor) so a piece can stand
 -- out of the body. u, v stay the body part's own layout pixels, past its edges into the padding
 -- Every material has its own shapes, not only its colors:
 --   bone: a horned skull cap, a ribcage over the shirt, spiked shoulders, splints lashed to the legs, clawed boots
