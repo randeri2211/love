@@ -90,7 +90,8 @@ end
 
 
 local function ore(tx, ty, depth, seed, ores)
-    -- First ore of the biome whose noise is high enough here, nil for none
+    -- First ore of the biome whose noise is high enough here, nil for none. The biome's ores come from the ores
+    -- themselves(block.generates, see placeInBiomes in registry), their order seeds the noise
     for i, o in ipairs(ores) do
         if depth >= o.minDepth and love.math.noise(tx * 0.21, ty * 0.21, offset(seed, 57.9 + (i - 1) * 13.1)) > o.threshold then
             return o.block

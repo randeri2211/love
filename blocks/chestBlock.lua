@@ -8,6 +8,7 @@ local Inventories = require "items.inventories"
 -- A chest only breaks once it is empty, so a stray spell never scatters what it holds
 local ChestBlock = Block:new()
 ChestBlock.chest = true
+ChestBlock.panel = "ui.chestPanel"      -- What interacting opens(see CharacterScreen:blockPanel)
 
 -- Chests by block name: rows of CHEST_COLUMNS slots, their tile, how sturdy they are, and a light for the ones that glow
 -- recipes: each one is the chest before it bound in metal, so a chest grows with the ores

@@ -50,6 +50,17 @@ local function spots(station)
 end
 
 
+function ArcanePanel:hoveredStack(block)
+    -- What is in the slot under the mouse, the output shows what the parts would make
+    if self.hovered == "output" then
+        return ArcaneTables.output(block.arcane)
+    elseif self.hovered ~= nil then
+        return block.arcane.inputs[self.hovered] or nil
+    end
+    return nil
+end
+
+
 function ArcanePanel:update(x, y, w, h, block)
     local station = block.arcane
     Slab.BeginWindow("ArcaneTable", {

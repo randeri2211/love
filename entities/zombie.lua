@@ -11,6 +11,15 @@ local Levels = require "components.stats.levels"
 local Zombie = Enemy:new()
 registerEntity("Zombie", Zombie)
 Zombie.loot = {{item = "RottenFlesh", chance = 0.6}}     -- Every variant drops it too(see Enemy.loot)
+-- Where it appears(see placeInBiomes in registry): biome, where("surface" or "cave"), weight against the others there,
+-- group size, and time("day" or "night", any time when left out). Read with rawget, the variants have their own
+Zombie.spawns = {
+    {biome = "Plains", where = "surface", weight = 10, group = {1, 2}},
+    {biome = "Desert", where = "surface", weight = 3, group = {1, 1}},
+    {biome = "Snow", where = "surface", weight = 3, group = {1, 2}},
+    {biome = "Caves", where = "cave", weight = 6, group = {1, 2}},
+    {biome = "Deep", where = "cave", weight = 4, group = {2, 3}},
+}
 Zombie.skin = ZOMBIE_SKIN
 Zombie.hp = ZOMBIE_HP
 Zombie.xpReward = ZOMBIE_XP     -- Times its level, to the player when it dies
@@ -327,11 +336,14 @@ end
 -- charms are made from them, see items/trinkets)
 local VARIANTS = {
     {name = "ScorchedZombie", skin = "zombie_scorched", hp = 36, element = "Fire", touch = {Fire = 0.75}, resistances = {Fire = 50, Frost = -50},
-        drop = {item = "Cinder", chance = 0.35}},
+        drop = {item = "Cinder", chance = 0.35},
+        spawns = {{biome = "Desert", where = "surface", weight = 8, group = {1, 2}}, {biome = "Deep", where = "cave", weight = 4, group = {1, 2}}}},
     {name = "FrostbittenZombie", skin = "zombie_frostbitten", hp = 36, element = "Frost", touch = {Frost = 1}, resistances = {Frost = 50, Fire = -50},
-        drop = {item = "RimeShard", chance = 0.35}},
+        drop = {item = "RimeShard", chance = 0.35},
+        spawns = {{biome = "Snow", where = "surface", weight = 8, group = {1, 3}}, {biome = "Deep", where = "cave", weight = 4, group = {1, 2}}}},
     {name = "RottingZombie", skin = "zombie_rotting", hp = 30, element = "Poison", touch = {Poison = 1}, resistances = {Poison = 50, Fire = -25},
-        drop = {item = "BlightShard", chance = 0.35}},
+        drop = {item = "BlightShard", chance = 0.35},
+        spawns = {{biome = "Caves", where = "cave", weight = 8, group = {1, 2}}, {biome = "Deep", where = "cave", weight = 6, group = {2, 3}}}},
 }
 for i, variant in ipairs(VARIANTS) do
     local class = Zombie:new()
@@ -341,6 +353,7 @@ for i, variant in ipairs(VARIANTS) do
     class.contactElement = variant.element
     class.contactElements = Elements.valuesFor(variant.touch)
     class.resistances = variant.resistances
+    class.spawns = variant.spawns
     if variant.drop ~= nil then
         class.loot = {Zombie.loot[1], variant.drop}
     end

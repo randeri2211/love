@@ -4,15 +4,7 @@ local Items = require "items.items"
 local Inventories = require "items.inventories"
 local Equipments = require "items.equipments"
 local CraftingPanel = require "ui.craftingPanel"
-local ArcanePanel = require "ui.arcanePanel"
-local ChestPanel = require "ui.chestPanel"
-local BatteryPanel = require "ui.batteryPanel"
-local AnchorPanel = require "ui.anchorPanel"
-local ScribePanel = require "ui.scribePanel"
-local TurretPanel = require "ui.turretPanel"
-local ProcessPanel = require "ui.processPanel"
 local Crafting = require "items.crafting"
-local ArcaneTables = require "items.arcaneTables"
 local ItemTooltip = require "ui.itemTooltip"
 local Levels = require "components.stats.levels"
 local Sets = require "items.sets"
@@ -76,14 +68,7 @@ function CharacterScreen:new(owner, block)
     screen.hovered = nil            -- Slot index under the mouse
     screen.crafting = CraftingPanel:new(owner)
     screen.block = block            -- Open block with slots, nil when only the character shows
-    screen.arcane = ArcanePanel:new(screen)
-    screen.chest = ChestPanel:new(screen)
-    screen.battery = BatteryPanel:new(screen)
-    screen.anchor = AnchorPanel:new(screen)
-    screen.scribe = ScribePanel:new(screen)
-    screen.turretPanel = TurretPanel:new(screen)
-    screen.processPanel = ProcessPanel:new(screen)
-    screen.chestHovered = nil       -- Slot index under the mouse in an open chest
+    screen.panels = {}              -- The block panels made so far, by module(see blockPanel)
     screen.message = nil            -- What Quick stack did
     -- Its own copy of the body for the preview, standing still and facing right
     screen.preview = Humanoid.build(owner.width, owner.height, PLAYER_SKIN)
@@ -119,37 +104,20 @@ function CharacterScreen:update()
     if self.block ~= nil and not self:blockInReach() then
         self.block = nil
     end
-    local chest = self.block ~= nil and self.block.inventory ~= nil
-    self.chestHovered = nil
-    -- An open chest is as wide as its grid, the stats and the arcane table are narrower
-    local leftW = chest and gridW + 20 or STATS_W
+    local panel = self:blockPanel()
+    -- A panel can be a size of its own(an open chest is as wide as its grid), the stats and the others are narrower
+    local leftW, leftH = STATS_W, STATS_H
+    if panel ~= nil and panel.size ~= nil then
+        leftW, leftH = panel:size(self.block, {w = gridW, cell = CELL, columns = COLUMNS})
+    end
     local totalW = leftW + gridW + 40 + MARGIN
     local x = math.floor(w / 2 - totalW / 2)
     -- A little above the middle, so the bottom stays clear of the hotbar
     local y = math.max(MARGIN, math.floor(h / 2 - STATS_H / 2) - 40)
 
-    if chest then
-        self.hoveredEquip = nil     -- The equipment row is hidden behind the chest
-        local chestRows = math.ceil(self.block.inventory.size / COLUMNS)
-        self.chest:update(x, y, leftW, gridW, chestRows * CELL, self.block)
-    elseif self.block ~= nil and self.block.processes then
-        self.hoveredEquip = nil     -- The equipment row is hidden behind the station
-        self.processPanel:update(x, y, STATS_W, STATS_H, self.block)
-    elseif self.block ~= nil and self.block.turret then
-        self.hoveredEquip = nil     -- The equipment row is hidden behind the turret
-        self.turretPanel:update(x, y, STATS_W, STATS_H, self.block)
-    elseif self.block ~= nil and self.block.scribe then
-        self.hoveredEquip = nil     -- The equipment row is hidden behind the desk
-        self.scribe:update(x, y, STATS_W, STATS_H, self.block)
-    elseif self.block ~= nil and self.block.anchorRadius ~= nil then
-        self.hoveredEquip = nil     -- The equipment row is hidden behind the anchor
-        self.anchor:update(x, y, STATS_W, STATS_H, self.block)
-    elseif self.block ~= nil and self.block.mana ~= nil then
-        self.hoveredEquip = nil     -- The equipment row is hidden behind the battery
-        self.battery:update(x, y, STATS_W, STATS_H, self.block)
-    elseif self.block ~= nil then
-        self.hoveredEquip = nil     -- The equipment row is hidden behind the table
-        self.arcane:update(x, y, STATS_W, STATS_H, self.block)
+    if panel ~= nil then
+        self.hoveredEquip = nil     -- The equipment row is hidden behind the block's panel
+        panel:update(x, y, leftW, leftH, self.block)
     else
         self:characterWindow(x, y)
     end
@@ -162,6 +130,23 @@ function CharacterScreen:update()
     if self.held ~= nil and Slab.IsVoidClicked(1) then
         self:throwHeld()
     end
+end
+
+
+function CharacterScreen:blockPanel()
+    -- The panel of the open block, nil when none is open or it has no panel
+    -- A block names its panel's module(block.panel = "ui.chestPanel"), shown in the place of the character next to
+    -- the inventory. A panel is made with Panel:new(screen) and drawn with panel:update(x, y, w, h, block); it can
+    -- also have size(block, grid) for a size of its own(else STATS_W x STATS_H, grid = {w, cell, columns} of the
+    -- inventory) and hoveredStack(block) for its tooltip
+    local block = self.block
+    if block == nil or block.panel == nil then
+        return nil
+    end
+    if self.panels[block.panel] == nil then
+        self.panels[block.panel] = require(block.panel):new(self)
+    end
+    return self.panels[block.panel]
 end
 
 
@@ -592,17 +577,14 @@ end
 function CharacterScreen:hoveredStack()
     -- The stack under the mouse in any part of the screen, nil for none
     -- (crafting rows show what they make)
-    if self.chestHovered ~= nil then
-        return self.block.inventory.slots[self.chestHovered] or nil
-    end
-    if self.block ~= nil and self.block.arcane ~= nil then
-        local spot = self.arcane.hovered
-        if spot == "output" then
-            return ArcaneTables.output(self.block.arcane)
-        elseif spot ~= nil then
-            return self.block.arcane.inputs[spot] or nil
+    local panel = self:blockPanel()
+    if panel ~= nil and panel.hoveredStack ~= nil then
+        local stack = panel:hoveredStack(self.block)
+        if stack ~= nil then
+            return stack
         end
-    elseif self.hoveredEquip ~= nil then
+    end
+    if self.hoveredEquip ~= nil then
         return self.owner.equipment[self.hoveredEquip] or nil
     end
     if self.hovered ~= nil then

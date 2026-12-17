@@ -220,6 +220,13 @@ Several ores at different depths with different hardnesses. Copper, Iron, Gold, 
   its station by itself. Blocks set `Block.recipes`, passed on through their item (`items/blockItems`). The crafting
   list sorts by tier, category, then name.
 
+- **Done: content says where it goes.** Besides recipes on items: an ore lists the biomes it generates in
+  (`generates = {{biome, order, minDepth, threshold}}`) and an enemy where it spawns (`spawns = {{biome, where, weight,
+  group, time}}`); `placeInBiomes` (registry) adds them to each biome after loading. An ore's `order` keeps saved worlds
+  the same (it seeds the noise). A block names the panel it opens (`block.panel = "ui.chestPanel"`), the character
+  screen just opens it. A new tile or icon can be its own file, `assets/art*/tiles/<name>.png` or `icons/<name>.png`,
+  added onto the sheet when the game loads (a file named after a sheet cell replaces it).
+
 - **Done: item sets** (`items/sets`): armor pieces name their set, 2 and 4 worn pieces turn on its bonuses.
   A set is one `registerArmorSet(name, {tint, pieces, tiers})` call (`registry.lua`, sets in `items/armor`): it makes an
   item of every piece given (name + the slot's word from `ARMOR_SLOTS`, e.g. BoneHelmet) and registers the bonuses.

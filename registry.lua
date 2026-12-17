@@ -18,6 +18,42 @@ function registerAll()
     registerFolder("biomes")
     registerFolder("structures")
     registerFolder("items")     -- After blocks, every block becomes an item(see items/blockItems)
+    placeInBiomes()             -- After everything, ores and enemies say which biomes have them
+end
+
+
+function placeInBiomes()
+    -- Adds to every biome the ores that generate in it and the enemies that spawn in it, each written on the ore or
+    -- the enemy(rawget, so a subclass doesnt take its parent's): block.generates = {{biome, order, minDepth, threshold}}
+    -- and entity.spawns = {{biome, where, weight, group, time}}(see world_utils/generator and world_utils/spawner)
+    -- A biome can still list its own(biome.ores, biome.spawns), these go with them
+    -- An ore's order is its place in the biome's list: where two ores would both be, the first wins, and it seeds the
+    -- ore's noise, so changing it moves that ore in the parts of saved worlds not visited yet. Without one it goes last
+    for name, block in pairs(BLOCK_REGISTRY) do
+        for i, entry in ipairs(type(block) == "table" and rawget(block, "generates") or {}) do
+            local biome = assert(BIOME_REGISTRY[entry.biome], name .. " generates in an unknown biome " .. tostring(entry.biome))
+            biome.ores = biome.ores or {}
+            table.insert(biome.ores, {block = name, order = entry.order, minDepth = entry.minDepth, threshold = entry.threshold})
+        end
+    end
+    for name, entity in pairs(ENTITY_REGISTRY) do
+        for i, entry in ipairs(type(entity) == "table" and rawget(entity, "spawns") or {}) do
+            local biome = assert(BIOME_REGISTRY[entry.biome], name .. " spawns in an unknown biome " .. tostring(entry.biome))
+            biome.spawns = biome.spawns or {}
+            table.insert(biome.spawns, {entity = name, where = entry.where, weight = entry.weight, group = entry.group,
+                time = entry.time})
+        end
+    end
+    -- The same lists whatever order the files load in
+    for name, biome in pairs(BIOME_REGISTRY) do
+        table.sort(biome.ores or {}, function(a, b)
+            local oa, ob = a.order or math.huge, b.order or math.huge
+            return oa < ob or (oa == ob and a.block < b.block)
+        end)
+        table.sort(biome.spawns or {}, function(a, b)
+            return a.entity < b.entity or (a.entity == b.entity and a.where < b.where)
+        end)
+    end
 end
 
 

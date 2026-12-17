@@ -6,12 +6,33 @@ local HPBar = require "components.hpBar"
 local OreBlock = Block:new()
 
 -- Ores by block name: nugget color, the stone they sit in, and how hard they are to dig
+-- generates: the biomes it is found in(see placeInBiomes in registry), how deep it starts there(tiles under the surface,
+-- or under the top of an underground layer) and how rare it is(the noise it needs, higher is rarer). order is its
+-- place in the biome's ores: the first wins where two would both be, and it seeds the ore's noise, so changing it
+-- moves the ore in saved worlds
 local ORES = {
-    {name = "CopperOre", color = {0.85, 0.5, 0.25, 1}, host = "stone", threshold = 14, hp = 12},
-    {name = "IronOre", color = {0.82, 0.74, 0.68, 1}, host = "stone", threshold = 20, hp = 14},
-    {name = "GoldOre", color = {1, 0.82, 0.25, 1}, host = "stone", threshold = 25, hp = 15},
-    {name = "DeepGoldOre", color = {1, 0.82, 0.25, 1}, host = "deepstone", threshold = 30, hp = 18},
-    {name = "ArcaniteOre", color = {0.4, 0.85, 1, 1}, host = "deepstone", threshold = 35, hp = 20, light = ARCANITE_LIGHT},
+    {name = "CopperOre", color = {0.85, 0.5, 0.25, 1}, host = "stone", threshold = 14, hp = 12, generates = {
+        {biome = "Plains", order = 1, minDepth = ORE_START_DEPTH, threshold = ORE_THRESHOLD},
+        {biome = "Desert", order = 1, minDepth = ORE_START_DEPTH, threshold = 0.77},
+        {biome = "Snow", order = 2, minDepth = 25, threshold = 0.8},
+        {biome = "Caves", order = 1, minDepth = 0, threshold = 0.74},
+    }},
+    {name = "IronOre", color = {0.82, 0.74, 0.68, 1}, host = "stone", threshold = 20, hp = 14, generates = {
+        {biome = "Plains", order = 2, minDepth = 28, threshold = 0.79},
+        {biome = "Snow", order = 1, minDepth = ORE_START_DEPTH, threshold = ORE_THRESHOLD},
+        {biome = "Caves", order = 2, minDepth = 0, threshold = 0.77},
+    }},
+    {name = "GoldOre", color = {1, 0.82, 0.25, 1}, host = "stone", threshold = 25, hp = 15, generates = {
+        {biome = "Desert", order = 2, minDepth = 30, threshold = 0.8},
+        {biome = "Caves", order = 3, minDepth = 0, threshold = 0.83},
+    }},
+    {name = "DeepGoldOre", color = {1, 0.82, 0.25, 1}, host = "deepstone", threshold = 30, hp = 18, generates = {
+        {biome = "Deep", order = 1, minDepth = 0, threshold = 0.75},
+    }},
+    {name = "ArcaniteOre", color = {0.4, 0.85, 1, 1}, host = "deepstone", threshold = 35, hp = 20, light = ARCANITE_LIGHT,
+        generates = {
+            {biome = "Deep", order = 2, minDepth = 0, threshold = 0.8},
+        }},
 }
 local PATTERNS = 4      -- ore1 to ore4 in the tilesheet
 local HOST_VARIANTS = 3 -- stone1 to stone3, deepstone1 to deepstone3
@@ -64,6 +85,7 @@ end
 for i, ore in ipairs(ORES) do
     local class = OreBlock:new()
     class.ore = ore
+    class.generates = ore.generates
     class.light = ore.light     -- Glowing ores light the tiles around them(see world_utils/lighting)
     registerBlock(ore.name, class)
 end

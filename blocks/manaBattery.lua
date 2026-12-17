@@ -7,6 +7,7 @@ local ManaShader = require "world_utils.manaShader"
 -- A full player's regen fills it, and with feedPlayer on it pays the player's spells first(see world_utils/manaNetwork)
 -- Interacting opens its screen next to the inventory(see ui/batteryPanel)
 local ManaBattery = BigBlock:new()
+ManaBattery.panel = "ui.batteryPanel"      -- What interacting opens(see CharacterScreen:blockPanel)
 ManaBattery.footprint = {2, 2}
 ManaBattery.manaNode = true     -- Part of a mana network(see world_utils/manaNetwork)
 ManaBattery.WINDOW = {6, 5, 20, 22}     -- The glass in its 32 x 32 picture at the 16 pixel layout: x, y, width, height

@@ -8,6 +8,11 @@ local Levels = require "components.stats.levels"
 local Bat = Enemy:new()
 registerEntity("Bat", Bat)
 Bat.loot = {{item = "BatWing", chance = 0.5}}   -- For the Echo Charm(see items/trinkets)
+-- Where it appears(see Zombie.spawns): caves only
+Bat.spawns = {
+    {biome = "Caves", where = "cave", weight = 7, group = {1, 3}},
+    {biome = "Deep", where = "cave", weight = 6, group = {2, 4}},
+}
 Bat.xpReward = BAT_XP
 -- Where its level's stat points go: mostly faster, then a harder bite
 Bat.build = {swiftness = 5, strength = 3, constitution = 2}

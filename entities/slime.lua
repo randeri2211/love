@@ -219,13 +219,32 @@ function Slime:load(data)
 end
 
 
--- One entity per size, they only differ in their size
+-- One entity per size, they only differ in their size, and where they appear(see Zombie.spawns): small ones in bigger
+-- groups, big ones rarely
+Slime.SPAWNS = {
+    small = {
+        {biome = "Plains", where = "surface", weight = 4, group = {2, 3}},
+        {biome = "Desert", where = "surface", weight = 3, group = {2, 3}},
+        {biome = "Snow", where = "surface", weight = 3, group = {2, 3}},
+    },
+    medium = {
+        {biome = "Plains", where = "surface", weight = 5, group = {1, 2}},
+        {biome = "Desert", where = "surface", weight = 4, group = {1, 2}},
+        {biome = "Snow", where = "surface", weight = 3, group = {1, 2}},
+    },
+    big = {
+        {biome = "Plains", where = "surface", weight = 2, group = {1, 1}},
+        {biome = "Desert", where = "surface", weight = 2, group = {1, 1}},
+        {biome = "Snow", where = "surface", weight = 1, group = {1, 1}},
+    },
+}
 Slime.NAMES = {big = "BigSlime", medium = "Slime", small = "SmallSlime"}
 for size, name in pairs(Slime.NAMES) do
     local class = Slime:new()
     class.size = size
     class.entityName = name
     class.loot = Slime.LOOT[size]
+    class.spawns = Slime.SPAWNS[size]
     registerEntity(name, class)
 end
 

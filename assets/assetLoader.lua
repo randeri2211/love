@@ -2,7 +2,8 @@ BLOCK_IMG = {}
 BLOCK_IMG["FALLBACK"] = love.graphics.newImage("assets/blockFallback.png")    -- Blocks without a tile, a "?" so it stands out
 BLOCK_IMG["FALLBACK"]:setFilter("nearest", "nearest")
 
--- Every art image with the file it came from, so the art can be read again while the game runs(see devLink, reloadArt)
+-- Every art image with the file it came from(or how it is built), so the art can be read again while the game runs
+-- (see devLink, reloadArt)
 local ART_IMAGES = {}
 
 function artImage(path, prepare)
@@ -22,12 +23,27 @@ function artImage(path, prepare)
 end
 
 
+function builtArtImage(label, build)
+    -- A pixel art image put together from more than one file, build() returns its image data(see sheetWithOwnArt)
+    -- label names it when it cant be read again
+    local image = love.graphics.newImage(build())
+    image:setFilter("nearest", "nearest")
+    table.insert(ART_IMAGES, {image = image, path = label, build = build})
+    return image
+end
+
+
 function reloadArt()
     -- Reads every art image from its file again, into the same image so every quad and sprite using it keeps working
     -- A file that changed size cant go into the same image, those need a restart. Returns the reloaded and the failed count
     local done, failed = 0, {}
     for _, art in ipairs(ART_IMAGES) do
-        local ok, data = pcall(love.image.newImageData, art.path)
+        local ok, data
+        if art.build ~= nil then
+            ok, data = pcall(art.build)
+        else
+            ok, data = pcall(love.image.newImageData, art.path)
+        end
         if ok and data:getWidth() == art.image:getWidth() and data:getHeight() == art.image:getHeight() then
             if art.prepare ~= nil then
                 art.prepare(data)
@@ -42,33 +58,95 @@ function reloadArt()
 end
 
 
+local TILE, STEP = 16 * ART_UNIT, 17 * ART_UNIT     -- A tile and the distance to the next one, in art pixels
+
+
+local function sheetWithOwnArt(path, folder, order)
+    -- A sheet of cells in a row(the names in order) and every picture in folder(<folder>/<name>.png): one named after a
+    -- cell of the sheet is drawn over it, any other gets a cell of its own after them, so a new block or item(or a
+    -- mod's) brings its picture without changing the sheet. A picture that isnt a tile big is stretched to one
+    -- Returns the image data and the cell number of every name, from 1
+    local cells = {}
+    for i, name in ipairs(order) do
+        cells[name] = i
+    end
+    local own = {}
+    for _, file in ipairs(love.filesystem.getDirectoryItems(folder)) do
+        local name = file:match("^(.+)%.png$")
+        if name ~= nil then
+            table.insert(own, name)
+        end
+    end
+    table.sort(own)     -- The same cells every time
+    local count = #order
+    for i, name in ipairs(own) do
+        if cells[name] == nil then
+            count = count + 1
+            cells[name] = count
+        end
+    end
+    local sheet = love.image.newImageData(path)
+    local data = sheet
+    if count > #order then
+        data = love.image.newImageData(count * STEP, math.max(sheet:getHeight(), TILE))
+        data:paste(sheet, 0, 0, 0, 0, sheet:getDimensions())
+    end
+    for i, name in ipairs(own) do
+        local picture = love.image.newImageData(folder .. name .. ".png")
+        local ox, pw, ph = (cells[name] - 1) * STEP, picture:getDimensions()
+        for y = 0, TILE - 1 do
+            for x = 0, TILE - 1 do
+                data:setPixel(ox + x, y, picture:getPixel(math.floor(x * pw / TILE), math.floor(y * ph / TILE)))
+            end
+        end
+    end
+    return data, cells
+end
+
+
+local function cellQuads(cells, image, half)
+    -- A quad for every cell of a sheet, by name. half lists the cells that only use their lower half
+    local quads = {}
+    for name, i in pairs(cells) do
+        if half[name] then
+            quads[name] = love.graphics.newQuad((i - 1) * STEP, TILE / 2, TILE, TILE / 2, image:getDimensions())
+        else
+            quads[name] = love.graphics.newQuad((i - 1) * STEP, 0, TILE, TILE, image:getDimensions())
+        end
+    end
+    return quads
+end
+
+
 -- Tilesheet with tiles in a row and a gap after each one(16 pixels and 1 at the 16 pixel layout, ART_UNIT times that),
--- blocks draw their part of it by name, from the art folder in use(ART_FOLDER)
-TILESHEET = artImage(ART_FOLDER .. "blocks.png")
+-- blocks draw their part of it by name, from the art folder in use(ART_FOLDER). A block of its own can bring its tile
+-- as tiles/<name>.png instead(see sheetWithOwnArt)
 -- Numbered tiles are variants(stone1-3, see Block:variant) or ore nugget patterns drawn over stone(ore1-4, see OreBlock)
 local TILE_ORDER = {"grass", "dirt", "stone1", "stone2", "stone3", "deepstone1", "deepstone2", "deepstone3",
     "bedrock1", "bedrock2", "bedrock3", "sand", "sandstone", "snow", "ice", "bricks", "slab", "ore1", "ore2", "ore3", "ore4",
     "oakLog", "oakLeaves", "pineLog", "pineLeaves", "cactus", "tallGrass", "woodworking", "forge", "arcaneTable",
     "stoneBricks", "crackedStoneBricks", "planks", "campfire", "torch", "woodenChest", "ironChest", "arcaniteChest",
     "infusionTable", "lairStone", "altar"}
-local TILE, STEP = 16 * ART_UNIT, 17 * ART_UNIT     -- A tile and the distance to the next one, in art pixels
-BLOCK_TILES = {}
-for i, name in ipairs(TILE_ORDER) do
-    if name == "slab" then
-        BLOCK_TILES[name] = love.graphics.newQuad((i - 1) * STEP, TILE / 2, TILE, TILE / 2, TILESHEET:getDimensions())    -- Only the lower half, a half height block
-    else
-        BLOCK_TILES[name] = love.graphics.newQuad((i - 1) * STEP, 0, TILE, TILE, TILESHEET:getDimensions())
-    end
-end
+local tileCells
+TILESHEET = builtArtImage(ART_FOLDER .. "blocks.png and tiles/", function()
+    local data
+    data, tileCells = sheetWithOwnArt(ART_FOLDER .. "blocks.png", ART_FOLDER .. "tiles/", TILE_ORDER)
+    return data
+end)
+BLOCK_TILES = cellQuads(tileCells, TILESHEET, {slab = true})    -- A slab is only the lower half, a half height block
 
 
--- Item icons that arent blocks, laid out like the tilesheet, drawn tinted by the item(see items/armor)
-ITEM_SHEET = artImage(ART_FOLDER .. "items.png")
-ITEM_TILES = {}
-for i, name in ipairs({"helmet", "chestplate", "leggings", "boots", "bar", "rod", "largeRod", "wand", "staff", "core", "mote",
-        "trinket", "focus", "scroll", "gel", "bone", "flesh", "ink", "hay", "shard", "dust", "wing", "tome", "shield"}) do
-    ITEM_TILES[name] = love.graphics.newQuad((i - 1) * STEP, 0, TILE, TILE, ITEM_SHEET:getDimensions())
-end
+-- Item icons that arent blocks, laid out like the tilesheet, drawn tinted by the item(see items/armor). An item of its
+-- own can bring its icon as icons/<name>.png instead(item.icon = name, see sheetWithOwnArt)
+local ICON_ORDER = {"helmet", "chestplate", "leggings", "boots", "bar", "rod", "largeRod", "wand", "staff", "core", "mote",
+    "trinket", "focus", "scroll", "gel", "bone", "flesh", "ink", "hay", "shard", "dust", "wing", "tome", "shield"}
+local iconCells
+ITEM_SHEET = builtArtImage(ART_FOLDER .. "items.png and icons/", function()
+    local data
+    data, iconCells = sheetWithOwnArt(ART_FOLDER .. "items.png", ART_FOLDER .. "icons/", ICON_ORDER)
+    return data
+end)
+ITEM_TILES = cellQuads(iconCells, ITEM_SHEET, {})
 
 
 -- UI

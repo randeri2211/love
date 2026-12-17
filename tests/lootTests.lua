@@ -109,6 +109,23 @@ function Tests.registry()
         if a.tier > b.tier or (a.tier == b.tier and a.category > b.category) then ordered = false end
     end
     check("crafting list by tier then category", ordered)
+    -- Ores and enemies placed in the biomes by what they say(see placeInBiomes): each one real, ores in a fixed order
+    for name, biome in pairs(BIOME_REGISTRY) do
+        for i, o in ipairs(biome.ores or {}) do
+            check(name .. " ore " .. o.block, BLOCK_REGISTRY[o.block] ~= nil and (i == 1 or (biome.ores[i - 1].order or math.huge) <= (o.order or math.huge)))
+        end
+        for i, e in ipairs(biome.spawns or {}) do
+            check(name .. " spawns " .. e.entity, ENTITY_REGISTRY[e.entity] ~= nil and (e.where == "surface" or e.where == "cave"))
+        end
+    end
+    check("caves have ores and spawns", #(BIOME_REGISTRY.Caves.ores or {}) > 0 and #(BIOME_REGISTRY.Caves.spawns or {}) > 0)
+    -- Every block that opens a panel names one that loads and draws(see CharacterScreen:blockPanel)
+    for name, block in pairs(BLOCK_REGISTRY) do
+        if type(block) == "table" and block.panel ~= nil then
+            local ok, panel = pcall(require, block.panel)
+            check(name .. " panel " .. block.panel, ok and type(panel) == "table" and panel.new ~= nil and panel.update ~= nil)
+        end
+    end
     for name, class in pairs(ENTITY_REGISTRY) do
         if type(class) == "table" then
             for j, entry in ipairs(rawget(class, "loot") or {}) do

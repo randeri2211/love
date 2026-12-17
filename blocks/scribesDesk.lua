@@ -6,6 +6,7 @@ local HPBar = require "components.hpBar"
 -- What is in the slot stays in it and is saved, the desk breaks only when the slot is empty
 local ScribesDesk = Block:new()
 ScribesDesk.scribe = true
+ScribesDesk.panel = "ui.scribePanel"    -- What interacting opens(see CharacterScreen:blockPanel)
 
 local image = nil   -- assets/art*/machines/scribesDesk.png, loaded with the first desk
 

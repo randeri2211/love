@@ -147,6 +147,7 @@ for i, info in ipairs(STATIONS) do
     end
     if info.processes then
         class.processes = true
+        class.panel = "ui.processPanel"     -- What interacting opens(see CharacterScreen:blockPanel)
         for name, method in pairs(Processing) do
             class[name] = method
         end

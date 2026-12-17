@@ -7,6 +7,7 @@ local ManaShader = require "world_utils.manaShader"
 -- Every chunk it adds costs its network CHUNK_ANCHOR_MANA a second(see world_utils/simulation), without the mana it keeps
 -- only its own chunk, like any node. Its core glows while it is paid for
 local ChunkAnchor = Block:new()
+ChunkAnchor.panel = "ui.anchorPanel"      -- What interacting opens(see CharacterScreen:blockPanel)
 ChunkAnchor.manaNode = true
 ChunkAnchor.simulatesChunk = true   -- Its own chunk runs for free(see world_utils/simulation)
 ChunkAnchor.CORE = {6, 4, 4, 6}     -- The core in its 16 x 16 picture at the 16 pixel layout: x, y, width, height

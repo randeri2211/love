@@ -7,6 +7,7 @@ local ArcaneTables = require "items.arcaneTables"
 -- Interacting opens it next to the inventory, parts left in it stay in it, breaking it drops them
 -- Two tiles wide(see blocks/bigBlock), its picture is assets/art*/machines/arcaneTable.png
 local ArcaneTable = BigBlock:new()
+ArcaneTable.panel = "ui.arcanePanel"      -- What interacting opens(see CharacterScreen:blockPanel)
 ArcaneTable.footprint = {2, 1}
 ArcaneTable.art = "arcaneTable"
 -- Made without stone(bare hands cant dig stone)

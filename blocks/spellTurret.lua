@@ -17,6 +17,7 @@ local Scrolls = require "items.scrolls"
 -- It works near the player or in a running chunk(see world_utils/simulation), its block update does the casting
 local SpellTurret = Block:new()
 SpellTurret.turret = true
+SpellTurret.panel = "ui.turretPanel"    -- What interacting opens(see CharacterScreen:blockPanel)
 
 -- Tiers: the level its stat points are from, its material and how sturdy it is(columns of the sheet)
 -- recipe is how every kind of the tier is made: wood at the Woodworking Station, a metal's bars at the Forge

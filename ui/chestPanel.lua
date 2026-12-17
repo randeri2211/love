@@ -22,8 +22,21 @@ function ChestPanel:new(screen)
 end
 
 
-function ChestPanel:update(x, y, w, gridW, gridH, block)
+function ChestPanel:size(block, grid)
+    -- As wide as its grid, a row of slots for every row of the chest
+    return grid.w + 20, math.ceil(block.inventory.size / grid.columns) * grid.cell
+end
+
+
+function ChestPanel:hoveredStack(block)
+    return self.hovered and block.inventory.slots[self.hovered] or nil
+end
+
+
+function ChestPanel:update(x, y, w, gridH, block)
+    -- gridH is the height of its grid(see size), the window is taller by EXTRA_H
     local screen = self.screen
+    local gridW = w - 20
     local chest, inventory = block.inventory, screen.owner.inventory
     Slab.BeginWindow("ChestWindow", {
         Title = Items.displayName(block.name), X = x, Y = y, W = w, H = gridH + ChestPanel.EXTRA_H,
@@ -43,10 +56,10 @@ function ChestPanel:update(x, y, w, gridW, gridH, block)
         end
 
         local ox, oy = Slab.GetCursorPos({Absolute = true})
-        screen.chestHovered = screen:handleSlots(chest, ox, oy, gridW, gridH)
-        Slab.Image("ChestGrid", {Image = screen:drawSlots("chestCanvas", chest, gridW, gridH, screen.chestHovered)})
+        self.hovered = screen:handleSlots(chest, ox, oy, gridW, gridH)
+        Slab.Image("ChestGrid", {Image = screen:drawSlots("chestCanvas", chest, gridW, gridH, self.hovered)})
 
-        local slot = screen.chestHovered and chest.slots[screen.chestHovered]
+        local slot = self.hovered and chest.slots[self.hovered]
         if slot then
             Slab.Text(string.format("%s  x%d", Items.stackName(slot), slot.count))
         elseif self.message ~= nil then

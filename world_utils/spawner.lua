@@ -3,7 +3,8 @@ local Generator = require "world_utils.generator"
 local WorldClock = require "world_utils.worldClock"
 
 -- Enemies appearing around the player: every SPAWN_INTERVAL a spot just off the screen is tried,
--- the biome there(its surface or underground layer) picks what comes from its spawns list
+-- the biome there(its surface or underground layer) picks what comes from its spawns list, filled from what every
+-- enemy says about where it appears(entity.spawns, see placeInBiomes in registry)
 -- Spawned enemies are temporary: far from the player for a while they are gone, and they are not saved
 -- A spawns entry is {entity, weight, where = "surface" or "cave", group = {min, max}, time = "day", "night" or nil for any}
 local Spawner = {}
