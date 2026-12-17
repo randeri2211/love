@@ -89,9 +89,9 @@ robocopy $root $stage /E /XD @($skipFolders | ForEach-Object { Join-Path $root $
 if ($LASTEXITCODE -ge 8) { throw "Copying the game files failed (robocopy $LASTEXITCODE)" }
 # Submodules keep a .git file in their own folder
 Get-ChildItem $stage -Recurse -Force -Filter ".git*" | Remove-Item -Recurse -Force
-# The version: the day and commit, "+changes" when there were uncommitted changes(builds/ is ignored so it never counts)
+# The version: the day and commit, "+changes" when tracked files had uncommitted changes(new untracked files dont count)
 $commit = (git -C $root rev-parse --short HEAD).Trim()
-if (git -C $root status --porcelain) { $commit += "+changes" }
+if (git -C $root status --porcelain --untracked-files=no) { $commit += "+changes" }
 $version = "$date $commit"
 [System.IO.File]::WriteAllText((Join-Path $stage "release.lua"), "-- Marks a build for testers, constants.lua turns the development tools off when this file is there`nreturn {version = `"$version`"}`n")
 
