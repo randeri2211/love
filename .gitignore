@@ -16,3 +16,6 @@ assets/art32_selected/
 
 # Builds for testers(tools/build/build.ps1)
 builds/
+
+# Mods being tried out(see docs/modding.md), the example lives in docs/modding/exampleMod
+mods/

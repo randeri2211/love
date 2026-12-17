@@ -1,0 +1,73 @@
+# Modding
+
+A mod is a folder in `mods/`. The game loads every mod after its own content, and a mod's files register content
+the same way the game's do: they call the same `register*` functions. Nothing in the game has to change for a mod.
+
+## Where mods go
+
+- **Playing a build:** `%APPDATA%/Magiam fac/mods/<your mod>/` (the save folder).
+- **Developing the game:** `mods/<your mod>/` next to `main.lua`. This folder is ignored by git and left out of builds.
+
+LÖVE reads both places as one `mods/` folder. The main menu lists the mods in use, bottom left.
+
+## What a mod folder holds
+
+Laid out like the game:
+
+```
+mods/myMod/
+  blocks/       registerBlock(...)
+  entities/     registerEntity(...)
+  runes/        registerRune(...)
+  biomes/       registerBiome(...)
+  structures/   registerStructure(...)
+  items/        registerItem(...), registerArmorSet(...)
+  art/          pictures, laid out like an art set (assets/art32)
+```
+
+- **Load order:** kind by kind. All the game's blocks load, then every mod's blocks, then the game's entities, then every
+  mod's entities, and so on to items. Mods load in name order. A mod's item can use a block from any mod, and a mod's
+  block gets its item automatically, like the game's.
+- **Files run as plain Lua files.** They can `require` the game's own modules (`require "blocks.block"`). Within a
+  folder they load by file name.
+- **Registering a name the game already has replaces it,** since the registries are tables keyed by name. That's how a
+  mod changes something of the game's.
+
+## Content describes itself
+
+Everything about a thing goes on the thing. The game's systems collect it:
+
+| Field | On | Does |
+|---|---|---|
+| `recipes = {{station, tier, category, inputs, count}}` | item or block | Crafting. Leave out `station` for by hand. Add `time` (seconds) for a process at a working station (one input) |
+| `generates = {{biome, order, minDepth, threshold}}` | block class | Placed in the world like an ore. Leave out `order` so it comes after the game's ores |
+| `spawns = {{biome, where, weight, group, time}}` | entity class | Spawns as an enemy |
+| `loot = {{item, min, max, chance}}` | entity class | Drops on death |
+| `panel = "ui.chestPanel"` | block class | The screen it opens (a module with `:new(screen)` and `:update(x, y, w, h, block)`) |
+| `fuel = seconds` | item | Burns in a station with no mana |
+| `bindsInto = "ItemName"` / `boundSpell = true` | item | Takes a spell at the Scribe's Desk / holds one |
+| `trinket`, `focus`, `offHand`, `effect` | item | Gear (see `items/sets.lua` for the effect format) |
+
+Armor sets are one call each: `registerArmorSet(name, {tint, pieces, tiers})`, see `items/armor.lua`.
+
+## Art
+
+Pictures are looked up in the art set in use first, then in each mod's `art/` folder, then in `assets/art32`:
+
+- `art/tiles/<tile>.png` and `art/icons/<icon>.png`: a block's `tile` and an item's `icon`. A new name gets a new cell.
+  A name the game already has is drawn over the game's picture. Any size is stretched to a tile.
+- `art/skins/`, `art/armor/<set>.png`, `art/creatures/`, `art/machines/`, `art/backgrounds/<folder>/`: by name, like
+  the game's.
+
+## When something goes wrong
+
+A file that errors is left out, and the rest of the game and the mod still load. The problems are printed to the console
+and written to `mod_errors.txt` in the save folder, and the menu says how many there were. A file that errors halfway
+keeps whatever it registered before the error.
+
+Saved worlds that used a mod still load without it: its items, blocks and enemies are left out.
+
+## Example
+
+`docs/modding/exampleMod` is a working mod: Moss Stone, a block with its own tile that generates in the Plains, and
+the Spore Charm, a trinket with its own icon, crafted from it at the Woodworking Station. Copy it into `mods/` to try it.

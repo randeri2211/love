@@ -191,6 +191,22 @@ function DrawMenu()
     -- The version in the corner, so a tester's report says which build it was
     love.graphics.setColor(Theme.COLORS.textDim)
     PixelFont.print("Version " .. GAME_VERSION, w - 16, h - 16 - PixelFont.height(2), 2, "right")
+    -- The mods in use(see registry: Mods), and where to read about any that didnt load
+    if #MODS > 0 then
+        local names = {}
+        for i, mod in ipairs(MODS) do
+            table.insert(names, mod.name)
+        end
+        local y = h - 16 - PixelFont.height(2)
+        if #MOD_ERRORS > 0 then
+            love.graphics.setColor(Theme.COLORS.danger)
+            PixelFont.print(#MOD_ERRORS .. " mod problem" .. (#MOD_ERRORS > 1 and "s" or "") .. ", see "
+                .. MOD_ERRORS_FILE .. " in the save folder", 16, y, 2, "left")
+            y = y - PixelFont.height(2) - 6
+        end
+        love.graphics.setColor(Theme.COLORS.textDim)
+        PixelFont.print("Mods: " .. table.concat(names, ", "), 16, y, 2, "left")
+    end
 end
 
 

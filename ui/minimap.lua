@@ -25,7 +25,7 @@ local sheetData = nil
 local function tileColor(tile)
     -- The average color of a tile's opaque pixels
     if tileColors[tile] == nil then
-        sheetData = sheetData or love.image.newImageData(ART_FOLDER .. "blocks.png")
+        sheetData = TILESHEET_DATA      -- With the tiles blocks and mods bring of their own(see sheetWithOwnArt)
         local qx, qy, qw, qh = BLOCK_TILES[tile]:getViewport()
         local r, g, b, n = 0, 0, 0, 0
         for x = qx, qx + qw - 1 do

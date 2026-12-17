@@ -119,6 +119,19 @@ function Tests.registry()
         end
     end
     check("caves have ores and spawns", #(BIOME_REGISTRY.Caves.ores or {}) > 0 and #(BIOME_REGISTRY.Caves.spawns or {}) > 0)
+    -- Tool kinds say everything about themselves(see Tools.KINDS): a socket, a bench spot per part, a hold style
+    local Tools = require "items.tools"
+    for kind, def in pairs(Tools.KINDS) do
+        local item = ITEM_REGISTRY[kind]
+        check(kind .. " kind complete", item ~= nil and item.hold == def.hold and #def.sockets == #def.parts
+            and #def.bench.spots == #def.parts and (def.hold == "wand" or def.hold == "staff"))
+    end
+    -- Art is found in the art set, the mods or the 32 pixel art(see findArt), a missing picture is nil
+    check("art found", findArt("skins/player.png") ~= nil and findArt("skins/noSuchSkin.png") == nil)
+    -- Fuel and binding are item fields, not names(see items/processing and items/scrolls)
+    local Processing = require "items.processing"
+    check("wood burns", Processing.fuel("OakWood") == WOOD_FUEL and Processing.fuel("Stone") == nil)
+    check("blank scrolls bind", ITEM_REGISTRY.BlankScroll.bindsInto == "BoundScroll" and ITEM_REGISTRY.BoundScroll.boundSpell)
     -- Every block that opens a panel names one that loads and draws(see CharacterScreen:blockPanel)
     for name, block in pairs(BLOCK_REGISTRY) do
         if type(block) == "table" and block.panel ~= nil then

@@ -10,15 +10,86 @@ PROCESS_REGISTRY = {}   -- A list, what processing stations turn into what over 
 STRUCTURE_REGISTRY = {} -- A list, structures placed by world generation(see world_utils/structures)
 ARMOR_SET_REGISTRY = {} -- Armor sets by name, their pieces and bonuses(see registerArmorSet and items/sets)
 
+-- Mods(see docs/modding.md): every folder in mods/, laid out like the game(blocks, entities, runes, biomes, structures,
+-- items, and art for their pictures). love reads mods/ next to the game and in its save folder(%APPDATA%/Magiam fac/mods
+-- for a build), a mod's files register like the game's own, each folder after the game's of the same kind
+MOD_FOLDER = "mods"
+MODS = {}               -- The mods found, {name, path}, in the order they load(by name)
+MOD_ERRORS = {}         -- What went wrong loading the mods, {mod, file, message}: the game goes on without that file
+-- The folders content registers from, in order: blocks first(every block becomes an item), items last
+local CONTENT_FOLDERS = {"blocks", "entities", "runes", "biomes", "structures", "items"}
+
+
+function findMods()
+    -- Every folder in mods/, by name so they always load in the same order
+    MODS = {}
+    for _, name in ipairs(love.filesystem.getDirectoryItems(MOD_FOLDER)) do
+        local path = MOD_FOLDER .. "/" .. name .. "/"
+        if love.filesystem.getInfo(path, "directory") ~= nil then
+            table.insert(MODS, {name = name, path = path})
+        end
+    end
+    table.sort(MODS, function(a, b) return a.name < b.name end)
+    return MODS
+end
+findMods()      -- Now, the art(assets/assetLoader) looks in the mods too
+
+
+function modError(mod, file, message)
+    -- Keeps what went wrong for the menu to show(see UIHandler) and the console
+    table.insert(MOD_ERRORS, {mod = mod, file = file, message = tostring(message)})
+    print(string.format("Mod %s: %s: %s", mod, file, tostring(message)))
+end
+
+
+local function loadModFolder(mod, folder)
+    -- A mod's files of one kind, by name. A file that fails is left out and reported, the rest still load
+    -- They run as plain files(not require), so a mod's folder name can be anything
+    local dir = mod.path .. folder
+    local files = love.filesystem.getDirectoryItems(dir)
+    table.sort(files)
+    for _, file in ipairs(files) do
+        if file:match("%.lua$") then
+            local path = dir .. "/" .. file
+            local ok, err = pcall(function()
+                love.filesystem.load(path)()
+            end)
+            if not ok then
+                modError(mod.name, path, err)
+            end
+        end
+    end
+end
+
 
 function registerAll()
-    registerFolder("blocks")
-    registerFolder("entities")
-    registerFolder("runes")
-    registerFolder("biomes")
-    registerFolder("structures")
-    registerFolder("items")     -- After blocks, every block becomes an item(see items/blockItems)
+    -- The game's content then every mod's, kind by kind: a mod's items come after the game's blocks became items
+    -- (see items/blockItems), so a mod block gets its item too
+    for i, folder in ipairs(CONTENT_FOLDERS) do
+        registerFolder(folder)
+        for j, mod in ipairs(MODS) do
+            loadModFolder(mod, folder)
+        end
+    end
     placeInBiomes()             -- After everything, ores and enemies say which biomes have them
+    writeModErrors()
+end
+
+
+MOD_ERRORS_FILE = "mod_errors.txt"
+
+function writeModErrors()
+    -- What went wrong with the mods, in the save folder for a build without a console(the menu says it is there),
+    -- an old file is removed when every mod loaded
+    if #MOD_ERRORS == 0 then
+        love.filesystem.remove(MOD_ERRORS_FILE)
+        return
+    end
+    local lines = {}
+    for i, problem in ipairs(MOD_ERRORS) do
+        table.insert(lines, string.format("%s: %s\n    %s", problem.mod, problem.file, problem.message))
+    end
+    love.filesystem.write(MOD_ERRORS_FILE, table.concat(lines, "\n\n") .. "\n")
 end
 
 
@@ -31,17 +102,25 @@ function placeInBiomes()
     -- ore's noise, so changing it moves that ore in the parts of saved worlds not visited yet. Without one it goes last
     for name, block in pairs(BLOCK_REGISTRY) do
         for i, entry in ipairs(type(block) == "table" and rawget(block, "generates") or {}) do
-            local biome = assert(BIOME_REGISTRY[entry.biome], name .. " generates in an unknown biome " .. tostring(entry.biome))
-            biome.ores = biome.ores or {}
-            table.insert(biome.ores, {block = name, order = entry.order, minDepth = entry.minDepth, threshold = entry.threshold})
+            local biome = BIOME_REGISTRY[entry.biome]
+            if biome == nil then        -- A typo, or a biome from a mod that isnt there: reported, the rest goes on
+                modError("?", name, "generates in an unknown biome " .. tostring(entry.biome))
+            else
+                biome.ores = biome.ores or {}
+                table.insert(biome.ores, {block = name, order = entry.order, minDepth = entry.minDepth, threshold = entry.threshold})
+            end
         end
     end
     for name, entity in pairs(ENTITY_REGISTRY) do
         for i, entry in ipairs(type(entity) == "table" and rawget(entity, "spawns") or {}) do
-            local biome = assert(BIOME_REGISTRY[entry.biome], name .. " spawns in an unknown biome " .. tostring(entry.biome))
-            biome.spawns = biome.spawns or {}
-            table.insert(biome.spawns, {entity = name, where = entry.where, weight = entry.weight, group = entry.group,
-                time = entry.time})
+            local biome = BIOME_REGISTRY[entry.biome]
+            if biome == nil then
+                modError("?", name, "spawns in an unknown biome " .. tostring(entry.biome))
+            else
+                biome.spawns = biome.spawns or {}
+                table.insert(biome.spawns, {entity = name, where = entry.where, weight = entry.weight, group = entry.group,
+                    time = entry.time})
+            end
         end
     end
     -- The same lists whatever order the files load in

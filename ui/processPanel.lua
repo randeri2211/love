@@ -65,10 +65,10 @@ function ProcessPanel:update(x, y, w, h, station)
             Slab.Text("Fuel")
             station.fuel, reason = SlotWidget.update("ProcessFuel", station.fuel, self.screen, function(stack)
                 if Processing.fuel(stack.item) == nil then
-                    return false, "Only wood burns"
+                    return false, Items.displayName(stack.item) .. " doesnt burn"
                 end
                 return true
-            end, "Wood")
+            end, "Fuel")
             self.hint = reason or self.hint
         end
         Slab.Text("Output")

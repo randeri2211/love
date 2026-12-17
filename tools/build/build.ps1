@@ -18,7 +18,7 @@ $builds = Join-Path $root "builds"
 $zipPath = Join-Path $builds (($Name -replace " ", "-") + "-" + $date + ".zip")
 
 # Folders and files the game does not need to run: tools, tests, docs, your saves and map previews
-$skipFolders = @(".git", ".claude", "tools", "tests", "docs", "previews", "saves", "builds")
+$skipFolders = @(".git", ".claude", "tools", "tests", "docs", "previews", "saves", "builds", "mods")    # Mods go in the save folder
 $skipFiles = @("README.md", "benchmark.lua", ".gitignore", ".gitmodules", ".git", "*.ase", "*.aseprite")
 
 # Zips a folder with forward slashes in the entry names, LOVE cant read the backslashes Compress-Archive writes

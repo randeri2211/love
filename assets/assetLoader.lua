@@ -23,6 +23,33 @@ function artImage(path, prepare)
 end
 
 
+function findArt(relative)
+    -- Where a picture is(relative to an art folder, "skins/player.png"): the art set in use, else a mod's
+    -- (mods/<mod>/art/<relative>, see MODS), else the 32 pixel art. nil when none has it
+    local paths = {ART_FOLDER .. relative}
+    for i, mod in ipairs(MODS) do
+        table.insert(paths, mod.path .. "art/" .. relative)
+    end
+    table.insert(paths, "assets/art32/" .. relative)
+    for i, path in ipairs(paths) do
+        if love.filesystem.getInfo(path, "file") ~= nil then
+            return path
+        end
+    end
+    return nil
+end
+
+
+local function artFolders(relative)
+    -- The art set's folder and every mod's of that name, in that order(see sheetWithOwnArt)
+    local folders = {ART_FOLDER .. relative}
+    for i, mod in ipairs(MODS) do
+        table.insert(folders, mod.path .. "art/" .. relative)
+    end
+    return folders
+end
+
+
 function builtArtImage(label, build)
     -- A pixel art image put together from more than one file, build() returns its image data(see sheetWithOwnArt)
     -- label names it when it cant be read again
@@ -61,28 +88,32 @@ end
 local TILE, STEP = 16 * ART_UNIT, 17 * ART_UNIT     -- A tile and the distance to the next one, in art pixels
 
 
-local function sheetWithOwnArt(path, folder, order)
-    -- A sheet of cells in a row(the names in order) and every picture in folder(<folder>/<name>.png): one named after a
-    -- cell of the sheet is drawn over it, any other gets a cell of its own after them, so a new block or item(or a
-    -- mod's) brings its picture without changing the sheet. A picture that isnt a tile big is stretched to one
+local function sheetWithOwnArt(path, folders, order)
+    -- A sheet of cells in a row(the names in order) and every picture in the folders(<folder>/<name>.png): one named
+    -- after a cell of the sheet is drawn over it, any other gets a cell of its own after them, so a new block or item
+    -- (or a mod's) brings its picture without changing the sheet. A picture that isnt a tile big is stretched to one
+    -- The folders go in order, a later one's picture of the same name is drawn over an earlier one's
     -- Returns the image data and the cell number of every name, from 1
     local cells = {}
     for i, name in ipairs(order) do
         cells[name] = i
     end
-    local own = {}
-    for _, file in ipairs(love.filesystem.getDirectoryItems(folder)) do
-        local name = file:match("^(.+)%.png$")
-        if name ~= nil then
-            table.insert(own, name)
+    local own = {}      -- {name, path}, a folder at a time and by name in it, so the cells are the same every time
+    for f, folder in ipairs(folders) do
+        local files = love.filesystem.getDirectoryItems(folder)
+        table.sort(files)
+        for _, file in ipairs(files) do
+            local name = file:match("^(.+)%.png$")
+            if name ~= nil then
+                table.insert(own, {name = name, path = folder .. file})
+            end
         end
     end
-    table.sort(own)     -- The same cells every time
     local count = #order
-    for i, name in ipairs(own) do
-        if cells[name] == nil then
+    for i, picture in ipairs(own) do
+        if cells[picture.name] == nil then
             count = count + 1
-            cells[name] = count
+            cells[picture.name] = count
         end
     end
     local sheet = love.image.newImageData(path)
@@ -91,9 +122,9 @@ local function sheetWithOwnArt(path, folder, order)
         data = love.image.newImageData(count * STEP, math.max(sheet:getHeight(), TILE))
         data:paste(sheet, 0, 0, 0, 0, sheet:getDimensions())
     end
-    for i, name in ipairs(own) do
-        local picture = love.image.newImageData(folder .. name .. ".png")
-        local ox, pw, ph = (cells[name] - 1) * STEP, picture:getDimensions()
+    for i, entry in ipairs(own) do
+        local picture = love.image.newImageData(entry.path)
+        local ox, pw, ph = (cells[entry.name] - 1) * STEP, picture:getDimensions()
         for y = 0, TILE - 1 do
             for x = 0, TILE - 1 do
                 data:setPixel(ox + x, y, picture:getPixel(math.floor(x * pw / TILE), math.floor(y * ph / TILE)))
@@ -130,7 +161,8 @@ local TILE_ORDER = {"grass", "dirt", "stone1", "stone2", "stone3", "deepstone1",
 local tileCells
 TILESHEET = builtArtImage(ART_FOLDER .. "blocks.png and tiles/", function()
     local data
-    data, tileCells = sheetWithOwnArt(ART_FOLDER .. "blocks.png", ART_FOLDER .. "tiles/", TILE_ORDER)
+    data, tileCells = sheetWithOwnArt(ART_FOLDER .. "blocks.png", artFolders("tiles/"), TILE_ORDER)
+    TILESHEET_DATA = data       -- The pixels too, for the minimap's colors(see ui/minimap)
     return data
 end)
 BLOCK_TILES = cellQuads(tileCells, TILESHEET, {slab = true})    -- A slab is only the lower half, a half height block
@@ -143,7 +175,7 @@ local ICON_ORDER = {"helmet", "chestplate", "leggings", "boots", "bar", "rod", "
 local iconCells
 ITEM_SHEET = builtArtImage(ART_FOLDER .. "items.png and icons/", function()
     local data
-    data, iconCells = sheetWithOwnArt(ART_FOLDER .. "items.png", ART_FOLDER .. "icons/", ICON_ORDER)
+    data, iconCells = sheetWithOwnArt(ART_FOLDER .. "items.png", artFolders("icons/"), ICON_ORDER)
     return data
 end)
 ITEM_TILES = cellQuads(iconCells, ITEM_SHEET, {})
@@ -156,7 +188,7 @@ ITEM_TILES = cellQuads(iconCells, ITEM_SHEET, {})
 -- A sheet of creature frames(assets/art*/creatures): cells of w x h at the 16 pixel layout with a 1 pixel gap,
 -- frames in columns and variants(colors) in rows. Returns the image and quad(column, row), both from 1
 function creatureSheet(name, w, h)
-    local image = artImage(ART_FOLDER .. "creatures/" .. name .. ".png")
+    local image = artImage(findArt("creatures/" .. name .. ".png") or ART_FOLDER .. "creatures/" .. name .. ".png")
     local quads = {}
     local function quad(column, row)
         local key = column .. "," .. (row or 1)

@@ -226,6 +226,11 @@ Several ores at different depths with different hardnesses. Copper, Iron, Gold, 
   the same (it seeds the noise). A block names the panel it opens (`block.panel = "ui.chestPanel"`), the character
   screen just opens it. A new tile or icon can be its own file, `assets/art*/tiles/<name>.png` or `icons/<name>.png`,
   added onto the sheet when the game loads (a file named after a sheet cell replaces it).
+  Smaller ones: resistances, the character screen and "every resistance" bonuses read `Elements.LIST`; an item that
+  burns says so (`fuel = seconds`, wood has it); the Scribe's Desk takes anything with `bindsInto` and a scroll holds a
+  spell when its item has `boundSpell`; wand and staff are `Tools.KINDS` entries (parts, sockets, `hold` style,
+  `twoHanded`, `offHand`, their Arcane Table layout), read by equipment, the body and the table instead of names.
+  Mods load the same way after the game's content, folder by folder, with their own art: see `docs/modding.md`.
 
 - **Done: item sets** (`items/sets`): armor pieces name their set, 2 and 4 worn pieces turn on its bonuses.
   A set is one `registerArmorSet(name, {tint, pieces, tiers})` call (`registry.lua`, sets in `items/armor`): it makes an

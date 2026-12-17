@@ -2,9 +2,15 @@
 -- and the set's bonuses, registered with registerArmorSet(see registry) which makes an item of every piece
 -- The icon is the slot's shape(assets/items.png) tinted by the set, on the body it is the set's own armor sheet
 
+local Elements = require "magic.elements"
+
 -- Every element, for bonuses that resist them all
 local function allResist(amount)
-    return {Fire = amount, Frost = amount, Poison = amount, Lightning = amount}
+    local resist = {}
+    for i, element in ipairs(Elements.LIST) do
+        resist[element.name] = amount
+    end
+    return resist
 end
 
 -- How a piece is made, per slot: the same count of a material for every set made of it

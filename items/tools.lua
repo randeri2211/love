@@ -4,11 +4,28 @@
 local Tools = {}
 local ToolLook = require "animations.toolLook"
 
--- The part kind each slot takes, in order
-Tools.LAYOUTS = {
-    Wand = {"rod", "core", "mote"},
-    Staff = {"largeRod", "core", "core", "mote"},
+-- Tool kinds, one item each(its name): what a new kind needs is all here
+--   parts: the part kind each slot takes, in order. sockets: the rod socket each part sits in, the rod itself first
+--   (see animations/toolLook). hold: how it is held and cast with, "wand" or "staff"(HELD_POSES and Player's casting
+--   poses), a new kind takes one of them. twoHanded: nothing goes in the off hand with it(a mote does its staffBonus
+--   on it). offHand: it can go in the off hand, giving OFF_HAND_SHARE of its parts. order: its place at the arcane
+--   table, bench: its slots there(spots, centers on the canvas in slot order) and the outline drawn behind them
+--   (lines through canvas points, see ui/arcanePanel)
+Tools.KINDS = {
+    -- A wand lies from its mote up to its core
+    Wand = {order = 1, parts = {"rod", "core", "mote"}, sockets = {false, "core", "orbit"}, hold = "wand", offHand = true,
+        bench = {spots = {{120, 160}, {178, 92}, {62, 228}}, outline = {{62, 228, 178, 92}}}},
+    -- A staff stands with its mote on top and a core on each side of it
+    Staff = {order = 2, parts = {"largeRod", "core", "core", "mote"}, sockets = {false, "core", "core2", "orbit"},
+        hold = "staff", twoHanded = true,
+        bench = {spots = {{120, 230}, {64, 112}, {176, 112}, {120, 50}},
+            outline = {{120, 260, 120, 50}, {64, 112, 120, 50, 176, 112}}}},
 }
+-- The part kind each slot takes, by tool kind
+Tools.LAYOUTS = {}
+for kind, def in pairs(Tools.KINDS) do
+    Tools.LAYOUTS[kind] = def.parts
+end
 
 
 local function partOf(name)
@@ -24,11 +41,16 @@ local function rodOf(stack)
 end
 
 
-for kind in pairs(Tools.LAYOUTS) do
+for kind, def in pairs(Tools.KINDS) do
     registerItem(kind, {
         maxStack = 1,
         icon = kind:lower(),
         tool = kind,
+        -- What the rest of the game reads off the item(see Tools.KINDS)
+        hold = def.hold,
+        twoHanded = def.twoHanded,
+        offHandTool = def.offHand,
+        sockets = def.sockets,
         describe = function(stack)
             local rod = rodOf(stack)
             return rod and (rod.wood .. " " .. kind) or kind
@@ -84,7 +106,7 @@ local MULTIPLIED = {damage = true, cooldown = true, manaCost = true}
 local function addParts(effect, stack, share)
     -- Adds what every part of a tool does, share is how much of it counts(an off hand wand gives part of it)
     -- The dig cap is the highest core in the hands, it doesnt get weaker in the off hand
-    local staff = ITEM_REGISTRY[stack.item].tool == "Staff"
+    local staff = ITEM_REGISTRY[stack.item].twoHanded == true     -- Motes do their staffBonus
     for i, name in ipairs(stack.data.parts) do
         local part = partOf(name)
         if part.digCap ~= nil then
@@ -255,7 +277,7 @@ function Tools.describe(stack)
             table.insert(names, partItem.displayName or name)
         end
         table.insert(lines, {text = "Parts: " .. table.concat(names, ", ")})
-        if item.tool == "Wand" then
+        if item.offHandTool then
             table.insert(lines, {text = string.format("In the off hand it adds %d%% of all of this", OFF_HAND_SHARE * 100)})
         end
         return lines

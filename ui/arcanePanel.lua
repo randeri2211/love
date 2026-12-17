@@ -12,12 +12,7 @@ local ArcanePanel = {}
 local CELL = 46
 local ICON = 32
 local CANVAS_H = 300
--- Slot centers in the canvas, in slot order(see Tools.LAYOUTS): a wand lies from its cap up to its core,
--- a staff stands with its tip on top and a core on each side of it
-local SLOT_SPOTS = {
-    Wand = {{120, 160}, {178, 92}, {62, 228}},
-    Staff = {{120, 230}, {64, 112}, {176, 112}, {120, 50}},
-}
+-- Each tool kind's slots and outline on the canvas come with the kind(Tools.KINDS bench)
 local OUTPUT_SPOT = {236, 160}
 local LABELS = {rod = "Rod", largeRod = "Large rod", core = "Core", mote = "Mote"}
 
@@ -46,7 +41,18 @@ end
 
 
 local function spots(station)
-    return SLOT_SPOTS[station.kind]
+    return Tools.KINDS[station.kind].bench.spots
+end
+
+
+local function kindsInOrder()
+    -- Every tool kind, in their order at the table
+    local list = {}
+    for kind, def in pairs(Tools.KINDS) do
+        table.insert(list, kind)
+    end
+    table.sort(list, function(a, b) return Tools.KINDS[a].order < Tools.KINDS[b].order end)
+    return list
 end
 
 
@@ -67,8 +73,8 @@ function ArcanePanel:update(x, y, w, h, block)
         Title = "Arcane Table", X = x, Y = y, W = w, H = h,
         AllowMove = false, AllowResize = false, AutoSizeWindow = false, ShowMinimize = false, NoSavedSettings = true,
     })
-        -- Wand or staff, the selected one is lit
-        for i, kind in ipairs({"Wand", "Staff"}) do
+        -- Wand, staff or another kind, the selected one is lit
+        for i, kind in ipairs(kindsInOrder()) do
             if i > 1 then
                 Slab.SameLine()
             end
@@ -171,11 +177,8 @@ function ArcanePanel:draw(station, width)
     local list = spots(station)
     love.graphics.setColor(SHAPE_COLOR)
     love.graphics.setLineWidth(10)
-    if station.kind == "Wand" then
-        love.graphics.line(list[3][1], list[3][2], list[2][1], list[2][2])
-    else
-        love.graphics.line(list[1][1], list[1][2] + 30, list[4][1], list[4][2])
-        love.graphics.line(list[2][1], list[2][2], list[4][1], list[4][2], list[3][1], list[3][2])
+    for i, points in ipairs(Tools.KINDS[station.kind].bench.outline) do
+        love.graphics.line(points)
     end
     -- Arrow to the output
     love.graphics.setLineWidth(3)

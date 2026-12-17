@@ -33,7 +33,8 @@ end
 
 local function image(folder, file)
     -- A background image that repeats sideways and stretches its bottom row down
-    local path = ART_FOLDER .. "backgrounds/" .. folder .. "/" .. file .. ".png"
+    local relative = "backgrounds/" .. folder .. "/" .. file .. ".png"
+    local path = findArt(relative) or ART_FOLDER .. relative     -- A mod biome's from its own art
     if images[path] == nil then
         local loaded = artImage(path)
         loaded:setWrap("repeat", "clamp")

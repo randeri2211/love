@@ -33,9 +33,12 @@ registerItem("ManaInfusedHayBale", {displayName = "Mana-Infused Hay Bale", icon 
     tooltipLines = function()
         return {{text = "Summons the Unicorn", good = true}, {text = "Use it on the altar of a unicorn lair"}}
     end})
--- Wood of any tree counts where a recipe asks for the "Wood" group(see items/crafting)
-ITEM_REGISTRY.OakWood.group = "Wood"
-ITEM_REGISTRY.PineWood.group = "Wood"
+-- Wood of any tree counts where a recipe asks for the "Wood" group(see items/crafting), and burns in a station
+-- that has no mana(fuel, seconds of work, see items/processing)
+for i, wood in ipairs({"OakWood", "PineWood"}) do
+    ITEM_REGISTRY[wood].group = "Wood"
+    ITEM_REGISTRY[wood].fuel = WOOD_FUEL
+end
 
 -- Bars smelted from ore inside the forge over time(see items/processing), one bar icon tinted per metal like the armor
 -- ores are the ores that smelt into it, arcanite only with a mana network powering the forge

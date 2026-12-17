@@ -1,6 +1,7 @@
 local Equipments = require "items.equipments"
 local Tools = require "items.tools"
 local Statuses = require "magic.statuses"
+local Elements = require "magic.elements"
 
 local function clampValue(value, low, high)
     return math.max(low, math.min(high, value))
@@ -36,7 +37,8 @@ local function combatStats(entity)
     combatStats.resistances = {}
     combatStats.resistReduction = {}
     local worn = entity.equipment and Equipments.resistances(entity.equipment) or {}
-    for i, element in ipairs({"Fire", "Frost", "Poison", "Lightning"}) do
+    for i, info in ipairs(Elements.LIST) do
+        local element = info.name
         local value = (entity.resistances and entity.resistances[element] or 0) + (worn[element] or 0)
         combatStats.resistances[element] = value
         combatStats.resistReduction[element] = Equipments.damageReduction(value)

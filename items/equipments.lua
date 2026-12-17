@@ -21,7 +21,7 @@ function Equipments.fits(slotName, stack, equipment)
     end
     if slotName == "offHand" and item.offHand ~= nil then
         local main = equipment and equipment.mainHand
-        if main and ITEM_REGISTRY[main.item].tool == "Staff" then
+        if main and ITEM_REGISTRY[main.item].twoHanded then
             return false, "The staff takes both hands"
         end
         return true
@@ -32,14 +32,14 @@ function Equipments.fits(slotName, stack, equipment)
                 or "Only wands and staves go in the hands"
         end
         local other = equipment and equipment[slotName == "mainHand" and "offHand" or "mainHand"]
-        if slotName == "mainHand" and item.tool == "Staff" and other then
+        if slotName == "mainHand" and item.twoHanded and other then
             return false, "A staff takes both hands, empty the off hand first"
         end
         if slotName == "offHand" then
-            if item.tool ~= "Wand" then
+            if not item.offHandTool then
                 return false, "Only a wand, focus, tome or shield goes in the off hand"
             end
-            if other and ITEM_REGISTRY[other.item].tool == "Staff" then
+            if other and ITEM_REGISTRY[other.item].twoHanded then
                 return false, "The staff takes both hands"
             end
         end

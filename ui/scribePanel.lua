@@ -25,7 +25,8 @@ end
 
 
 local function acceptsBlank(stack)
-    if stack.item ~= "BlankScroll" then
+    -- Anything a spell can be bound to(item.bindsInto, see items/scrolls)
+    if ITEM_REGISTRY[stack.item].bindsInto == nil then
         return false, "Only Blank Scrolls go here"
     end
     return true
@@ -33,8 +34,8 @@ end
 
 
 function ScribePanel:bind(desk, entry)
-    -- One Blank Scroll from the slot becomes a Bound Scroll of the spell
-    local stack = Scrolls.bind(entry.name, entry.spell)
+    -- One blank from the slot becomes what it binds into(a Blank Scroll a Bound Scroll), holding the spell
+    local stack = Scrolls.bind(entry.name, entry.spell, ITEM_REGISTRY[desk.slot.item].bindsInto)
     desk.slot.count = desk.slot.count - 1
     if desk.slot.count <= 0 then
         desk.slot = false

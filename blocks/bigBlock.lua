@@ -84,7 +84,7 @@ function BigBlock:drawArt(x, y, w, h)
     end
     local image = arts[self.art]
     if image == nil then
-        image = artImage(ART_FOLDER .. "machines/" .. self.art .. ".png")
+        image = artImage(findArt("machines/" .. self.art .. ".png") or ART_FOLDER .. "machines/" .. self.art .. ".png")
         arts[self.art] = image
     end
     love.graphics.draw(image, x, y, 0, w / image:getWidth(), h / image:getHeight())

@@ -66,20 +66,18 @@ local armorSheets = {}  -- Armor sheet images by material, loaded the first time
 
 local function skinImage(skin)
     if skins[skin] == nil then
-        skins[skin] = artImage(ART_FOLDER .. "skins/" .. skin .. ".png")   -- Crisp art pixels like the tiles
+        -- Crisp art pixels like the tiles, a mod's skin from its own art(see findArt)
+        skins[skin] = artImage(findArt("skins/" .. skin .. ".png") or ART_FOLDER .. "skins/" .. skin .. ".png")
     end
     return skins[skin]
 end
 
 
 local function armorImage(material)
-    -- The art set's armor sheet of a material, or the current art's when the set has none
+    -- The art set's armor sheet of a material, a mod's, or the 32 pixel art's(see findArt), none when no one has it
     if armorSheets[material] == nil then
-        local path = ART_FOLDER .. "armor/" .. material:lower() .. ".png"
-        if love.filesystem.getInfo(path) == nil then
-            path = "assets/art32/armor/" .. material:lower() .. ".png"
-        end
-        armorSheets[material] = love.filesystem.getInfo(path) and artImage(path) or false
+        local path = findArt("armor/" .. material:lower() .. ".png")
+        armorSheets[material] = path ~= nil and artImage(path) or false
     end
     return armorSheets[material] or nil
 end
@@ -430,8 +428,8 @@ function Humanoid.heldOf(stack)
     if item == nil then
         return nil, nil
     end
-    if item.tool == "Wand" or item.tool == "Staff" then
-        return ToolLook.pieces(stack), item.tool:lower()
+    if item.hold ~= nil then
+        return ToolLook.pieces(stack), item.hold      -- "wand" or "staff"(see Tools.KINDS)
     elseif item.offHand ~= nil then
         local piece = ToolLook.offHand(stack.item)
         return piece and {piece}, item.offHand:lower()      -- "focus", "tome", "shield"

@@ -79,11 +79,6 @@ local function spriteOf(partName)
 end
 
 
--- Which part goes in which socket of the rod, by the tool's part slots(see Tools.LAYOUTS)
-local SOCKETS = {
-    Wand = {nil, "core", "orbit"},
-    Staff = {nil, "core", "core2", "orbit"},
-}
 
 ToolLook.ORBIT_SPEED = 2.5          -- Radians a second a mote goes around its orbit
 ToolLook.ORBIT_REST = math.pi * 0.3     -- Where on its orbit a mote is drawn still(an icon): in front, toward the head
@@ -105,7 +100,8 @@ function ToolLook.pieces(stack)
     -- stack that isnt a whole tool
     local item = stack and ITEM_REGISTRY[stack.item]
     local parts = stack and type(stack.data) == "table" and stack.data.parts
-    if item == nil or SOCKETS[item.tool] == nil or type(parts) ~= "table" then
+    -- item.sockets: which socket of the rod each part slot goes in(see Tools.KINDS)
+    if item == nil or item.sockets == nil or type(parts) ~= "table" then
         return nil
     end
     local rodName, rodTint = spriteOf(parts[1])
@@ -116,8 +112,8 @@ function ToolLook.pieces(stack)
     -- Cores first, the rod over them shows them through its holes(see carve), then the mote
     local pieces = {}
     local mote = nil
-    for i = 2, #SOCKETS[item.tool] do
-        local socket = SOCKETS[item.tool][i]
+    for i = 2, #item.sockets do
+        local socket = item.sockets[i]
         local name, tint = spriteOf(parts[i])
         local at = rod.sockets[socket]
         if name ~= nil and at ~= nil then

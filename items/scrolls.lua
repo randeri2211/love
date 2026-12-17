@@ -12,15 +12,16 @@ local PARCHMENT = {0.93, 0.85, 0.66, 1}
 local cache = setmetatable({}, {__mode = "k"})
 
 
-function Scrolls.bind(name, spell)
-    -- A Bound Scroll stack holding a copy of a spell
-    return {item = "BoundScroll", count = 1, data = {name = name, spell = spell:toData()}}
+function Scrolls.bind(name, spell, into)
+    -- A stack of a bound item(into, a Bound Scroll when left out) holding a copy of a spell
+    return {item = into or "BoundScroll", count = 1, data = {name = name, spell = spell:toData()}}
 end
 
 
 function Scrolls.spellOf(stack)
     -- The spell in a Bound Scroll stack, nil for anything else
-    if not stack or stack.item ~= "BoundScroll" or type(stack.data) ~= "table" or type(stack.data.spell) ~= "table" then
+    local item = stack and ITEM_REGISTRY[stack.item]
+    if not item or not item.boundSpell or type(stack.data) ~= "table" or type(stack.data.spell) ~= "table" then
         return nil
     end
     if cache[stack.data] == nil then
@@ -78,10 +79,13 @@ function Scrolls.lines(stack)
 end
 
 
-registerItem("BlankScroll", {displayName = "Blank Scroll", icon = "scroll", tint = PARCHMENT,
+-- bindsInto: the Scribe's Desk binds a spell to it and makes it that item(see ui/scribePanel), boundSpell: it holds one
+-- (see Scrolls.spellOf), cast from the hotbar and by turrets
+registerItem("BlankScroll", {displayName = "Blank Scroll", icon = "scroll", tint = PARCHMENT, bindsInto = "BoundScroll",
     recipes = {{tier = 1, category = "Scrolls", inputs = {{item = "PlantFiber", count = 2}}}}})     -- By hand
 
 registerItem("BoundScroll", {
+    boundSpell = true,
     displayName = "Bound Scroll",
     icon = "scroll",
     tint = PARCHMENT,

@@ -5,6 +5,7 @@ local Inventories = require "items.inventories"
 local Equipments = require "items.equipments"
 local CraftingPanel = require "ui.craftingPanel"
 local Crafting = require "items.crafting"
+local Elements = require "magic.elements"
 local ItemTooltip = require "ui.itemTooltip"
 local Levels = require "components.stats.levels"
 local Sets = require "items.sets"
@@ -271,8 +272,12 @@ function CharacterScreen:characterWindow(x, y)
             local function resist(element)
                 return string.format("%s %d%%", element, math.floor(combat.resistReduction[element] * 100 + 0.5))
             end
-            Slab.Text("Resist  " .. resist("Fire") .. "  " .. resist("Frost"))
-            Slab.Text("        " .. resist("Poison") .. "  " .. resist("Lightning"))
+            -- Two to a line, every element there is(see magic/elements)
+            for i = 1, #Elements.LIST, 2 do
+                local second = Elements.LIST[i + 1]
+                Slab.Text((i == 1 and "Resist  " or "        ") .. resist(Elements.LIST[i].name)
+                    .. (second and "  " .. resist(second.name) or ""))
+            end
             Slab.Text(string.format("Dig cap  %d", combat.digCap))
             -- Set bonuses turned on by the armor worn
             for i, bonus in ipairs(Sets.active(owner.equipment)) do

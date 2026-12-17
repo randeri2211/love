@@ -48,12 +48,9 @@ end
 
 
 function Processing.fuel(name)
-    -- Seconds of work an item burns for, nil when it doesnt burn
+    -- Seconds of work an item burns for, nil when it doesnt burn(an item that burns says so, item.fuel = seconds)
     local item = ITEM_REGISTRY[name]
-    if item ~= nil and item.group == "Wood" then
-        return WOOD_FUEL
-    end
-    return nil
+    return item ~= nil and item.fuel or nil
 end
 
 
