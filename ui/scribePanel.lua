@@ -33,6 +33,14 @@ local function acceptsBlank(stack)
 end
 
 
+function ScribePanel:shiftIn(desk, stack)
+    -- Shift+click from the inventory(see CharacterScreen:shiftClick), returns how many went in
+    local moved
+    desk.slot, moved = SlotWidget.fill(desk.slot, stack, acceptsBlank)
+    return moved
+end
+
+
 function ScribePanel:bind(desk, entry)
     -- One blank from the slot becomes what it binds into(a Blank Scroll a Bound Scroll), holding the spell
     local stack = Scrolls.bind(entry.name, entry.spell, ITEM_REGISTRY[desk.slot.item].bindsInto)

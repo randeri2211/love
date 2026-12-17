@@ -43,7 +43,7 @@ function Controls.sections()
             {MOUSE_NAMES[PLACE_BUTTON], "Place a block, or read a scroll"},
             {keyName(INTERACT_KEY), "Use chests, tables and stations"},
             {keyName(CHARACTER_KEY), "Character and inventory"},
-            {"Shift + click", "Move a stack to or from a chest"},
+            {"Shift + click", "Send a stack to a chest, station, gear or hotbar"},
             {"Ctrl + click", "Lock an inventory slot"},
             {keyName(MINIMAP_KEY), "Map"},
         }},

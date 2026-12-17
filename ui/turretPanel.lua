@@ -23,6 +23,14 @@ function TurretPanel:new(screen)
 end
 
 
+function TurretPanel:shiftIn(turret, stack)
+    -- Shift+click from the inventory(see CharacterScreen:shiftClick), returns how many went in
+    local moved
+    turret.scroll, moved = SlotWidget.fill(turret.scroll, stack, function(s) return turret:canTake(s) end)
+    return moved
+end
+
+
 function TurretPanel:update(x, y, w, h, turret)
     Slab.BeginWindow("SpellTurret", {
         Title = turret.info.title, X = x, Y = y, W = w, H = h,

@@ -2,6 +2,7 @@ local Slab = require "libraries.Slab"
 local Items = require "items.items"
 local Tools = require "items.tools"
 local ArcaneTables = require "items.arcaneTables"
+local Inventories = require "items.inventories"
 
 -- The arcane table screen, shown where the character stats are while a table is open(see CharacterScreen)
 -- The input slots are laid out in the shape of the tool, the output slot shows what they make
@@ -128,6 +129,49 @@ function ArcanePanel:slotAt(station, mx, my)
 end
 
 
+function ArcanePanel:shiftIn(block, stack)
+    -- Shift+click from the inventory(see CharacterScreen:shiftClick): a part into the first empty slot it fits, a
+    -- whole tool taken apart when the slots are empty. Returns how many went in
+    local station = block.arcane
+    local item = ITEM_REGISTRY[stack.item]
+    if item.tool ~= nil then
+        local left = ArcaneTables.clickOutput(station, Items.copy(stack, 1))
+        return left == nil and 1 or 0
+    end
+    for i = 1, #station.inputs do
+        if not station.inputs[i] and Tools.fits(station.kind, i, stack.item) then
+            station.inputs[i] = Items.copy(stack, 1)
+            return 1
+        end
+    end
+    return 0
+end
+
+
+function ArcanePanel:shiftOut(station, hovered)
+    -- Shift+click on a slot: its part, or the finished tool, goes to the inventory. Returns a hint when it cant
+    local inventory = self.screen.owner.inventory
+    if hovered == "output" then
+        local tool = ArcaneTables.output(station)
+        if tool == nil then
+            return nil
+        end
+        if Inventories.addStack(inventory, tool) > 0 then
+            return "No room in the inventory"
+        end
+        ArcaneTables.clickOutput(station, nil)      -- Uses up the parts
+        return nil
+    end
+    local part = station.inputs[hovered]
+    if part and Inventories.addStack(inventory, part) == 0 then
+        station.inputs[hovered] = false
+    elseif part then
+        return "No room in the inventory"
+    end
+    return nil
+end
+
+
 function ArcanePanel:handleMouse(station, ox, oy)
     local mx, my = Slab.GetMousePosition()
     self.hovered = self:slotAt(station, mx - ox, my - oy)
@@ -136,6 +180,10 @@ function ArcanePanel:handleMouse(station, ox, oy)
     end
     local screen = self.screen
     local hint
+    if Slab.IsMouseClicked(1) and screen.held == nil and love.keyboard.isDown("lshift", "rshift") then
+        self.hint = self:shiftOut(station, self.hovered)
+        return
+    end
     if self.hovered == "output" then
         screen.held, hint = ArcaneTables.clickOutput(station, screen.held)
     else

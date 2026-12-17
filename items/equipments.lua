@@ -221,6 +221,30 @@ function Equipments.toData(equipment)
 end
 
 
+function Equipments.slotFor(stack, equipment)
+    -- The slot a shift+click puts a stack in(see CharacterScreen:shiftClick): the first empty slot it fits, else the
+    -- first it fits(what is worn there is swapped out), in the order of the character screen: armor, hands, trinkets.
+    -- nil when it is no gear
+    local swap = nil
+    for i, list in ipairs({ARMOR_SLOTS, HAND_SLOTS, ACCESSORY_SLOTS}) do
+        for j, slot in ipairs(list) do
+            local worn = equipment[slot.name]
+            -- Checked with that slot empty, so a trinket can take the place of itself and a wand of a staff
+            equipment[slot.name] = false
+            local fits = Equipments.fits(slot.name, stack, equipment)
+            equipment[slot.name] = worn
+            if fits then
+                if not worn then
+                    return slot.name
+                end
+                swap = swap or slot.name
+            end
+        end
+    end
+    return swap
+end
+
+
 function Equipments.fromData(data)
     -- Pieces that dont exist anymore or dont fit their slot are left out
     -- Returns the equipment and the stacks that lost their slot(saves from before focuses went to the off hand),

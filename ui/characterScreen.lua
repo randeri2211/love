@@ -14,8 +14,9 @@ local Sets = require "items.sets"
 -- A block with slots(an arcane table, a chest) opened with the interact key takes the place of the stats while it is in reach
 -- Items move with a stack held in the hand: left click picks up, places, merges or swaps a whole stack,
 -- right click picks up half a stack or places one item, clicking outside the window throws the held stack
--- Shift+click sends a stack between the inventory and an open chest, Ctrl+click locks an inventory slot
--- (locked slots and the hotbar stay put when storing to chests)
+-- Shift+click sends a stack across(see shiftClick): between the inventory and an open chest or station, else onto the
+-- character(gear) or between the hotbar and the rest, and worn gear back to the inventory. Ctrl+click locks an
+-- inventory slot(locked slots and the hotbar stay put when storing to chests)
 local CharacterScreen = {}
 
 -- Layout
@@ -310,7 +311,16 @@ function CharacterScreen:handleEquipmentMouse(ox, oy)
         return
     end
     self.hoveredEquip = slot.name
-    if Slab.IsMouseClicked(1) or Slab.IsMouseClicked(2) then
+    local worn = self.owner.equipment[slot.name]
+    if Slab.IsMouseClicked(1) and self.held == nil and worn and love.keyboard.isDown("lshift", "rshift") then
+        -- Shift+click takes it off into the inventory, when there is room
+        if Inventories.addStack(self.owner.inventory, worn) == 0 then
+            self.owner.equipment[slot.name] = false
+            self.owner.statsDirty = true
+        else
+            self.equipHint = "No room in the inventory"
+        end
+    elseif Slab.IsMouseClicked(1) or Slab.IsMouseClicked(2) then
         self:equipClick(slot)
     end
 end
@@ -444,9 +454,8 @@ function CharacterScreen:handleSlots(inventory, ox, oy, gridW, gridH)
         if love.keyboard.isDown("lctrl", "rctrl") and inventory == self.owner.inventory then
             -- Locks or unlocks the slot
             inventory.locked[index] = not inventory.locked[index] or nil
-        elseif love.keyboard.isDown("lshift", "rshift") and chest ~= nil and self.held == nil then
-            -- Sends the stack across, to the chest from the inventory or back
-            Inventories.moveSlot(inventory, index, inventory == chest and self.owner.inventory or chest)
+        elseif love.keyboard.isDown("lshift", "rshift") and self.held == nil then
+            self:shiftClick(inventory, index)
         else
             self:leftClick(inventory, index)
         end
@@ -454,6 +463,53 @@ function CharacterScreen:handleSlots(inventory, ox, oy, gridW, gridH)
         self:rightClick(inventory, index)
     end
     return index
+end
+
+
+function CharacterScreen:shiftClick(inventory, index)
+    -- Sends a slot's stack where it most likely goes, the first of: an open chest(or back from it), an open station's
+    -- slots(its panel's shiftIn(block, stack), which takes what it can and returns how many), the character(gear,
+    -- see Equipments.slotFor), the other part of the inventory(the hotbar to the rest, the rest to the hotbar)
+    local slot = inventory.slots[index]
+    if not slot then
+        return
+    end
+    local own = self.owner.inventory
+    local chest = self.block ~= nil and self.block.inventory or nil
+    if chest ~= nil then
+        Inventories.moveSlot(inventory, index, inventory == chest and own or chest)
+        return
+    end
+    local panel = self:blockPanel()
+    if panel ~= nil and panel.shiftIn ~= nil then
+        local moved = panel:shiftIn(self.block, slot)
+        if moved > 0 then
+            slot.count = slot.count - moved
+            inventory.slots[index] = slot.count > 0 and slot or false
+            return
+        end
+    end
+    local equipment = self.owner.equipment
+    local gear = Equipments.slotFor(slot, equipment)
+    if gear ~= nil then
+        -- Gear is one piece: it goes on, what was worn there takes its place in the inventory
+        local worn = equipment[gear]
+        equipment[gear] = Items.copy(slot, 1)
+        slot.count = slot.count - 1
+        inventory.slots[index] = slot.count > 0 and slot or false
+        if worn and not inventory.slots[index] then
+            inventory.slots[index] = worn       -- A swap, in the slot it came from
+        elseif worn and Inventories.addStack(own, worn) > 0 then
+            map.drops:spawn(worn.item, 1, self.owner.x, self.owner.y, true, nil, worn.data)
+        end
+        self.owner.statsDirty = true
+        return
+    end
+    if index <= HOTBAR_SIZE then
+        Inventories.moveSlot(inventory, index, inventory, HOTBAR_SIZE + 1, inventory.size)
+    else
+        Inventories.moveSlot(inventory, index, inventory, 1, HOTBAR_SIZE)
+    end
 end
 
 

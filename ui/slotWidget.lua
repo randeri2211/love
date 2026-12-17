@@ -1,5 +1,6 @@
 local Slab = require "libraries.Slab"
 local Items = require "items.items"
+local Inventories = require "items.inventories"
 
 -- One item slot inside a Slab window, worked with the stack held in the character screen's hand(see CharacterScreen):
 -- a click with nothing held takes the slot's stack, with a held stack the slot takes it if accepts says so(merging
@@ -14,6 +15,24 @@ local HOVER_EDGE = {0.45, 0.9, 1, 1}
 local LABEL_COLOR = {1, 1, 1, 0.3}
 
 local canvases = {}     -- A canvas a slot id
+
+
+function SlotWidget.fill(slot, stack, accepts)
+    -- Puts what it can of stack into a slot(shift+click from the inventory, see CharacterScreen:shiftClick): an empty
+    -- slot takes the stack, one of the same item tops up. Returns the slot and how many went in
+    if stack.count <= 0 or not accepts(stack) then
+        return slot, 0
+    end
+    if not slot then
+        return Items.copy(stack), stack.count
+    end
+    if slot.item == stack.item and slot.data == nil and stack.data == nil then
+        local moved = math.min(stack.count, Items.maxStack(slot.item) - slot.count)
+        slot.count = slot.count + moved
+        return slot, moved
+    end
+    return slot, 0
+end
 
 
 local function draw(id, stack, hovered, label)
@@ -54,6 +73,15 @@ function SlotWidget.update(id, stack, screen, accepts, label)
         return stack, nil
     end
     local held = screen.held
+    if held == nil and stack and love.keyboard.isDown("lshift", "rshift") then
+        -- Shift+click sends the stack to the inventory, what doesnt fit stays
+        local left = Inventories.addStack(screen.owner.inventory, stack)
+        if left > 0 then
+            stack.count = left
+            return stack, "No room in the inventory"
+        end
+        return false, nil
+    end
     if held == nil then
         screen.held = stack or nil
         return false, nil

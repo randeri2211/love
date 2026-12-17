@@ -46,6 +46,36 @@ function ProcessPanel:drawBar(station)
 end
 
 
+local function acceptsInput(station)
+    return function(stack)
+        if Processing.forInput(station.name, stack.item) == nil then
+            return false, "It does nothing with " .. Items.displayName(stack.item)
+        end
+        return true
+    end
+end
+
+
+local function acceptsFuel(stack)
+    if Processing.fuel(stack.item) == nil then
+        return false, Items.displayName(stack.item) .. " doesnt burn"
+    end
+    return true
+end
+
+
+function ProcessPanel:shiftIn(station, stack)
+    -- Shift+click from the inventory(see CharacterScreen:shiftClick): what it processes to the input, what burns to
+    -- the fuel. Returns how many went in
+    local moved
+    station.input, moved = SlotWidget.fill(station.input, stack, acceptsInput(station))
+    if moved == 0 and not station.info.manaOnly then
+        station.fuel, moved = SlotWidget.fill(station.fuel, stack, acceptsFuel)
+    end
+    return moved
+end
+
+
 function ProcessPanel:update(x, y, w, h, station)
     self:drawBar(station)
     Slab.BeginWindow("ProcessStation", {
@@ -54,21 +84,11 @@ function ProcessPanel:update(x, y, w, h, station)
     })
         local reason
         Slab.Text("Input")
-        station.input, reason = SlotWidget.update("ProcessInput", station.input, self.screen, function(stack)
-            if Processing.forInput(station.name, stack.item) == nil then
-                return false, "It does nothing with " .. Items.displayName(stack.item)
-            end
-            return true
-        end, "In")
+        station.input, reason = SlotWidget.update("ProcessInput", station.input, self.screen, acceptsInput(station), "In")
         self.hint = reason or self.hint
         if not station.info.manaOnly then       -- A station that only works on mana has nothing to burn
             Slab.Text("Fuel")
-            station.fuel, reason = SlotWidget.update("ProcessFuel", station.fuel, self.screen, function(stack)
-                if Processing.fuel(stack.item) == nil then
-                    return false, Items.displayName(stack.item) .. " doesnt burn"
-                end
-                return true
-            end, "Fuel")
+            station.fuel, reason = SlotWidget.update("ProcessFuel", station.fuel, self.screen, acceptsFuel, "Fuel")
             self.hint = reason or self.hint
         end
         Slab.Text("Output")

@@ -6,11 +6,13 @@ local Tools = require "items.tools"
 local Inventories = {}
 
 
-function Inventories.add(inventory, name, count)
+function Inventories.add(inventory, name, count, first, last)
     -- Puts items in, topping up stacks of the same item first, then empty slots
-    -- Returns how many didnt fit
+    -- first and last keep it to those slots(the hotbar), the whole inventory by default. Returns how many didnt fit
     local max = Items.maxStack(name)
-    for i, slot in ipairs(inventory.slots) do
+    first, last = first or 1, last or inventory.size
+    for i = first, last do
+        local slot = inventory.slots[i]
         if count <= 0 then
             break
         end
@@ -20,7 +22,8 @@ function Inventories.add(inventory, name, count)
             count = count - moved
         end
     end
-    for i, slot in ipairs(inventory.slots) do
+    for i = first, last do
+        local slot = inventory.slots[i]
         if count <= 0 then
             break
         end
@@ -34,14 +37,14 @@ function Inventories.add(inventory, name, count)
 end
 
 
-function Inventories.addStack(inventory, stack)
-    -- Puts a whole stack in, returns how many didnt fit
+function Inventories.addStack(inventory, stack, first, last)
+    -- Puts a whole stack in, returns how many didnt fit(first and last as in add)
     -- A stack with data(a wand) keeps it and goes in an empty slot of its own, others top up stacks like add
     if stack.data == nil then
-        return Inventories.add(inventory, stack.item, stack.count)
+        return Inventories.add(inventory, stack.item, stack.count, first, last)
     end
-    for i, slot in ipairs(inventory.slots) do
-        if not slot then
+    for i = first or 1, last or inventory.size do
+        if not inventory.slots[i] then
             inventory.slots[i] = Items.copy(stack)
             return 0
         end
@@ -105,13 +108,13 @@ end
 
 
 -- Moving between inventories(a chest and the player), what doesnt fit stays where it was
-function Inventories.moveSlot(from, index, to)
-    -- The stack in a slot of from goes into to, returns true when any of it moved
+function Inventories.moveSlot(from, index, to, first, last)
+    -- The stack in a slot of from goes into to(its slots first to last, all by default), true when any of it moved
     local slot = from.slots[index]
     if not slot then
         return false
     end
-    local left = Inventories.addStack(to, slot)
+    local left = Inventories.addStack(to, slot, first, last)
     if left == slot.count then
         return false
     end

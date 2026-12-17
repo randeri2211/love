@@ -5,6 +5,7 @@
 local Structures = require "world_utils.structures"
 local Equipments = require "items.equipments"
 local Tools = require "items.tools"
+local Inventories = require "items.inventories"
 local Spell = require "magic.spell"
 local GearEvents = require "magic.gearEvents"
 local Inventory = require "components.inventory"
@@ -713,8 +714,62 @@ function Tests.graph()
 end
 
 
+-- ----------------------------------------------------------------------------------------------------------------
+function Tests.shiftClick()
+    -- Shift+click in the inventory(see CharacterScreen:shiftClick): gear goes on, else the hotbar and the rest trade,
+    -- with a station open its slots come first
+    section = "shift click"
+    local CharacterScreen = require "ui.characterScreen"
+    local owner = {inventory = Inventory(), equipment = equipment({}), x = 0, y = 0}
+    local screen = setmetatable({owner = owner, panels = {}}, {__index = CharacterScreen})
+    local slots = owner.inventory.slots
+    local back = HOTBAR_SIZE + 1        -- The first slot after the hotbar
+    local function put(index, item, count) slots[index] = {item = item, count = count or 1} end
+
+    put(back, "CopperHelmet")
+    screen:shiftClick(owner.inventory, back)
+    check("armor goes on", owner.equipment.head and owner.equipment.head.item == "CopperHelmet" and not slots[back])
+    put(back, "IronHelmet")
+    screen:shiftClick(owner.inventory, back)
+    check("armor swaps in place", owner.equipment.head.item == "IronHelmet" and slots[back] and slots[back].item == "CopperHelmet")
+    put(back + 1, "GlassLens")
+    put(back + 2, "Prism")
+    screen:shiftClick(owner.inventory, back + 1)
+    screen:shiftClick(owner.inventory, back + 2)
+    check("trinkets fill both slots", owner.equipment.trinket1.item == "GlassLens" and owner.equipment.trinket2.item == "Prism")
+    slots[back + 1] = Tools.build("Wand", {"OakRod", "WoodenCore", "WoodenMote"})
+    slots[back + 2] = Tools.build("Wand", {"PineRod", "WoodenCore", "WoodenMote"})
+    screen:shiftClick(owner.inventory, back + 1)
+    screen:shiftClick(owner.inventory, back + 2)
+    check("wands fill the main hand then the off hand", owner.equipment.mainHand and owner.equipment.offHand
+        and owner.equipment.mainHand.data.parts[1] == "OakRod" and owner.equipment.offHand.data.parts[1] == "PineRod")
+
+    put(back + 3, "Stone", 20)
+    screen:shiftClick(owner.inventory, back + 3)
+    check("not gear goes to the hotbar", not slots[back + 3] and slots[1] and slots[1].item == "Stone")
+    screen:shiftClick(owner.inventory, 1)
+    check("and back out of it", not slots[1] and Inventories.count(owner.inventory, "Stone") == 20)
+
+    -- A Forge open: ore to its input, wood to its fuel, what it cant use moves like before
+    -- Just its slots(a real one needs a map), the class gives its info and panel
+    local forge = setmetatable({name = "Forge", input = false, fuel = false, output = false}, {__index = BLOCK_REGISTRY.Forge})
+    screen.block = forge
+    for i = 1, owner.inventory.size do slots[i] = false end
+    put(back, "CopperOre", 9)
+    put(back + 1, "OakWood", 5)
+    put(back + 2, "Stone", 3)
+    screen:shiftClick(owner.inventory, back)
+    screen:shiftClick(owner.inventory, back + 1)
+    screen:shiftClick(owner.inventory, back + 2)
+    check("ore goes in the forge", forge.input and forge.input.count == 9 and not slots[back])
+    check("wood goes in the fuel", forge.fuel and forge.fuel.item == "OakWood" and not slots[back + 1])
+    check("what the forge cant use stays with the player", Inventories.count(owner.inventory, "Stone") == 3)
+    screen.block = nil
+end
+
+
 function Tests.run()
-    for _, name in ipairs({"registry", "chests", "drops", "sets", "accessories", "offHand", "rods", "events", "echo", "poses", "origins", "toolLook", "graph"}) do
+    for _, name in ipairs({"registry", "chests", "drops", "sets", "accessories", "offHand", "rods", "events", "echo", "poses", "origins", "toolLook", "graph", "shiftClick"}) do
         local ok, err = pcall(Tests[name])
         if not ok then
             table.insert(failed, name .. ": crashed: " .. tostring(err))
