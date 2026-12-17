@@ -35,6 +35,47 @@ function Write-Zip($folder, $zipFile, $prefix) {
     }
 }
 
+# Puts an .ico into an exe as its icon, with Windows' own resource functions(no extra tool needed)
+# An .ico is a list of images; in an exe each image is an ICON resource and a GROUP_ICON lists them by number.
+# love.exe has GROUP_ICON 1 and ICON 1 to 6, they are replaced(ICONs past the new ones are removed)
+Add-Type -TypeDefinition @"
+using System; using System.IO; using System.Runtime.InteropServices;
+public static class ExeIcon {
+    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    static extern IntPtr BeginUpdateResource(string file, bool deleteExisting);
+    [DllImport("kernel32.dll", SetLastError = true)]
+    static extern bool UpdateResource(IntPtr h, IntPtr type, IntPtr name, ushort lang, byte[] data, uint size);
+    [DllImport("kernel32.dll", SetLastError = true)]
+    static extern bool EndUpdateResource(IntPtr h, bool discard);
+    const ushort LANG = 1033;
+    public static void Set(string exe, string ico, int oldIcons) {
+        byte[] f = File.ReadAllBytes(ico);
+        int count = BitConverter.ToUInt16(f, 4);
+        IntPtr h = BeginUpdateResource(exe, false);
+        if (h == IntPtr.Zero) throw new Exception("Cant open " + exe + " for resources: " + Marshal.GetLastWin32Error());
+        // The group: the .ico's 6 byte header, then 14 bytes an image(the .ico's 16 with its file offset swapped for an id)
+        byte[] group = new byte[6 + 14 * count];
+        Array.Copy(f, 0, group, 0, 6);
+        for (int i = 0; i < count; i++) {
+            int e = 6 + 16 * i;
+            Array.Copy(f, e, group, 6 + 14 * i, 12);
+            BitConverter.GetBytes((ushort)(i + 1)).CopyTo(group, 6 + 14 * i + 12);
+            int size = BitConverter.ToInt32(f, e + 8), offset = BitConverter.ToInt32(f, e + 12);
+            byte[] image = new byte[size];
+            Array.Copy(f, offset, image, 0, size);
+            UpdateResource(h, (IntPtr)3, (IntPtr)(i + 1), LANG, image, (uint)size);
+        }
+        for (int i = count + 1; i <= oldIcons; i++) UpdateResource(h, (IntPtr)3, (IntPtr)i, LANG, null, 0);
+        UpdateResource(h, (IntPtr)14, (IntPtr)1, LANG, group, (uint)group.Length);
+        if (!EndUpdateResource(h, false)) throw new Exception("Cant write the icon into " + exe + ": " + Marshal.GetLastWin32Error());
+    }
+}
+"@
+function Set-ExeIcon($exeFile, $icoFile) {
+    if (-not (Test-Path $icoFile)) { Write-Warning "No $icoFile, the exe keeps LOVE's icon"; return }
+    [ExeIcon]::Set($exeFile, $icoFile, 6)
+}
+
 if (-not (Test-Path (Join-Path $LoveFolder "love.exe"))) { throw "No love.exe in $LoveFolder, pass -LoveFolder" }
 if (-not (Test-Path (Join-Path $root "assets\art32_selected"))) {
     Write-Warning "No assets\art32_selected here, the build uses the committed art32"
@@ -58,10 +99,14 @@ $version = "$date $commit"
 $loveFile = Join-Path $work "game.love"
 Write-Zip $stage $loveFile ""
 New-Item -ItemType Directory $out | Out-Null
+# A copy of love.exe with the game's icon(tools/build/icon.ico, made by makeIcon.py) in place of LOVE's
+$iconExe = Join-Path $work "love.exe"
+Copy-Item (Join-Path $LoveFolder "love.exe") $iconExe
+Set-ExeIcon $iconExe (Join-Path $PSScriptRoot "icon.ico")
 $exe = Join-Path $out "$Name.exe"
 $stream = [System.IO.File]::Create($exe)
 try {
-    foreach ($part in @((Join-Path $LoveFolder "love.exe"), $loveFile)) {
+    foreach ($part in @($iconExe, $loveFile)) {
         $bytes = [System.IO.File]::ReadAllBytes($part)
         $stream.Write($bytes, 0, $bytes.Length)
     }
