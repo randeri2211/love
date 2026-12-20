@@ -459,7 +459,10 @@ structures placed by world generation.
     colored by the biome (green, sand in the desert, pale in the snow).
   - **Cave bats** (`entities/bat`): fly at the player in a wavy line, bite, fly off for a moment and swoop again. Caves only.
   - **Skeleton archers** (`entities/skeletonArcher`): the zombie body with a skeleton skin, keep 5 to 11 tiles away,
-    draw a bow and shoot arrows aimed for their arc. Surface at night and in caves.
+    draw a bow and shoot arrows aimed for their arc. Surface at night and in caves. Each one wears every Bone armor
+    piece with a 30% chance (real defense, shown on the body), and each piece it wore drops with a 12% chance.
+  - **Enemy armor** (`Zombie:rollArmor`): any humanoid enemy class can say `wears = {set, chance, drop}` to put on that
+    armor set's pieces when it spawns. A structure guard keeps its armor through a save.
   - **Arrows** (`world_utils/projectiles`) are real projectiles, not spells: plain damage (armor blocks it), stronger with
     the archer's Strength, they stick in blocks for 3s, and a mana block in the way takes the hit and fires back.
     An archer that cant see the player doesnt shoot, so a mana block wall is cover.

@@ -6,6 +6,8 @@ local Elements = require "magic.elements"
 local ElementFx = require "magic.elementFx"
 local EnemyCasting = require "magic.enemyCasting"
 local Levels = require "components.stats.levels"
+local Equipment = require "components.equipment"
+local Equipments = require "items.equipments"
 
 -- A slow humanoid that shambles toward the player with its arms out, the same body as the player
 local Zombie = Enemy:new()
@@ -81,7 +83,57 @@ function Zombie:new(x, y)
 
     zombie:setBody()
     zombie:animationSetup()
+    zombie:rollArmor()
     return zombie
+end
+
+
+function Zombie:rollArmor()
+    -- A class that wears armor(class.wears = {set, chance, drop}) puts on each piece of the set with chance, so no
+    -- two look the same. It is real equipment: its defense, resistances and set bonuses count(see CombatStats)
+    -- and each piece can drop when it dies(see dropLoot). Any humanoid enemy, a mod's too, can wear any armor set
+    local wears = self.wears
+    if wears == nil or ARMOR_SET_REGISTRY[wears.set] == nil then
+        return
+    end
+    self.equipment = Equipment()
+    for i, slot in ipairs(ARMOR_SLOTS) do
+        local name = wears.set .. slot.word
+        if ITEM_REGISTRY[name] ~= nil and love.math.random() < (wears.chance or 1) then
+            self.equipment[slot.name] = {item = name, count = 1}
+        end
+    end
+    self:showArmor()
+end
+
+
+function Zombie:showArmor()
+    -- Puts the worn armor on the body(see Humanoid.setArmor), each slot's set or nothing
+    if self.anim == nil then
+        return
+    end
+    for i, slot in ipairs(ARMOR_SLOTS) do
+        local stack = self.equipment and self.equipment[slot.name]
+        local item = stack and ITEM_REGISTRY[stack.item]
+        Humanoid.setArmor(self.anim, slot.name, item and item.armor and item.armor.set or nil)
+    end
+    self.statsDirty = true
+end
+
+
+function Zombie:dropLoot()
+    -- Its loot table, then each armor piece it wore with the class's drop chance
+    Enemy.dropLoot(self)
+    if self.equipment == nil or self.wears == nil then
+        return
+    end
+    local x, y = self.body:getWorldCenter()
+    for i, slot in ipairs(ARMOR_SLOTS) do
+        local stack = self.equipment[slot.name]
+        if stack and love.math.random() < (self.wears.drop or 0) then
+            map.drops:spawn(stack.item, 1, x, y)
+        end
+    end
 end
 
 
@@ -325,6 +377,11 @@ end
 function Zombie:load(data)
     -- Position comes from new(x, y), the rest from the save
     self.hpBar = data.hpBar or self.hpBar
+    -- A structure guard keeps the armor it had(new rolled its own first)
+    if self.wears ~= nil and type(data.equipment) == "table" then
+        self.equipment = Equipments.fromData(data.equipment)
+        self:showArmor()
+    end
     self.statsDirty = true
     self.lastHitTime = nil      -- The game clock starts over when a world loads
 end

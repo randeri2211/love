@@ -271,6 +271,8 @@ SKELETON_RANGE = {5 * TILE_SIZE, 11 * TILE_SIZE}    -- It backs off closer than 
 SKELETON_SIGHT = 18 * TILE_SIZE
 SKELETON_AIM_TIME = 0.7             -- Seconds drawing the bow before it shoots
 SKELETON_SHOT_REST = 1.8            -- Seconds between shots
+SKELETON_ARMOR_WEAR = 0.3           -- Chance each Bone armor piece is worn by a skeleton(see Zombie:rollArmor)
+SKELETON_ARMOR_DROP = 0.12          -- Chance each piece it wore drops when it dies
 -- Apprentice mages(see entities/apprenticeMage): keep their distance and cast a fire or frost bullet
 -- The Unicorn, the first boss(see entities/unicorn)
 UNICORN_HP = 450

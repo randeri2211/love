@@ -12,6 +12,8 @@ SkeletonArcher.entityName = "SkeletonArcher"
 SkeletonArcher.skin = "skeleton"
 SkeletonArcher.hp = SKELETON_HP
 SkeletonArcher.loot = {{item = "Bone", min = 1, max = 2, chance = 0.8}}
+-- Some wear pieces of Bone armor: harder to kill, and a piece can drop(see Zombie:rollArmor)
+SkeletonArcher.wears = {set = "Bone", chance = SKELETON_ARMOR_WEAR, drop = SKELETON_ARMOR_DROP}
 -- Where it appears(see Zombie.spawns), the surface only at night
 SkeletonArcher.spawns = {
     {biome = "Plains", where = "surface", weight = 4, group = {1, 2}, time = "night"},

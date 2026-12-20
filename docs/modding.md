@@ -43,6 +43,7 @@ Everything about a thing goes on the thing. The game's systems collect it:
 | `generates = {{biome, order, minDepth, threshold}}` | block class | Placed in the world like an ore. Leave out `order` so it comes after the game's ores |
 | `spawns = {{biome, where, weight, group, time}}` | entity class | Spawns as an enemy |
 | `loot = {{item, min, max, chance}}` | entity class | Drops on death |
+| `wears = {set, chance, drop}` | humanoid entity class | Wears each piece of an armor set with `chance` (shown, real defense), each worn piece drops with `drop` |
 | `panel = "ui.chestPanel"` | block class | The screen it opens (a module with `:new(screen)` and `:update(x, y, w, h, block)`) |
 | `fuel = seconds` | item | Burns in a station with no mana |
 | `bindsInto = "ItemName"` / `boundSpell = true` | item | Takes a spell at the Scribe's Desk / holds one |

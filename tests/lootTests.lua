@@ -907,8 +907,47 @@ function Tests.shiftClick()
 end
 
 
+-- ----------------------------------------------------------------------------------------------------------------
+function Tests.enemyArmor()
+    section = "enemy armor"
+    local Zombie = require "entities.zombie"
+    local Skeleton = ENTITY_REGISTRY.SkeletonArcher
+    check("skeletons wear Bone armor", Skeleton.wears ~= nil and Skeleton.wears.set == "Bone")
+    -- Rolling: every piece at chance 1, none at chance 0(no body to show it on here)
+    local function enemy(chance, drop)
+        return setmetatable({wears = {set = "Bone", chance = chance, drop = drop}}, {__index = Zombie})
+    end
+    local full = enemy(1, 1)
+    full:rollArmor()
+    local worn = 0
+    for i, slot in ipairs(ARMOR_SLOTS) do if full.equipment[slot.name] then worn = worn + 1 end end
+    check("at chance 1 it wears every piece", worn == #ARMOR_SLOTS, worn)
+    local bare = enemy(0, 1)
+    bare:rollArmor()
+    local none = true
+    for i, slot in ipairs(ARMOR_SLOTS) do if bare.equipment[slot.name] then none = false end end
+    check("at chance 0 it wears nothing", none)
+    check("worn armor gives defense", Equipments.defense(full.equipment) > 0, Equipments.defense(full.equipment))
+    local unknown = setmetatable({wears = {set = "NoSuchSet", chance = 1}}, {__index = Zombie})
+    unknown:rollArmor()
+    check("an armor set that doesnt exist does nothing", unknown.equipment == nil)
+    -- Dropping: each worn piece with the drop chance, after the loot table
+    local dropped = {}
+    with({map = {drops = {spawn = function(self, item) table.insert(dropped, item) end}}}, function()
+        full.loot, full.body = {}, {getWorldCenter = function() return 0, 0 end}
+        full:dropLoot()
+    end)
+    check("every worn piece drops at drop chance 1", #dropped == #ARMOR_SLOTS, #dropped)
+    -- A saved guard keeps what it wore
+    local saved = enemy(0, 0)
+    saved.hpBar = {currentHP = 1, maxHP = 1}
+    saved:load({equipment = {head = {item = "BoneHelmet", count = 1}}})
+    check("a loaded guard keeps its armor", saved.equipment and saved.equipment.head and saved.equipment.head.item == "BoneHelmet")
+end
+
+
 function Tests.run()
-    for _, name in ipairs({"registry", "chests", "drops", "sets", "accessories", "offHand", "rods", "events", "echo", "poses", "origins", "toolLook", "graph", "shiftClick"}) do
+    for _, name in ipairs({"registry", "chests", "drops", "sets", "accessories", "offHand", "rods", "events", "echo", "poses", "origins", "toolLook", "graph", "shiftClick", "enemyArmor"}) do
         local ok, err = pcall(Tests[name])
         if not ok then
             table.insert(failed, name .. ": crashed: " .. tostring(err))
