@@ -803,6 +803,22 @@ function Tests.shiftClick()
     check("shift-clicking a missing item at the Arcane Table doesnt crash", ok1 and moved1 == 0, tostring(moved1))
     local ok2, moved2 = pcall(function() return require("ui.scribePanel").shiftIn({}, {slot = false}, gone) end)
     check("nor at the Scribe's Desk", ok2 and (moved2 or 0) == 0, tostring(moved2))
+
+    -- Crafting checks the station is still in reach itself(the list is only rebuilt a few times a second)
+    local Crafting = require "items.crafting"
+    local recipe
+    for i, r in ipairs(RECIPE_REGISTRY) do
+        if r.station == "Forge" and r.output == "CopperBoots" then recipe = r end
+    end
+    local crafter = {inventory = require("components.inventory")(INVENTORY_SIZE), body = {getWorldCenter = function() return 0, 0 end}}
+    Inventories.add(crafter.inventory, "CopperBar", 20)
+    local realStations, realSources = Crafting.nearbyStations, Crafting.sources
+    Crafting.sources = function(p) return {p.inventory} end
+    Crafting.nearbyStations = function() return {} end
+    check("a station recipe isnt made away from the station", recipe ~= nil and Crafting.craft(crafter, recipe, 1) == 0)
+    Crafting.nearbyStations = function() return {Forge = true} end
+    check("and is made next to it", recipe ~= nil and Crafting.craft(crafter, recipe, 1) == 1)
+    Crafting.nearbyStations, Crafting.sources = realStations, realSources
 end
 
 

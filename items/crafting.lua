@@ -155,6 +155,10 @@ end
 function Crafting.craft(player, recipe, times)
     -- Makes the recipe up to times times from the nearby chests and the inventory, returns how many were made
     -- What it makes goes in the inventory, what doesnt fit drops at the player
+    -- A station's recipe needs the station in reach now(the list showing it can be a moment old, see CraftingPanel)
+    if recipe.station ~= nil and not Crafting.nearbyStations(player)[recipe.station] then
+        return 0
+    end
     local sources = Crafting.sources(player)
     times = math.min(times or 1, Crafting.maxTimes(sources, recipe))
     if times <= 0 then
