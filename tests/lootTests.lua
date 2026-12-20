@@ -449,6 +449,13 @@ function Tests.offHand()
     check("with two wands it goes back to the bag", kept.offHand.item == "Wand" and #leftover == 1 and leftover[1].item == "EmberFocus")
     local _, none = Equipments.fromData({})
     check("nothing left over from a new save", #none == 0)
+    -- A piece that doesnt fit its slot anymore goes back to the bag instead of being lost
+    local _, back1 = Equipments.fromData({mainHand = staff, offHand = {item = "EmberFocus", count = 1}})
+    check("a focus saved next to a staff goes back to the bag", #back1 == 1 and back1[1].item == "EmberFocus")
+    local _, back2 = Equipments.fromData({trinket1 = {item = "GelRing", count = 1}, trinket2 = {item = "GelRing", count = 1}})
+    check("a second of the same trinket goes back to the bag", #back2 == 1 and back2[1].item == "GelRing")
+    local _, gone = Equipments.fromData({trinket1 = {item = "RemovedModItem", count = 1}})
+    check("a piece that doesnt exist anymore is left out", #gone == 0)
 end
 
 

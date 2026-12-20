@@ -123,7 +123,7 @@ function loadScene(worldName)
         local leftover
         player.equipment, leftover = Equipments.fromData(equipmentData)
         for i, stack in ipairs(leftover) do
-            Inventories.add(player.inventory, stack.item, stack.count)     -- A focus that had no off hand to go to
+            Inventories.addStack(player.inventory, stack)     -- A piece that doesnt fit its slot anymore, with its data(a wand's parts)
         end
         player.statsDirty = true    -- The armor adds to the stats
     end

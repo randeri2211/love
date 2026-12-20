@@ -249,29 +249,36 @@ end
 
 
 function Equipments.fromData(data)
-    -- Pieces that dont exist anymore or dont fit their slot are left out
-    -- Returns the equipment and the stacks that lost their slot(saves from before focuses went to the off hand),
-    -- for the inventory
+    -- Pieces that dont exist anymore are left out
+    -- Returns the equipment and the stacks that lost their slot(pieces that dont fit it anymore, a focus from the old
+    -- focus slot), for the inventory
     local equipment = Equipment()
     local leftover = {}
-    for i, slot in ipairs(ARMOR_SLOTS) do
-        local stack = Items.renameOld(type(data) == "table" and data[slot.name])
-        if type(stack) == "table" and Equipments.fits(slot.name, stack) then
-            equipment[slot.name] = {item = stack.item, count = 1}
+    local function wear(slotName)
+        -- The saved piece goes in its slot when it fits, back to the bag when it exists but doesnt fit there anymore
+        -- (a focus next to a staff, a second of the same trinket), and is left out when it doesnt exist anymore
+        local stack = Items.renameOld(type(data) == "table" and data[slotName])
+        if type(stack) ~= "table" or ITEM_REGISTRY[stack.item] == nil then
+            return
         end
+        if ITEM_REGISTRY[stack.item].tool ~= nil and not Tools.isValid(stack) then
+            return      -- A tool whose parts dont exist anymore
+        end
+        if Equipments.fits(slotName, stack, equipment) then
+            equipment[slotName] = Items.copy(stack, 1)
+        else
+            table.insert(leftover, Items.copy(stack, 1))
+        end
+    end
+    for i, slot in ipairs(ARMOR_SLOTS) do
+        wear(slot.name)
     end
     -- The main hand first, the off hand checks it(a wand cant sit next to a staff)
     for i, slot in ipairs(HAND_SLOTS) do
-        local stack = Items.renameOld(type(data) == "table" and data[slot.name])
-        if type(stack) == "table" and Equipments.fits(slot.name, stack, equipment) then
-            equipment[slot.name] = Items.copy(stack, 1)
-        end
+        wear(slot.name)
     end
     for i, slot in ipairs(ACCESSORY_SLOTS) do
-        local stack = Items.renameOld(type(data) == "table" and data[slot.name])
-        if type(stack) == "table" and Equipments.fits(slot.name, stack, equipment) then
-            equipment[slot.name] = {item = stack.item, count = 1}
-        end
+        wear(slot.name)
     end
     -- The focus slot is gone: a focus worn there goes to an empty off hand, or back to the bag
     local focus = Items.renameOld(type(data) == "table" and data.focus)
