@@ -147,13 +147,16 @@ function Tools.effect(equipment)
     -- What the hands do to every spell: {digCap, damage, cooldown, manaCost(multipliers), knockback, complexity, manaRegen(added)}
     -- Only the main hand casts, an off hand wand adds OFF_HAND_SHARE of everything it would do on its own
     -- (-20% damage on its own is -10% more on top of the main wand), empty hands cast with BARE_HANDS_DIG_CAP
+    -- A wand left alone in the off hand adds its share to the bare hands
     local main = equipment and equipment.mainHand
-    if not Tools.isValid(main) then
-        return {digCap = BARE_HANDS_DIG_CAP, damage = 1, cooldown = 1, manaCost = 1, knockback = 0, complexity = 0, manaRegen = 0,
+    local effect
+    if Tools.isValid(main) then
+        effect = single(main)
+    else
+        effect = {digCap = BARE_HANDS_DIG_CAP, damage = 1, cooldown = 1, manaCost = 1, knockback = 0, complexity = 0, manaRegen = 0,
             spells = {}}
     end
-    local effect = single(main)
-    local off = equipment.offHand
+    local off = equipment and equipment.offHand
     if Tools.isValid(off) then
         local extra = single(off)
         -- The dig cap is the higher core in the hands, it doesnt get weaker in the off hand

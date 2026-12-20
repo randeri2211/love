@@ -369,6 +369,11 @@ function Tests.offHand()
     end
     check("a staff needs the off hand empty", not fits("mainHand", staff, {offHand = "WoodenShield"}))
     check("a second wand still fits", fits("offHand", wand("PineRod"), {mainHand = wand()}))
+    -- A wand left alone in the off hand still gives its share(the bare hands cast, the wand adds to them)
+    local lone = Tools.effect(equipment({offHand = wand()}))
+    local both = Tools.effect(equipment({mainHand = wand()}))
+    check("a lone off hand wand keeps its dig cap", lone.digCap == both.digCap, lone.digCap)
+    check("a lone off hand wand gives its share", lone.damage ~= 1 or lone.manaRegen ~= 0, lone.damage)
     check("trinkets dont go in the off hand", not fits("offHand", "GelRing", {mainHand = wand()}))
 
     -- Shields: defense, max HP, regen and block through the real combat stats
