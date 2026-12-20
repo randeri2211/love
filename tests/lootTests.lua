@@ -540,6 +540,18 @@ function Tests.events()
     siphon.gearCooldowns = nil
     GearEvents.fire(siphon, "hit", {damage = 5})
     check("mana caps at max", siphon.manaBar.currentMana == 100)
+
+    -- A spell hitting what is already dying(a second bullet in the same frame) isnt a hit for the gear, the killing one is
+    local Form = require "forms.form"
+    local function spellBy(caster) return {damageFor = function() return 5 end, digReach = function() return 1 end, player = caster} end
+    local function target(dying) return {type = "Enemy", dying = dying, damage = function(self) self.dying = self.dying or 0 end} end
+    with({spells = {trigger = function() end}}, function()
+        siphon.manaBar.currentMana, siphon.gearCooldowns = 10, nil
+        Form.hit(spellBy(siphon), target(0))
+        check("hitting a dying enemy gives no Siphon mana", siphon.manaBar.currentMana == 10, siphon.manaBar.currentMana)
+        Form.hit(spellBy(siphon), target(nil))
+        check("the hit that kills still does", siphon.manaBar.currentMana == 12, siphon.manaBar.currentMana)
+    end)
 end
 
 

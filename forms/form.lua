@@ -123,9 +123,10 @@ function Form:hit(entity, x, y, dirX, dirY, pushX, pushY)
             entity:damage(amount, self:digReach(), self)    -- Blocks learn what hit them(a mana block fires back, see ManaBlock)
         else
             -- The caster goes along as the source(the player's thorns hit back at it, see Player:damage)
+            local wasDying = entity.dying ~= nil and entity.dying ~= false
             entity:damage(amount, self:digReach(), nil, self.player)
-            -- The caster's gear reacts to the hit(see magic/gearEvents)
-            if self.player ~= nil and self.player ~= entity then
+            -- The caster's gear reacts to the hit(see magic/gearEvents), not to hitting what was already dying
+            if self.player ~= nil and self.player ~= entity and not wasDying then
                 GearEvents.fire(self.player, "hit", {target = entity, damage = amount})
             end
         end
