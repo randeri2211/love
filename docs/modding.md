@@ -46,7 +46,7 @@ Everything about a thing goes on the thing. The game's systems collect it:
 | `panel = "ui.chestPanel"` | block class | The screen it opens (a module with `:new(screen)` and `:update(x, y, w, h, block)`) |
 | `fuel = seconds` | item | Burns in a station with no mana |
 | `bindsInto = "ItemName"` / `boundSpell = true` | item | Takes a spell at the Scribe's Desk / holds one |
-| `trinket`, `focus`, `offHand`, `effect` | item | Gear (see `items/sets.lua` for the effect format) |
+| `trinket`, `offHand`, `effect` | item | Gear (see `items/sets.lua` for the effect format). Gear stacks to 1 unless it sets `maxStack` |
 
 Armor sets are one call each: `registerArmorSet(name, {tint, pieces, tiers})`, see `items/armor.lua`.
 

@@ -4,7 +4,8 @@
 local Tools = {}
 local ToolLook = require "animations.toolLook"
 
--- Tool kinds, one item each(its name): what a new kind needs is all here
+-- Tool kinds, one item each(its name): what a new kind needs is here, and its numbers in TOOL_KINDS(constants.lua:
+-- damage, cooldown, manaRegen)
 --   parts: the part kind each slot takes, in order. sockets: the rod socket each part sits in, the rod itself first
 --   (see animations/toolLook). hold: how it is held and cast with, "wand" or "staff"(HELD_POSES and Player's casting
 --   poses), a new kind takes one of them. twoHanded: nothing goes in the off hand with it(a mote does its staffBonus
