@@ -181,8 +181,9 @@ function Hud:drawHotbar()
         love.graphics.setColor(1, 1, 1, 0.45)
         love.graphics.print(i % 10, x + 3, y0 + 2, 0, 0.5, 0.5)
     end
+    -- The name isnt shown under an open inventory(it would show through its windows, it names items on hover there)
     local stack = entity.inventory.slots[entity.hotbarSlot]
-    if stack then
+    if stack and not self.inventoryOpen then
         local name = Items.stackName(stack)
         love.graphics.setColor(TEXT_COLOR)
         love.graphics.print(name, math.floor(w / 2 - font:getWidth(name) / 2), y0 - font:getHeight() - 4)

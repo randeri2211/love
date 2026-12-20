@@ -410,6 +410,8 @@ BARE_HANDS_DIG_CAP = 10         -- Hardest block a spell can damage without a wa
 OFF_HAND_SHARE = 0.5            -- How much of what it does on its own an off hand wand adds to the main one(was 1: two wands beat one with no trade-off)
 -- What the tool kind does to every spell before its parts: wands are faster and weaker, staves slower and stronger
 -- Wands also give mana regen(per second, each wand) to keep up with casting fast
+TEXT_WRAP_MARGIN = 28       -- How much narrower than a block's screen its long lines wrap(padding and the scroll bar)
+
 TOOL_KINDS = {
     Wand = {damage = 0.85, cooldown = 0.8, manaRegen = 3},
     Staff = {damage = 1.3, cooldown = 1.25, manaRegen = 0},

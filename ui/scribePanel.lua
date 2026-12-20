@@ -61,6 +61,7 @@ function ScribePanel:update(x, y, w, h, desk)
         Title = "Scribe's Desk", X = x, Y = y, W = w, H = h,
         AllowMove = false, AllowResize = false, AutoSizeWindow = false, ShowMinimize = false, NoSavedSettings = true,
     })
+        local wrap = w - TEXT_WRAP_MARGIN     -- Long lines wrap inside the panel
         Slab.Text("Blank Scrolls:")
         local reason
         desk.slot, reason = SlotWidget.update("ScribeSlot", desk.slot, self.screen, acceptsBlank, "Blank")
@@ -77,17 +78,16 @@ function ScribePanel:update(x, y, w, h, desk)
                 self:bind(desk, entry)
             end
             Slab.SameLine()
-            Slab.Text(string.format("%s  (%s, %.1f mana)", entry.name, entry.spell.core, params.manaCost))
+            Slab.Textf(string.format("%s  (%s, %.1f mana)", entry.name, entry.spell.core, params.manaCost), {W = wrap - 35})
             Slab.PopID()
         end
         Slab.NewLine()
         if self.hint ~= nil then
-            Slab.Text(self.hint.text, {Color = self.hint.color})
+            Slab.Textf(self.hint.text, {W = wrap, Color = self.hint.color})
         elseif not desk.slot then
             Slab.Text("Put Blank Scrolls in the slot", {Color = HINT_COLOR})
         end
-        Slab.Text("A scroll keeps the spell as it is now,", {Color = HINT_COLOR})
-        Slab.Text("editing the spell later doesnt change it", {Color = HINT_COLOR})
+        Slab.Textf("A scroll keeps the spell as it is now, editing the spell later doesnt change it", {W = wrap, Color = HINT_COLOR})
     Slab.EndWindow()
 end
 

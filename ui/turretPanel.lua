@@ -36,8 +36,9 @@ function TurretPanel:update(x, y, w, h, turret)
         Title = turret.info.title, X = x, Y = y, W = w, H = h,
         AllowMove = false, AllowResize = false, AutoSizeWindow = false, ShowMinimize = false, NoSavedSettings = true,
     })
+        local wrap = w - TEXT_WRAP_MARGIN     -- Long lines wrap inside the panel
         local caster = turret:caster()
-        Slab.Text(turret.info.kind.text, {Color = HINT_COLOR})
+        Slab.Textf(turret.info.kind.text, {W = wrap, Color = HINT_COLOR})
         Slab.NewLine()
 
         Slab.Text("Scroll:")

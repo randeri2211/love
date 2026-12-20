@@ -28,12 +28,12 @@ function AnchorPanel:update(x, y, w, h, anchor)
         Title = "Chunk Anchor", X = x, Y = y, W = w, H = h,
         AllowMove = false, AllowResize = false, AutoSizeWindow = false, ShowMinimize = false, NoSavedSettings = true,
     })
+        local wrap = w - TEXT_WRAP_MARGIN     -- Long lines wrap inside the panel
         local side = 2 * anchor.anchorRadius + 1
-        Slab.Text("Keeps the chunks around it running")
-        Slab.Text("while you are away", {Color = HINT_COLOR})
+        Slab.Textf("Keeps the chunks around it running while you are away", {W = wrap})
         Slab.NewLine()
 
-        Slab.Text(string.format("Radius: %d  (%d x %d chunks)", anchor.anchorRadius, side, side))
+        Slab.Textf(string.format("Radius: %d  (%d x %d chunks)", anchor.anchorRadius, side, side), {W = wrap})
         if Slab.Button("-", {W = 40}) and anchor.anchorRadius > 0 then
             anchor.anchorRadius = anchor.anchorRadius - 1
         end
@@ -44,7 +44,7 @@ function AnchorPanel:update(x, y, w, h, anchor)
         Slab.NewLine()
 
         Slab.Text(string.format("Costs %.1f mana/s", Simulation.anchorCost(anchor)), {Color = MANA_TEXT})
-        Slab.Text(string.format("(%.1f for each chunk around its own)", CHUNK_ANCHOR_MANA), {Color = HINT_COLOR})
+        Slab.Textf(string.format("(%.1f for each chunk around its own)", CHUNK_ANCHOR_MANA), {W = wrap, Color = HINT_COLOR})
         local total = 0
         for i, battery in ipairs(ManaNetwork.batteriesOf(anchor)) do
             total = total + battery.mana
@@ -53,11 +53,10 @@ function AnchorPanel:update(x, y, w, h, anchor)
         if Simulation.isPowered(anchor) then
             Slab.Text("Running", {Color = GOOD_COLOR})
         else
-            Slab.Text("No mana: only its own chunk runs", {Color = BAD_COLOR})
+            Slab.Textf("No mana: only its own chunk runs", {W = wrap, Color = BAD_COLOR})
         end
         Slab.NewLine()
-        Slab.Text("The minimap (" .. MINIMAP_KEY:upper() .. ") shows the chunks", {Color = HINT_COLOR})
-        Slab.Text("that keep running", {Color = HINT_COLOR})
+        Slab.Textf("The minimap (" .. MINIMAP_KEY:upper() .. ") shows the chunks that keep running", {W = wrap, Color = HINT_COLOR})
     Slab.EndWindow()
 end
 

@@ -82,6 +82,7 @@ function ProcessPanel:update(x, y, w, h, station)
         Title = station.info.displayName or station.info.name, X = x, Y = y, W = w, H = h,
         AllowMove = false, AllowResize = false, AutoSizeWindow = false, ShowMinimize = false, NoSavedSettings = true,
     })
+        local wrap = w - TEXT_WRAP_MARGIN     -- Long lines wrap inside the panel
         local reason
         Slab.Text("Input")
         station.input, reason = SlotWidget.update("ProcessInput", station.input, self.screen, acceptsInput(station), "In")
@@ -103,13 +104,13 @@ function ProcessPanel:update(x, y, w, h, station)
         if station.powered then
             local input = station.input
             local rate = Processing.manaRate(input and Processing.forInput(station.name, input.item))
-            Slab.Text(string.format("Powered: %g mana/s, %dx faster", math.floor(rate * 10 + 0.5) / 10, STATION_POWERED_SPEED), {Color = BAR_POWERED})
-            Slab.Text("Takes from and fills chests next to it", {Color = HINT_COLOR})
+            Slab.Textf(string.format("Powered: %g mana/s, %dx faster", math.floor(rate * 10 + 0.5) / 10, STATION_POWERED_SPEED), {W = wrap, Color = BAR_POWERED})
+            Slab.Textf("Takes from and fills chests next to it", {W = wrap, Color = HINT_COLOR})
         elseif station.burn > 0 then
             Slab.Text(string.format("Fuel burning: %d s", math.ceil(station.burn)), {Color = BAR_FILL})
         end
         if self.hint ~= nil then
-            Slab.Text(self.hint, {Color = BAD_COLOR})
+            Slab.Textf(self.hint, {W = wrap, Color = BAD_COLOR})
         end
 
         Slab.NewLine()
@@ -129,8 +130,8 @@ function ProcessPanel:update(x, y, w, h, station)
             -- A process that needs mana always runs powered, so it shows the time it really takes
             local seconds = process.needsMana and process.time / STATION_POWERED_SPEED or process.time
             local mana = process.mana and string.format(", %d mana", process.mana) or (process.needsMana and ", mana" or "")
-            Slab.Text(string.format("%s  (%d %s, %g s%s)", Items.displayName(process.output.item), process.input.count, from,
-                seconds, mana), {Color = HINT_COLOR})
+            Slab.Textf(string.format("%s  (%d %s, %g s%s)", Items.displayName(process.output.item), process.input.count, from,
+                seconds, mana), {W = wrap, Color = HINT_COLOR})
         end
     Slab.EndWindow()
 end

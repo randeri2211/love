@@ -355,6 +355,7 @@ function UIHandler:draw()
         if self.hud == nil or self.hud.entity ~= player then
             self.hud = Hud:new(player)
         end
+        self.hud.inventoryOpen = self.characterScreen ~= nil
         self.hud:draw(Spellbooks.selectedEntry(player.spellbook))
         local boss = map.enemies:boss()
         if boss ~= nil then
