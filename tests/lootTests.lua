@@ -163,6 +163,11 @@ function Tests.registry()
     local drew, drawWhy = pcall(require("items.items").drawIcon, "TestTypoIcon", 0, 0, 32)
     check("an item with a missing icon draws without crashing", drew, tostring(drawWhy))
     ITEM_REGISTRY.TestTypoIcon = nil
+    -- Drops lying in a saved world get the new names too(a CopperCap became a mote)
+    local spawned
+    require("world_utils.drops").loadData({spawn = function(self, name) spawned = name end},
+        {{item = "CopperCap", count = 1, x = 0, y = 0}})
+    check("a saved drop of a renamed item comes back renamed", spawned ~= nil and spawned ~= "CopperCap" and ITEM_REGISTRY[spawned] ~= nil, tostring(spawned))
     -- Tool kinds say everything about themselves(see Tools.KINDS): a socket, a bench spot per part, a hold style
     local Tools = require "items.tools"
     for kind, def in pairs(Tools.KINDS) do

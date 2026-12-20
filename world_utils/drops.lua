@@ -196,9 +196,10 @@ end
 
 
 function Drops:loadData(list)
-    -- Saved drops come back lying where they were
+    -- Saved drops come back lying where they were, under their new name when an item was renamed(see Items.renameOld)
     for i, data in ipairs(type(list) == "table" and list or {}) do
-        if type(data.item) == "string" and type(data.count) == "number" and type(data.x) == "number" and type(data.y) == "number" then
+        data = Items.renameOld(data)
+        if type(data) == "table" and type(data.item) == "string" and type(data.count) == "number" and type(data.x) == "number" and type(data.y) == "number" then
             self:spawn(data.item, math.floor(data.count), data.x, data.y, false, nil, type(data.data) == "table" and data.data or nil)
         end
     end
