@@ -136,6 +136,35 @@ function Tests.registry()
     for i = #MOD_ERRORS, errorsBefore + 1, -1 do table.remove(MOD_ERRORS, i) end
     for name, biome in pairs(BIOME_REGISTRY) do biome.ores, biome.spawns = saved[name].ores, saved[name].spawns end
 
+    -- An ore stays where it is when another ore(a mod's) comes before it in the list: its noise is seeded by its name
+    local Generator = require("world_utils.generator")
+    local alone = {{block = "CopperOre", minDepth = 0, threshold = 0.6}}
+    local after = {{block = "TestModOre", minDepth = 0, threshold = 2}, {block = "CopperOre", minDepth = 0, threshold = 0.6}}
+    local same, hits = true, 0
+    for tx = 0, 39 do
+        for ty = 0, 39 do
+            local a, b = Generator.ore(tx, ty, 10, 1234, alone), Generator.ore(tx, ty, 10, 1234, after)
+            same = same and a == b
+            hits = hits + (a ~= nil and 1 or 0)
+        end
+    end
+    check("an ore doesnt move when another comes before it", same and hits > 0, hits)
+
+    -- A mod's picture wins over the art set's, the last mod's over the others'(findArt)
+    local savedMods = MODS
+    love.filesystem.createDirectory("testArtA/art/icons")
+    love.filesystem.createDirectory("testArtB/art/icons")
+    love.filesystem.write("testArtA/art/icons/testArt.png", "x")
+    love.filesystem.write("testArtB/art/icons/testArt.png", "x")
+    MODS = {{name = "a", path = "testArtA/"}, {name = "b", path = "testArtB/"}}
+    check("the last mod's picture wins", findArt("icons/testArt.png") == "testArtB/art/icons/testArt.png", findArt("icons/testArt.png"))
+    local gameSkin = findArt("skins/player.png")
+    check("without a mod's picture the art set's is used", gameSkin == ART_FOLDER .. "skins/player.png" or gameSkin == "assets/art32/skins/player.png", gameSkin)
+    MODS = savedMods
+    for _, path in ipairs({"testArtA/art/icons/testArt.png", "testArtB/art/icons/testArt.png", "testArtA/art/icons", "testArtB/art/icons", "testArtA/art", "testArtB/art", "testArtA", "testArtB"}) do
+        love.filesystem.remove(path)
+    end
+
     -- Registering an item again replaces its recipes(a mod changing a game item), gear stacks to 1 by default
     local function countFor(list, field, name)
         local n = 0

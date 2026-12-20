@@ -89,11 +89,23 @@ function Generator.isCave(tx, ty, depth, seed, caves)
 end
 
 
-local function ore(tx, ty, depth, seed, ores)
+local function nameSalt(name)
+    -- A noise layer's spot from a name, so it stays put whatever else is in the list
+    local hash = 0
+    for i = 1, #name do
+        hash = (hash * 31 + name:byte(i)) % 100003
+    end
+    return 57.9 + hash * 0.013
+end
+
+
+function Generator.ore(tx, ty, depth, seed, ores)
     -- First ore of the biome whose noise is high enough here, nil for none. The biome's ores come from the ores
-    -- themselves(block.generates, see placeInBiomes in registry), their order seeds the noise
+    -- themselves(block.generates, see placeInBiomes in registry). Each ore's noise is seeded by its name, so adding or
+    -- removing an ore(a mod's) never moves the others; the order only decides who wins where two overlap
     for i, o in ipairs(ores) do
-        if depth >= o.minDepth and love.math.noise(tx * 0.21, ty * 0.21, offset(seed, 57.9 + (i - 1) * 13.1)) > o.threshold then
+        o.salt = o.salt or nameSalt(o.block)
+        if depth >= o.minDepth and love.math.noise(tx * 0.21, ty * 0.21, offset(seed, o.salt)) > o.threshold then
             return o.block
         end
     end
@@ -137,7 +149,7 @@ function Generator.tile(tx, ty, seed, bottomRow, settings)
             return biome.blocks.filler
         end
     end
-    return ore(tx, ty, depth, seed, biome.ores) or biome.blocks.stone
+    return Generator.ore(tx, ty, depth, seed, biome.ores) or biome.blocks.stone
 end
 
 return Generator

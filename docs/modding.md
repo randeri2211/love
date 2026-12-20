@@ -53,7 +53,8 @@ Armor sets are one call each: `registerArmorSet(name, {tint, pieces, tiers})`, s
 
 ## Art
 
-Pictures are looked up in the art set in use first, then in each mod's `art/` folder, then in `assets/art32`:
+Pictures are looked up in the mods' `art/` folders first (the last mod to load wins, mods load by folder name), then in
+the art set in use, then in `assets/art32`. So a mod can restyle anything the game draws:
 
 - `art/tiles/<tile>.png` and `art/icons/<icon>.png`: a block's `tile` and an item's `icon`. A new name gets a new cell.
   A name the game already has is drawn over the game's picture. Any size is stretched to a tile.

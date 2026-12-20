@@ -24,12 +24,14 @@ end
 
 
 function findArt(relative)
-    -- Where a picture is(relative to an art folder, "skins/player.png"): the art set in use, else a mod's
-    -- (mods/<mod>/art/<relative>, see MODS), else the 32 pixel art. nil when none has it
-    local paths = {ART_FOLDER .. relative}
-    for i, mod in ipairs(MODS) do
-        table.insert(paths, mod.path .. "art/" .. relative)
+    -- Where a picture is(relative to an art folder, "skins/player.png"): a mod's(mods/<mod>/art/<relative>, the last
+    -- mod to load first, see MODS), else the art set in use, else the 32 pixel art. nil when none has it
+    -- So what a player installs changes the game, like the sheets(see sheetWithOwnArt)
+    local paths = {}
+    for i = #MODS, 1, -1 do
+        table.insert(paths, MODS[i].path .. "art/" .. relative)
     end
+    table.insert(paths, ART_FOLDER .. relative)
     table.insert(paths, "assets/art32/" .. relative)
     for i, path in ipairs(paths) do
         if love.filesystem.getInfo(path, "file") ~= nil then

@@ -222,8 +222,8 @@ Several ores at different depths with different hardnesses. Copper, Iron, Gold, 
 
 - **Done: content says where it goes.** Besides recipes on items: an ore lists the biomes it generates in
   (`generates = {{biome, order, minDepth, threshold}}`) and an enemy where it spawns (`spawns = {{biome, where, weight,
-  group, time}}`); `placeInBiomes` (registry) adds them to each biome after loading. An ore's `order` keeps saved worlds
-  the same (it seeds the noise). A block names the panel it opens (`block.panel = "ui.chestPanel"`), the character
+  group, time}}`); `placeInBiomes` (registry) adds them to each biome after loading. An ore's `order` only decides who wins
+  where two overlap; its noise is seeded by its name, so a mod's ore never moves the game's. A block names the panel it opens (`block.panel = "ui.chestPanel"`), the character
   screen just opens it. A new tile or icon can be its own file, `assets/art*/tiles/<name>.png` or `icons/<name>.png`,
   added onto the sheet when the game loads (a file named after a sheet cell replaces it).
   Smaller ones: resistances, the character screen and "every resistance" bonuses read `Elements.LIST`; an item that

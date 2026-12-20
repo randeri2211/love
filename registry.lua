@@ -98,8 +98,8 @@ function placeInBiomes()
     -- the enemy(rawget, so a subclass doesnt take its parent's): block.generates = {{biome, order, minDepth, threshold}}
     -- and entity.spawns = {{biome, where, weight, group, time}}(see world_utils/generator and world_utils/spawner)
     -- A biome can still list its own(biome.ores, biome.spawns), these go with them
-    -- An ore's order is its place in the biome's list: where two ores would both be, the first wins, and it seeds the
-    -- ore's noise, so changing it moves that ore in the parts of saved worlds not visited yet. Without one it goes last
+    -- An ore's order is its place in the biome's list: where two ores would both be, the first wins. Its noise is seeded
+    -- by its name(see world_utils/generator), so the order never moves it. Without one it goes last
     for name, block in pairs(BLOCK_REGISTRY) do
         for i, entry in ipairs(type(block) == "table" and rawget(block, "generates") or {}) do
             local biome = BIOME_REGISTRY[entry.biome]
