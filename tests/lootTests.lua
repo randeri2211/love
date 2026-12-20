@@ -120,6 +120,44 @@ function Tests.registry()
         end
     end
     check("caves have ores and spawns", #(BIOME_REGISTRY.Caves.ores or {}) > 0 and #(BIOME_REGISTRY.Caves.spawns or {}) > 0)
+    -- A mod's broken spawn or ore entry is reported and left out, the game still starts(placeInBiomes again on copies)
+    local saved = {}
+    for name, biome in pairs(BIOME_REGISTRY) do saved[name] = {ores = biome.ores, spawns = biome.spawns}; biome.ores, biome.spawns = nil, nil end
+    local errorsBefore = #MOD_ERRORS
+    ENTITY_REGISTRY.TestBadSpawner = {spawns = {{biome = "Plains", weight = 3}, {biome = "Plains", weight = 1, time = "night"}}}
+    BLOCK_REGISTRY.TestBadOre = {generates = {{biome = "Plains", threshold = 0.5}, {biome = "Plains", minDepth = 3}}}
+    local placed, why = pcall(placeInBiomes)
+    check("a broken mod spawn or ore doesnt stop the game", placed, tostring(why))
+    check("they are reported", #MOD_ERRORS == errorsBefore + 3, #MOD_ERRORS - errorsBefore)
+    local ore
+    for i, o in ipairs(BIOME_REGISTRY.Plains.ores or {}) do if o.block == "TestBadOre" then ore = o end end
+    check("an ore without minDepth starts at the top", ore ~= nil and ore.minDepth == 0)
+    ENTITY_REGISTRY.TestBadSpawner, BLOCK_REGISTRY.TestBadOre = nil, nil
+    for i = #MOD_ERRORS, errorsBefore + 1, -1 do table.remove(MOD_ERRORS, i) end
+    for name, biome in pairs(BIOME_REGISTRY) do biome.ores, biome.spawns = saved[name].ores, saved[name].spawns end
+
+    -- Registering an item again replaces its recipes(a mod changing a game item), gear stacks to 1 by default
+    local function countFor(list, field, name)
+        local n = 0
+        for i, r in ipairs(list) do if (field == "output" and r.output or r.output.item) == name then n = n + 1 end end
+        return n
+    end
+    local oldItem, oldRecipes, oldProcesses = ITEM_REGISTRY.CopperBar, {}, {}
+    for i, r in ipairs(RECIPE_REGISTRY) do oldRecipes[i] = r end
+    for i, p in ipairs(PROCESS_REGISTRY) do oldProcesses[i] = p end
+    registerItem("CopperBar", {icon = oldItem.icon, recipes = {{station = "Forge", inputs = {{item = "Stone", count = 1}}, time = 1}}})
+    check("a mod's CopperBar replaces the game's smelting", countFor(PROCESS_REGISTRY, "process", "CopperBar") == 1)
+    local ids = true
+    for i, r in ipairs(RECIPE_REGISTRY) do ids = ids and r.id == i end
+    check("recipe ids stay in order", ids)
+    ITEM_REGISTRY.CopperBar = oldItem
+    for i = #RECIPE_REGISTRY, 1, -1 do RECIPE_REGISTRY[i] = nil end
+    for i, r in ipairs(oldRecipes) do RECIPE_REGISTRY[i] = r; r.id = i end
+    for i = #PROCESS_REGISTRY, 1, -1 do PROCESS_REGISTRY[i] = nil end
+    for i, p in ipairs(oldProcesses) do PROCESS_REGISTRY[i] = p end
+    registerItem("TestModTrinket", {trinket = true, icon = "core"})
+    check("a mod trinket stacks to 1 by default", require("items.items").maxStack("TestModTrinket") == 1)
+    ITEM_REGISTRY.TestModTrinket = nil
     -- Tool kinds say everything about themselves(see Tools.KINDS): a socket, a bench spot per part, a hold style
     local Tools = require "items.tools"
     for kind, def in pairs(Tools.KINDS) do

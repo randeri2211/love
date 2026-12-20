@@ -105,9 +105,12 @@ function placeInBiomes()
             local biome = BIOME_REGISTRY[entry.biome]
             if biome == nil then        -- A typo, or a biome from a mod that isnt there: reported, the rest goes on
                 modError("?", name, "generates in an unknown biome " .. tostring(entry.biome))
+            elseif type(entry.threshold) ~= "number" then
+                modError("?", name, "generates in " .. entry.biome .. " without a threshold(how rare it is, 0 to 1)")
             else
                 biome.ores = biome.ores or {}
-                table.insert(biome.ores, {block = name, order = entry.order, minDepth = entry.minDepth, threshold = entry.threshold})
+                table.insert(biome.ores, {block = name, order = entry.order, minDepth = entry.minDepth or 0,
+                    threshold = entry.threshold})
             end
         end
     end
@@ -116,6 +119,10 @@ function placeInBiomes()
             local biome = BIOME_REGISTRY[entry.biome]
             if biome == nil then
                 modError("?", name, "spawns in an unknown biome " .. tostring(entry.biome))
+            elseif entry.where ~= "surface" and entry.where ~= "cave" then
+                modError("?", name, "spawns in " .. entry.biome .. " without where = \"surface\" or \"cave\"")
+            elseif type(entry.weight) ~= "number" then
+                modError("?", name, "spawns in " .. entry.biome .. " without a weight(how often, against the others)")
             else
                 biome.spawns = biome.spawns or {}
                 table.insert(biome.spawns, {entity = name, where = entry.where, weight = entry.weight, group = entry.group,
@@ -160,6 +167,24 @@ function registerRune(runeName, rune)
 end
 
 
+local function removeRecipes(itemName)
+    -- Takes out the recipes and processes that make an item, for an item registered again(a mod replacing it)
+    for i = #RECIPE_REGISTRY, 1, -1 do
+        if RECIPE_REGISTRY[i].output == itemName then
+            table.remove(RECIPE_REGISTRY, i)
+        end
+    end
+    for i, recipe in ipairs(RECIPE_REGISTRY) do
+        recipe.id = i
+    end
+    for i = #PROCESS_REGISTRY, 1, -1 do
+        if PROCESS_REGISTRY[i].output.item == itemName then
+            table.remove(PROCESS_REGISTRY, i)
+        end
+    end
+end
+
+
 local function addRecipes(itemName, recipes)
     -- Puts the recipes written on an item in the index the stations read. A recipe is
     -- {station(nil for by hand), tier, category, inputs = {{item = name or group = name, count}...}, count(made, 1)}
@@ -182,7 +207,15 @@ end
 
 function registerItem(itemName, item)
     -- item.recipes are the ways to make it(see addRecipes), blocks pass theirs on through their item(items/blockItems)
+    -- Registering a name again replaces the item and its recipes(a mod changing a game item)
+    -- Gear is one piece a slot: a worn piece, a tool or an off hand item stacks to 1 unless it says otherwise
     item.name = itemName
+    if ITEM_REGISTRY[itemName] ~= nil then
+        removeRecipes(itemName)
+    end
+    if item.maxStack == nil and (item.tool ~= nil or item.offHand ~= nil or item.trinket or item.armor ~= nil) then
+        item.maxStack = 1
+    end
     ITEM_REGISTRY[itemName] = item
     addRecipes(itemName, item.recipes)
 end
