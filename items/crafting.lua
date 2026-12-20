@@ -120,15 +120,24 @@ local function listOrder(a, b)
 end
 
 
+local sorted, sortedCount = {}, -1     -- Every recipe in list order, sorted again only when recipes were added
+
 function Crafting.available(stations)
-    -- Recipes that can be made here: by hand, or at one of the stations(a set of names)
+    -- Recipes that can be made here: by hand, or at one of the stations(a set of names), in list order
+    if sortedCount ~= #RECIPE_REGISTRY then
+        sorted = {}
+        for i, recipe in ipairs(RECIPE_REGISTRY) do
+            sorted[i] = recipe
+        end
+        table.sort(sorted, listOrder)
+        sortedCount = #RECIPE_REGISTRY
+    end
     local list = {}
-    for i, recipe in ipairs(RECIPE_REGISTRY) do
+    for i, recipe in ipairs(sorted) do
         if recipe.station == nil or stations[recipe.station] then
             table.insert(list, recipe)
         end
     end
-    table.sort(list, listOrder)
     return list
 end
 

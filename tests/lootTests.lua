@@ -535,7 +535,13 @@ function Tests.echo()
     Lighting.at = function(x) local v = light[x] or 0 return v, v, v end
     love.graphics.circle = function(mode) if mode == "fill" then marks = marks + 1 end end
     local equip = equipment({})
-    with({player = {equipment = equip, body = body(0), isDead = function() return false end}}, function()
+    local stats = {strength = 0, intelligence = 0, wisdom = 0, concentration = 0, swiftness = 0, constitution = 0}
+    local wearer = {equipment = equip, stats = stats, body = body(0), isDead = function() return false end,
+        hpBar = {currentHP = 10, maxHP = 10, regen = 0}, manaBar = {currentMana = 10, maxMana = 10}, movement = {},
+        selfBuff = function() return 1 end, statuses = {}}
+    local combatStats = require "components.stats.combatStats"
+    wearer.combatStats = combatStats(wearer)
+    with({player = wearer}, function()
         local list = Enemies:new()
         list.enemies = {{body = body(5 * TILE_SIZE)}, {body = body(8 * TILE_SIZE)}, {body = body(40 * TILE_SIZE)},
             {body = body(3 * TILE_SIZE), dying = true}}
@@ -543,6 +549,7 @@ function Tests.echo()
         list:drawEcho()
         check("no marks without the charm", marks == 0)
         equip.trinket1 = {item = "EchoCharm", count = 1}
+        wearer.combatStats = combatStats(wearer)        -- Putting gear on recomputes the stats(see Entity:update)
         list:drawEcho()
         check("only near enemies in the dark are marked", marks == 1, marks)
     end)

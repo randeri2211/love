@@ -105,6 +105,7 @@ local function combatStats(entity)
     -- Shields(see items/offHands): a chance to block a whole hit, and a tome's mana shield(see Player:updateShield)
     combatStats.blockChance = math.min(bonus.block or 0, 0.75)
     combatStats.manaShield = entity.equipment and Equipments.manaShield(entity.equipment)
+    combatStats.echoSight = entity.equipment ~= nil and Equipments.has(entity.equipment, "echoSight")   -- Read every frame(see Enemies:drawEcho)
 
     -- Clamp values(negative stats can only lower values down to these minimums)
     combatStats.cooldownReduction = clampValue(combatStats.cooldownReduction, MIN_COOLDOWN_REDUCTION, MAX_COOLDOWN_REDUCTION)

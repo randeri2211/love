@@ -48,3 +48,40 @@ function MTransformer:GetModifiedPower(boneName, transformations)
 
     return realPowers
 end
+
+
+-- Same as love-bone's MSkeleton:Validate, except it clears every bone's children first and doesnt print: the original
+-- adds each bone to its parent's children again on every call, and animateable.lua validates after each bone it adds,
+-- so a body's update walked every bone many times over(about 300 visits for 9 bones)
+local MSkeleton = util.Meta.Skeleton
+function MSkeleton:Validate()
+    self.Valid = true
+    for _, bone in pairs(self.Bones) do
+        bone.Children = nil
+    end
+    for boneName, bone in pairs(self.Bones) do
+        local parentName = bone:GetParent()
+        if parentName then
+            if not self.Bones[parentName] then
+                print("Validation failed: Could not find parent '" .. parentName .. "' for bone '" .. boneName .. "'")
+                self.Valid = false
+                break
+            elseif parentName == boneName then
+                print("Validation failed: Bone '" .. parentName .. "' cannot be its own parent")
+                self.Valid = false
+                break
+            end
+            local parent = self.Bones[parentName]
+            parent.Children = parent.Children or {}
+            table.insert(parent.Children, boneName)
+        elseif boneName ~= util.SKELETON_ROOT_NAME then
+            print("Validation failed: No parent found for bone '" .. boneName .. "'")
+            self.Valid = false
+            break
+        end
+    end
+    if self.Valid then
+        self:BuildRenderOrder()
+    end
+    return self.Valid
+end

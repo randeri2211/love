@@ -18,7 +18,7 @@ local STAR_PARALLAX = 0.02  -- Stars are the furthest thing, they barely move
 local STAR_FIELD = 2048     -- Pixels before the star pattern repeats sideways
 local STAR_TOP = 0.65       -- Part of the screen height stars appear in, from the top
 
-local images = {}           -- Background images by path, loaded when first drawn
+local images = {}           -- Background images by name(backgrounds/<folder>/<file>.png), loaded when first drawn
 local quads = {}            -- A quad for each layer image, moved every frame instead of made
 local canvases = {}         -- Two screen canvases for the crossfade at a biome border
 local wallBatch = nil
@@ -33,17 +33,18 @@ end
 
 local function image(folder, file)
     -- A background image that repeats sideways and stretches its bottom row down
+    -- Kept by its name, so finding its file(a disk lookup) happens once, not every frame
     local relative = "backgrounds/" .. folder .. "/" .. file .. ".png"
-    local path = findArt(relative) or ART_FOLDER .. relative     -- A mod biome's from its own art
-    if images[path] == nil then
+    if images[relative] == nil then
+        local path = findArt(relative) or ART_FOLDER .. relative     -- A mod biome's from its own art
         local loaded = artImage(path)
         loaded:setWrap("repeat", "clamp")
         if file == "sky" then
             loaded:setFilter("linear", "linear")    -- A smooth gradient, not bands
         end
-        images[path] = loaded
+        images[relative] = loaded
     end
-    return images[path]
+    return images[relative]
 end
 
 

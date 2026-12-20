@@ -252,7 +252,7 @@ local function placeHeld(anim)
 end
 
 
-function Humanoid.face(anim, direction)
+local function applyFacing(anim, direction)
     -- The near hand and leg draw in front and the far ones behind the torso, darker
     local near, far
     if direction == "right" then
@@ -297,6 +297,14 @@ function Humanoid.face(anim, direction)
 end
 
 
+function Humanoid.face(anim, direction)
+    -- Turns the body to face direction("left" or "right"), only when it isnt already(this is asked every frame)
+    if direction ~= anim.facing then
+        applyFacing(anim, direction)
+    end
+end
+
+
 function Humanoid.setArmor(anim, slot, material)
     -- Wears a material's piece in an armor slot(see ARMOR_COVERS), nil takes it off. Only skinned bodies wear armor,
     -- a material without a sheet shows nothing
@@ -316,7 +324,7 @@ function Humanoid.setArmor(anim, slot, material)
         end
     end
     if anim.facing ~= nil then
-        Humanoid.face(anim, anim.facing)    -- Mirrored, shaded and layered like the body
+        applyFacing(anim, anim.facing)    -- Mirrored, shaded and layered like the body
     end
 end
 

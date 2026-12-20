@@ -111,6 +111,9 @@ function Equipments.defense(equipment)
 end
 
 
+local EFFECT_NUMBERS = {"castSpeed", "critChance", "critDamage", "hp", "hpRegen", "block"}    -- Plain numbers an effect can add(see Equipments.stats)
+
+
 function Equipments.stats(equipment)
     -- Stats every worn piece adds up to, by stat name, and what the effects add(castSpeed, crits, hp, hpRegen, block)
     local total = {}
@@ -127,7 +130,7 @@ function Equipments.stats(equipment)
             total[stat] = (total[stat] or 0) + amount
         end
         -- And the plain numbers an effect adds(hp, hpRegen and block from shields, see items/offHands)
-        for j, key in ipairs({"castSpeed", "critChance", "critDamage", "hp", "hpRegen", "block"}) do
+        for j, key in ipairs(EFFECT_NUMBERS) do
             if effect[key] ~= nil then
                 total[key] = (total[key] or 0) + effect[key]
             end

@@ -91,15 +91,18 @@ function ToolLook.sprite(name)
 end
 
 
+local WHITE = {1, 1, 1}     -- No tint, shared(tints are only read, never changed)
+
+
 local function spriteOf(partName)
     -- The part's own sprite untinted, or the plain sprite of its kind in the part's color
     if sprites[partName] ~= nil then
-        return partName, {1, 1, 1}
+        return partName, WHITE
     end
     local item = partName and ITEM_REGISTRY[partName]
     local part = item and item.part
     if part ~= nil and sprites[part.kind] ~= nil then
-        return part.kind, part.tint or {1, 1, 1}
+        return part.kind, part.tint or WHITE
     end
     return nil
 end
@@ -300,9 +303,9 @@ end
 local function ownOrPlain(name, kind, tint)
     -- A sprite and its color: the item's own sprite untinted, or the plain one of its kind in the item's color
     if sprites[name] ~= nil then
-        return {sprite = name, tint = {1, 1, 1}}
+        return {sprite = name, tint = WHITE}
     end
-    return {sprite = kind, tint = tint or {1, 1, 1}}
+    return {sprite = kind, tint = tint or WHITE}
 end
 
 
@@ -342,13 +345,19 @@ local function drawSprite(name, tint, x, y, size, whole)
 end
 
 
+local offHandIcons = {}     -- The picture each off hand item's icon shows, false when it has none, by item name
+
 function ToolLook.drawOffHandIcon(name, x, y, size)
     -- An off hand item's sprite as its icon, as big as fits a size x size square(a tome shut), false when it has none
-    local piece = ToolLook.offHand(name)
-    if piece == nil then
+    local shown = offHandIcons[name]
+    if shown == nil then
+        local piece = ToolLook.offHand(name)
+        shown = piece ~= nil and (piece.alt.tomeClosed or piece) or false
+        offHandIcons[name] = shown
+    end
+    if not shown then
         return false
     end
-    local shown = piece.alt.tomeClosed or piece
     drawSprite(shown.sprite, shown.tint, x, y, size)
     return true
 end

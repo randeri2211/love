@@ -14,6 +14,7 @@ local ICON = 32
 local PAD = 6
 local SCROLL_STEP = 40      -- Pixels per mouse wheel step
 local TEXT_LINES_H = 104    -- Window height taken by the title, the checkbox, the station line and the hint line
+local LAYOUT_INTERVAL = 0.25    -- Seconds between rebuilding the list(nearby stations and what the inventories hold)
 
 -- Colors
 local ROW_COLOR = {0.12, 0.11, 0.22, 1}
@@ -90,12 +91,19 @@ function CraftingPanel:update(x, y, w, h, holding)
     })
         local listW = w - 20
         local viewH = h - TEXT_LINES_H
-        local rows, listH = self:layout()
+        -- The list is rebuilt a few times a second or after a change here, not every frame
+        local now = love.timer.getTime()
+        if self.layoutRows == nil or now - self.layoutAt >= LAYOUT_INTERVAL then
+            self.layoutRows, self.layoutH = self:layout()
+            self.layoutAt = now
+        end
+        local rows, listH = self.layoutRows, self.layoutH
         self.scroll = math.max(0, math.min(self.scroll, listH - viewH))
 
         if Slab.CheckBox(self.craftableOnly, "Craftable only") then
             self.craftableOnly = not self.craftableOnly
             self.scroll = 0
+            self.layoutRows = nil       -- Rebuilt next frame
         end
 
         -- Which stations are in reach
@@ -158,6 +166,7 @@ function CraftingPanel:handleMouse(rows, ox, oy, listW, viewH, holding)
             times = math.max(1, math.floor(Items.maxStack(recipe.output) / recipe.count))
         end
         local made = Crafting.craft(self.owner, recipe, times)
+        self.layoutRows = nil       -- What can be made changed
         if made > 0 then
             self.message = string.format("Made %d %s", made * recipe.count, Items.displayName(recipe.output))
         end

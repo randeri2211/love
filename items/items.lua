@@ -74,6 +74,9 @@ function Items.displayName(name)
 end
 
 
+local WHITE = {1, 1, 1, 1}      -- An icon with no tint, shared(tints are only read)
+
+
 function Items.drawIcon(name, x, y, size, stack)
     -- Icon of an item in a size x size square, block items look like their block(ores with their nuggets)
     -- stack is optional, items can tint their icon from its data(a wand takes the color of its rod)
@@ -105,7 +108,7 @@ function Items.drawIcon(name, x, y, size, stack)
         local quad = ITEM_TILES[item.icon]
         local _, _, qw, qh = quad:getViewport()
         local r, g, b, a = love.graphics.getColor()
-        local tint = (stack ~= nil and stack.data ~= nil and item.stackTint ~= nil and item.stackTint(stack)) or item.tint or {1, 1, 1, 1}
+        local tint = (stack ~= nil and stack.data ~= nil and item.stackTint ~= nil and item.stackTint(stack)) or item.tint or WHITE
         love.graphics.setColor(r * tint[1], g * tint[2], b * tint[3], a * (tint[4] or 1))
         love.graphics.draw(ITEM_SHEET, quad, x, y, 0, size / qw, size / qh)
         love.graphics.setColor(r, g, b, a)

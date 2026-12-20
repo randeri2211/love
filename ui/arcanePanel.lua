@@ -46,21 +46,48 @@ local function spots(station)
 end
 
 
+local kindOrder = nil        -- Every tool kind in their order at the table, made the first time it is asked
+
 local function kindsInOrder()
     -- Every tool kind, in their order at the table
-    local list = {}
-    for kind, def in pairs(Tools.KINDS) do
-        table.insert(list, kind)
+    if kindOrder == nil then
+        kindOrder = {}
+        for kind, def in pairs(Tools.KINDS) do
+            table.insert(kindOrder, kind)
+        end
+        table.sort(kindOrder, function(a, b) return Tools.KINDS[a].order < Tools.KINDS[b].order end)
     end
-    table.sort(list, function(a, b) return Tools.KINDS[a].order < Tools.KINDS[b].order end)
-    return list
+    return kindOrder
+end
+
+
+function ArcanePanel:shown(station)
+    -- The tool the parts make and what it would do in the main hand(its effect lines), for showing only: made again
+    -- only when the parts or the kind change, not every frame. The tool taken out is always a new one(see shiftOut)
+    local same = self.shownKind == station.kind and self.shownParts ~= nil
+    local layout = Tools.LAYOUTS[station.kind]
+    for i = 1, #layout do
+        local name = station.inputs[i] and station.inputs[i].item or false
+        if same and self.shownParts[i] ~= name then
+            same = false
+        end
+    end
+    if not same then
+        self.shownKind, self.shownParts = station.kind, {}
+        for i = 1, #layout do
+            self.shownParts[i] = station.inputs[i] and station.inputs[i].item or false
+        end
+        self.shownTool = ArcaneTables.output(station)
+        self.shownLines = self.shownTool and Tools.effectLines(Tools.effect({mainHand = self.shownTool})) or nil
+    end
+    return self.shownTool, self.shownLines
 end
 
 
 function ArcanePanel:hoveredStack(block)
     -- What is in the slot under the mouse, the output shows what the parts would make
     if self.hovered == "output" then
-        return ArcaneTables.output(block.arcane)
+        return (self:shown(block.arcane))
     elseif self.hovered ~= nil then
         return block.arcane.inputs[self.hovered] or nil
     end
@@ -101,11 +128,11 @@ function ArcanePanel:update(x, y, w, h, block)
         end
 
         -- What the finished tool would do in the main hand
-        local tool = ArcaneTables.output(station)
+        local tool, lines = self:shown(station)
         if tool ~= nil then
             Slab.NewLine()
             Slab.Text(Items.stackName(tool), {Color = OUTPUT_EDGE})
-            for i, line in ipairs(Tools.effectLines(Tools.effect({mainHand = tool}))) do
+            for i, line in ipairs(lines) do
                 local color = line.good == true and GOOD_COLOR or (line.good == false and BAD_COLOR or HINT_COLOR)
                 Slab.Text(line.text, {Color = color})
             end
@@ -237,7 +264,7 @@ function ArcanePanel:draw(station, width)
     for i, spot in ipairs(list) do
         drawSlot(spot[1], spot[2], station.inputs[i], self.hovered == i and HOVER_EDGE or SLOT_EDGE, LABELS[layout[i]])
     end
-    local tool = ArcaneTables.output(station)
+    local tool = self:shown(station)
     drawSlot(OUTPUT_SPOT[1], OUTPUT_SPOT[2], tool, self.hovered == "output" and HOVER_EDGE or (tool and OUTPUT_EDGE or SLOT_EDGE), nil)
     love.graphics.pop()
 end

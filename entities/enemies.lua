@@ -1,6 +1,5 @@
 local Hud = require "ui.hud"
 local EnemyCasting = require "magic.enemyCasting"
-local Equipments = require "items.equipments"
 local Lighting = require "world_utils.lighting"
 
 local Enemies = {}
@@ -53,7 +52,7 @@ end
 function Enemies:drawEcho()
     -- While the player wears the Echo Charm: a ring growing out of every enemy near it that stands in the dark,
     -- drawn after the light so the dark doesnt hide it, fainter further away
-    if player == nil or player:isDead() or not Equipments.has(player.equipment, "echoSight") then
+    if player == nil or player:isDead() or not (player.combatStats and player.combatStats.echoSight) then
         return
     end
     local px, py = player.body:getWorldCenter()
