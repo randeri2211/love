@@ -123,7 +123,11 @@ function loadScene(worldName)
         local leftover
         player.equipment, leftover = Equipments.fromData(equipmentData)
         for i, stack in ipairs(leftover) do
-            Inventories.addStack(player.inventory, stack)     -- A piece that doesnt fit its slot anymore, with its data(a wand's parts)
+            -- A piece that doesnt fit its slot anymore, with its data(a wand's parts), at the feet when the bag is full
+            if Inventories.addStack(player.inventory, stack) > 0 and map ~= nil and map.drops ~= nil then
+                local x, y = player.body:getWorldCenter()
+                map.drops:spawn(stack.item, stack.count, x, y, false, nil, stack.data)
+            end
         end
         player.statsDirty = true    -- The armor adds to the stats
     end
