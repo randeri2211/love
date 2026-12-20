@@ -828,6 +828,19 @@ function Tests.shiftClick()
     local ok2, moved2 = pcall(function() return require("ui.scribePanel").shiftIn({}, {slot = false}, gone) end)
     check("nor at the Scribe's Desk", ok2 and (moved2 or 0) == 0, tostring(moved2))
 
+    -- A wand shift-clicked at an Arcane Table that has parts in it stays put with a hint, it isnt equipped instead
+    local ArcaneTables = require "items.arcaneTables"
+    local tableBlock = setmetatable({name = "ArcaneTable", arcane = ArcaneTables.new()}, {__index = BLOCK_REGISTRY.ArcaneTable})
+    tableBlock.arcane.inputs[1] = {item = "OakRod", count = 1}
+    screen.block = tableBlock
+    for i = 1, owner.inventory.size do slots[i] = false end
+    owner.equipment.mainHand = false
+    local busyWand = Tools.build("Wand", {"PineRod", "WoodenCore", "WoodenMote"})
+    slots[back] = busyWand
+    screen:shiftClick(owner.inventory, back)
+    check("a wand at a busy Arcane Table isnt equipped", not owner.equipment.mainHand and slots[back] == busyWand)
+    screen.block = nil
+
     -- Crafting checks the station is still in reach itself(the list is only rebuilt a few times a second)
     local Crafting = require "items.crafting"
     local recipe

@@ -158,14 +158,19 @@ end
 
 function ArcanePanel:shiftIn(block, stack)
     -- Shift+click from the inventory(see CharacterScreen:shiftClick): a part into the first empty slot it fits, a
-    -- whole tool taken apart when the slots are empty. Returns how many went in
+    -- whole tool taken apart when the slots are empty. Returns how many went in, and true when the table answered for
+    -- it even though nothing went in(a tool while parts are in the slots: the hint says why, it isnt equipped instead)
     local station = block.arcane
     local item = ITEM_REGISTRY[stack.item]
     if item == nil then
         return 0
     elseif item.tool ~= nil then
-        local left = ArcaneTables.clickOutput(station, Items.copy(stack, 1))
-        return left == nil and 1 or 0
+        local left, hint = ArcaneTables.clickOutput(station, Items.copy(stack, 1))
+        if left ~= nil then
+            self.hint = hint
+            return 0, true
+        end
+        return 1
     end
     for i = 1, #station.inputs do
         if not station.inputs[i] and Tools.fits(station.kind, i, stack.item) then

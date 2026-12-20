@@ -468,8 +468,9 @@ end
 
 function CharacterScreen:shiftClick(inventory, index)
     -- Sends a slot's stack where it most likely goes, the first of: an open chest(or back from it), an open station's
-    -- slots(its panel's shiftIn(block, stack), which takes what it can and returns how many), the character(gear,
-    -- see Equipments.slotFor), the other part of the inventory(the hotbar to the rest, the rest to the hotbar)
+    -- slots(its panel's shiftIn(block, stack), which takes what it can and returns how many, and true when it answered
+    -- for the stack even though nothing moved), the character(gear, see Equipments.slotFor), the other part of the
+    -- inventory(the hotbar to the rest, the rest to the hotbar)
     local slot = inventory.slots[index]
     if not slot then
         return
@@ -482,10 +483,12 @@ function CharacterScreen:shiftClick(inventory, index)
     end
     local panel = self:blockPanel()
     if panel ~= nil and panel.shiftIn ~= nil then
-        local moved = panel:shiftIn(self.block, slot)
+        local moved, handled = panel:shiftIn(self.block, slot)
         if moved > 0 then
             slot.count = slot.count - moved
             inventory.slots[index] = slot.count > 0 and slot or false
+            return
+        elseif handled then
             return
         end
     end
