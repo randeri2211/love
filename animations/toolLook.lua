@@ -46,12 +46,17 @@ local function carve(data)
 end
 
 
-local function ownSprites(data)
+local function ownSprites(data, sheetPath)
     -- A sprite can be a file of its own, tools/<sprite name>.png(WoodenCore.png) in the art set, a mod's art or the
     -- 32 pixel art(see findArt): it is drawn over its place on the sheet, so one part is edited or added without the
     -- packed sheet. A file bigger than its place is cut to it, from the top left
+    -- The 32 pixel art's files only go over its own sheet, an art set with a tools.png of its own keeps its sprites
+    local own32 = sheetPath == "assets/art32/tools.png"
     for name, s in pairs(sprites) do
         local path = findArt("tools/" .. name .. ".png")
+        if path ~= nil and not own32 and path:sub(1, #"assets/art32/") == "assets/art32/" then
+            path = nil
+        end
         if path ~= nil then
             local picture = love.image.newImageData(path)
             local pw, ph = picture:getDimensions()
@@ -78,7 +83,7 @@ function ToolLook.image()
             path = "assets/art32/tools.png"
         end
         sheet = artImage(path, function(data)
-            ownSprites(data)
+            ownSprites(data, path)
             carve(data)
         end)
     end
