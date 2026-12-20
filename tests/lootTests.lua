@@ -158,6 +158,11 @@ function Tests.registry()
     registerItem("TestModTrinket", {trinket = true, icon = "core"})
     check("a mod trinket stacks to 1 by default", require("items.items").maxStack("TestModTrinket") == 1)
     ITEM_REGISTRY.TestModTrinket = nil
+    -- A mod item whose icon has no picture(a typo) draws the "?" instead of crashing every screen
+    registerItem("TestTypoIcon", {icon = "noSuchIcon"})
+    local drew, drawWhy = pcall(require("items.items").drawIcon, "TestTypoIcon", 0, 0, 32)
+    check("an item with a missing icon draws without crashing", drew, tostring(drawWhy))
+    ITEM_REGISTRY.TestTypoIcon = nil
     -- Tool kinds say everything about themselves(see Tools.KINDS): a socket, a bench spot per part, a hold style
     local Tools = require "items.tools"
     for kind, def in pairs(Tools.KINDS) do

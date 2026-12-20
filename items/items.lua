@@ -81,7 +81,9 @@ function Items.drawIcon(name, x, y, size, stack)
     -- Icon of an item in a size x size square, block items look like their block(ores with their nuggets)
     -- stack is optional, items can tint their icon from its data(a wand takes the color of its rod)
     local item = ITEM_REGISTRY[name]
-    if item == nil then
+    -- An item that doesnt exist, or whose icon or tile has no picture(a typo in a mod), shows the "?" instead
+    if item == nil or (item.icon ~= nil and ITEM_TILES[item.icon] == nil)
+            or (item.icon == nil and item.block == nil and item.tile ~= nil and BLOCK_TILES[item.tile] == nil) then
         love.graphics.draw(BLOCK_IMG.FALLBACK, x, y, 0, size / BLOCK_IMG.FALLBACK:getWidth(), size / BLOCK_IMG.FALLBACK:getHeight())
         return
     end
