@@ -94,7 +94,7 @@ end
 
 function Processing:load(data)
     Block.load(self, data)
-    local function stack(s) return type(s) == "table" and s or false end
+    local stack = require("items.inventories").stackFromData     -- Items that dont exist anymore are dropped
     self.input, self.fuel, self.output = stack(data.input), stack(data.fuel), stack(data.output)
     self.progress, self.burn = data.progress or 0, data.burn or 0
 end

@@ -26,7 +26,8 @@ end
 
 local function acceptsBlank(stack)
     -- Anything a spell can be bound to(item.bindsInto, see items/scrolls)
-    if ITEM_REGISTRY[stack.item].bindsInto == nil then
+    local item = ITEM_REGISTRY[stack.item]
+    if item == nil or item.bindsInto == nil then
         return false, "Only Blank Scrolls go here"
     end
     return true

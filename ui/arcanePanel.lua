@@ -161,7 +161,9 @@ function ArcanePanel:shiftIn(block, stack)
     -- whole tool taken apart when the slots are empty. Returns how many went in
     local station = block.arcane
     local item = ITEM_REGISTRY[stack.item]
-    if item.tool ~= nil then
+    if item == nil then
+        return 0
+    elseif item.tool ~= nil then
         local left = ArcaneTables.clickOutput(station, Items.copy(stack, 1))
         return left == nil and 1 or 0
     end

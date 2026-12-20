@@ -288,7 +288,7 @@ end
 
 function SpellTurret:load(data)
     Block.load(self, data)
-    self.scroll = type(data.scroll) == "table" and data.scroll or false
+    self.scroll = require("items.inventories").stackFromData(data.scroll)     -- Dropped when its item doesnt exist anymore
     self.aim = data.aim == "weakest" and "weakest" or "nearest"
 end
 

@@ -790,6 +790,19 @@ function Tests.shiftClick()
     check("wood goes in the fuel", forge.fuel and forge.fuel.item == "OakWood" and not slots[back + 1])
     check("what the forge cant use stays with the player", Inventories.count(owner.inventory, "Stone") == 3)
     screen.block = nil
+
+    -- An item from a mod that was removed: a station's slots drop it when loading, the screens dont crash on one
+    local gone = {item = "RemovedModItem", count = 4}
+    local loaded = setmetatable({name = "Forge"}, {__index = BLOCK_REGISTRY.Forge})
+    loaded:load({input = gone, fuel = {item = "OakWood", count = 3}, output = false})
+    check("a station drops an item that doesnt exist anymore", loaded.input == false and loaded.fuel and loaded.fuel.count == 3)
+    local desk = setmetatable({name = "ScribesDesk"}, {__index = BLOCK_REGISTRY.ScribesDesk})
+    desk:load({slot = gone})
+    check("so does the Scribe's Desk", desk.slot == false)
+    local ok1, moved1 = pcall(function() return require("ui.arcanePanel").shiftIn({}, {arcane = require("items.arcaneTables").new()}, gone) end)
+    check("shift-clicking a missing item at the Arcane Table doesnt crash", ok1 and moved1 == 0, tostring(moved1))
+    local ok2, moved2 = pcall(function() return require("ui.scribePanel").shiftIn({}, {slot = false}, gone) end)
+    check("nor at the Scribe's Desk", ok2 and (moved2 or 0) == 0, tostring(moved2))
 end
 
 

@@ -155,6 +155,20 @@ function Inventories.toData(inventory)
 end
 
 
+function Inventories.stackFromData(slot)
+    -- A saved stack as it loads, false when its item doesnt exist anymore(a removed mod), a tool's parts dont, or it
+    -- isnt a stack at all. The count is kept inside the stack size. Inventories and station slots load through this
+    slot = Items.renameOld(slot)
+    if type(slot) ~= "table" or ITEM_REGISTRY[slot.item] == nil or type(slot.count) ~= "number" then
+        return false
+    end
+    if ITEM_REGISTRY[slot.item].tool ~= nil and not Tools.isValid(slot) then
+        return false
+    end
+    return Items.copy(slot, math.max(1, math.min(Items.maxStack(slot.item), math.floor(slot.count))))
+end
+
+
 function Inventories.fromData(data, size)
     -- Items that dont exist anymore are dropped, counts are kept inside the stack size
     -- size is how many slots it has(a chest), the player inventory by default
@@ -168,13 +182,9 @@ function Inventories.fromData(data, size)
         if i > inventory.size then
             break
         end
-        slot = Items.renameOld(slot)
-        if type(slot) == "table" and ITEM_REGISTRY[slot.item] ~= nil and type(slot.count) == "number" then
-            local count = math.max(1, math.min(Items.maxStack(slot.item), math.floor(slot.count)))
-            -- Tools whose parts dont exist anymore are dropped too
-            if ITEM_REGISTRY[slot.item].tool == nil or Tools.isValid(slot) then
-                inventory.slots[i] = Items.copy(slot, count)
-            end
+        local stack = Inventories.stackFromData(slot)
+        if stack then
+            inventory.slots[i] = stack
         end
     end
     return inventory

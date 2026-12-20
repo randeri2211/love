@@ -70,7 +70,7 @@ end
 
 function ScribesDesk:load(data)
     Block.load(self, data)
-    self.slot = type(data.slot) == "table" and data.slot or false
+    self.slot = require("items.inventories").stackFromData(data.slot)     -- Dropped when its item doesnt exist anymore
 end
 
 
