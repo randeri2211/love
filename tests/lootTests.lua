@@ -150,7 +150,7 @@ function Tests.registry()
     end
     check("an ore doesnt move when another comes before it", same and hits > 0, hits)
 
-    -- A mod's picture wins over the art set's, the last mod's over the others'(findArt)
+    -- A mod's picture wins over the game's, the last mod's over the others'(findArt)
     local savedMods = MODS
     love.filesystem.createDirectory("testArtA/art/icons")
     love.filesystem.createDirectory("testArtB/art/icons")
@@ -159,7 +159,7 @@ function Tests.registry()
     MODS = {{name = "a", path = "testArtA/"}, {name = "b", path = "testArtB/"}}
     check("the last mod's picture wins", findArt("icons/testArt.png") == "testArtB/art/icons/testArt.png", findArt("icons/testArt.png"))
     local gameSkin = findArt("skins/player.png")
-    check("without a mod's picture the art set's is used", gameSkin == ART_FOLDER .. "skins/player.png" or gameSkin == "assets/art32/skins/player.png", gameSkin)
+    check("without a mod's picture the game's is used", gameSkin == ART_FOLDER .. "skins/player.png", gameSkin)
     MODS = savedMods
     for _, path in ipairs({"testArtA/art/icons/testArt.png", "testArtB/art/icons/testArt.png", "testArtA/art/icons", "testArtB/art/icons", "testArtA/art", "testArtB/art", "testArtA", "testArtB"}) do
         love.filesystem.remove(path)
@@ -204,7 +204,7 @@ function Tests.registry()
         check(kind .. " kind complete", item ~= nil and item.hold == def.hold and #def.sockets == #def.parts
             and #def.bench.spots == #def.parts and (def.hold == "wand" or def.hold == "staff"))
     end
-    -- Art is found in the art set, the mods or the 32 pixel art(see findArt), a missing picture is nil
+    -- Art is found in the mods or the game's art(see findArt), a missing picture is nil
     check("art found", findArt("skins/player.png") ~= nil and findArt("skins/noSuchSkin.png") == nil)
     -- A wand part can be a file of its own over the tools sheet(see ToolLook ownSprites)
     check("tools sheet loads with its own sprites", findArt("tools/WoodenCore.png") ~= nil

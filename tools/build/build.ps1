@@ -77,9 +77,6 @@ function Set-ExeIcon($exeFile, $icoFile) {
 }
 
 if (-not (Test-Path (Join-Path $LoveFolder "love.exe"))) { throw "No love.exe in $LoveFolder, pass -LoveFolder" }
-if (-not (Test-Path (Join-Path $root "assets\art32_selected"))) {
-    Write-Warning "No assets\art32_selected here, the build uses the committed art32"
-}
 
 # 1. Copy the game files
 if (Test-Path $work) { Remove-Item $work -Recurse -Force }

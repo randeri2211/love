@@ -1,19 +1,11 @@
 # Art
 
-The game's pixel art lives in two folders with the same files and the same layout:
+The game's pixel art lives in one folder, `assets/art32/`: 32 art pixels to a tile, drawn 1 screen pixel per art
+pixel. Edit it in place (git keeps the history). Skins, armor and wand parts are finer, 64 to a tile.
 
-- `assets/art32/` is the art in use: 32 art pixels to a tile, drawn 1 screen pixel per art pixel.
-- `assets/art16/` is the 16 pixel art kept to compare against (drawn at 2x, it looks the same size in game).
-
-`ART_PIXELS` in `constants.lua` picks the folder (32 or 16), restart the game after changing it.
-The 32 folder started as the 16 art with every pixel doubled, so it looks identical until something is redrawn.
-Keep one pixel size for everything that is drawn at once: 16 art next to 32 art stands out.
-
-The UI font (`assets/pixelFont.png`) is not part of this, it stays the same in both.
+The UI font (`assets/pixelFont.png`) is not part of this.
 
 ## Layouts
-
-Every number below is for the 32 folder, the 16 folder is half of each.
 
 | File | Layout |
 |---|---|

@@ -10,8 +10,8 @@ once the models are downloaded.
    (Flux Redux) decide how it looks.
 3. The image is shrunk back to 32 pixels, **every tile is put on one shared palette** (that is what makes them one set),
    and tiles that arent full squares get the transparency of the current tile.
-4. The result is a copy of the art folder, `assets/art32_<theme>/`, with the new `blocks.png`. Start the game with
-   `--theme=<theme>` to use it.
+4. The result is a copy of the art folder, `assets/art32_<theme>/`, with the new `blocks.png`. The game doesnt load
+   it: copy the pieces you keep into `assets/art32` by hand, then delete the folder.
 
 ## Setup (done once)
 - ComfyUI portable in `D:/ComfyUI/ComfyUI_windows_portable`, with the `ComfyUI-GGUF` custom node.

@@ -15,27 +15,20 @@ SCREEN_X  = 1920
 SCREEN_Y  = 1080
 
 TILE_SIZE = 32
--- Art pixels per tile: the art in assets/art32 is drawn 32 pixels to a tile, assets/art16 is the 16 pixel art kept to
--- compare. Every sheet is laid out the same in both, ART_UNIT times bigger, and drawn ART_SCREEN screen pixels a pixel
+-- Art pixels per tile: the art, assets/art32, is drawn 32 pixels to a tile. Every sheet is laid out like the 16 pixel
+-- layout, ART_UNIT times bigger, and drawn ART_SCREEN screen pixels a pixel
 ART_PIXELS = 32
--- Started with --art16 or --art32(the Stream Deck launch key) the game uses that art without editing this
 -- Started with --bench it runs the performance benchmark and quits(see benchmark.lua)
--- Started with --theme=<name> it uses a generated art set, assets/art<pixels>_<name>(see tools/artgen), when it exists
--- Without one it uses the art picked in the art selector(../art-selector), assets/art<pixels>_selected, when there is
--- one, --theme=current starts it with the original art
 -- Started with --loot-graph it writes the item graph data and quits(see tools/lootGraph/dump.lua)
 BENCHMARK = false
 LOOT_GRAPH = false
 RUN_TESTS = false               -- --test runs tests/lootTests and quits
 BALANCE_REPORT = false          -- --balance prints tests/balanceReport and quits
-ART_THEME = "selected"
 for _, a in ipairs(arg or {}) do
-    ART_PIXELS = tonumber(a:match("^%-%-art(%d+)$")) or ART_PIXELS
     BENCHMARK = BENCHMARK or a == "--bench"
     LOOT_GRAPH = LOOT_GRAPH or a == "--loot-graph"
     RUN_TESTS = RUN_TESTS or a == "--test"
     BALANCE_REPORT = BALANCE_REPORT or a == "--balance"
-    ART_THEME = a:match("^%-%-theme=([%w_%-]+)$") or ART_THEME
 end
 -- A build for testers(see tools/build) has a release.lua next to main.lua, every development tool is off in it
 -- It returns the build's version: the day and commit it was built from, "+changes" when there were uncommitted changes
@@ -60,10 +53,7 @@ if RELEASE then
     RUN_TESTS = false
     BALANCE_REPORT = false
 end
-ART_FOLDER = "assets/art" .. ART_PIXELS .. "/"
-if ART_THEME ~= nil and love.filesystem.getInfo("assets/art" .. ART_PIXELS .. "_" .. ART_THEME, "directory") ~= nil then
-    ART_FOLDER = "assets/art" .. ART_PIXELS .. "_" .. ART_THEME .. "/"
-end
+ART_FOLDER = "assets/art32/"     -- The game's art, the one art folder
 ART_UNIT = ART_PIXELS / 16          -- Art pixels for every pixel of the 16 pixel layout(cells, pivots, anchors)
 ART_SCREEN = TILE_SIZE / ART_PIXELS -- Screen pixels per art pixel
 TILES_PER_METER = 1

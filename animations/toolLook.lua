@@ -21,7 +21,7 @@ ToolLook.RIM = 1.5      -- Sprite pixels of shadow around a hole, the rod's edge
 local function carve(data)
     -- Every rod with a hole where each core sits, a little smaller than the core and with a shadowed rim, so a core
     -- drawn behind the rod shows through it like a set stone(see ToolLook.pieces). Done on the sheet as it is read,
-    -- so every art set gets the holes without drawing them
+    -- so a rod's picture(a mod's too) gets the hole without drawing it
     local radius = ToolSprites.KINDS.core.w * ToolSprites.DETAIL / 2 - ToolLook.HOLE
     for name, s in pairs(sprites) do
         for _, key in ipairs({"core", "core2"}) do
@@ -46,17 +46,12 @@ local function carve(data)
 end
 
 
-local function ownSprites(data, sheetPath)
-    -- A sprite can be a file of its own, tools/<sprite name>.png(WoodenCore.png) in the art set, a mod's art or the
-    -- 32 pixel art(see findArt): it is drawn over its place on the sheet, so one part is edited or added without the
-    -- packed sheet. A file bigger than its place is cut to it, from the top left
-    -- The 32 pixel art's files only go over its own sheet, an art set with a tools.png of its own keeps its sprites
-    local own32 = sheetPath == "assets/art32/tools.png"
+local function ownSprites(data)
+    -- A sprite can be a file of its own, tools/<sprite name>.png(WoodenCore.png) in the game's art or a mod's(see
+    -- findArt): it is drawn over its place on the sheet, so one part is edited or added without the packed sheet.
+    -- A file bigger than its place is cut to it, from the top left
     for name, s in pairs(sprites) do
         local path = findArt("tools/" .. name .. ".png")
-        if path ~= nil and not own32 and path:sub(1, #"assets/art32/") == "assets/art32/" then
-            path = nil
-        end
         if path ~= nil then
             local picture = love.image.newImageData(path)
             local pw, ph = picture:getDimensions()
@@ -75,15 +70,11 @@ end
 
 
 function ToolLook.image()
-    -- The art set's tools.png, or the current art's when the set has none(the 16 pixel art has none), with the
-    -- sprites that are files of their own drawn over it(see ownSprites) and the rods' core holes cut(see carve)
+    -- The game's tools.png, with the sprites that are files of their own drawn over it(see ownSprites) and the rods'
+    -- core holes cut(see carve)
     if sheet == nil then
-        local path = ART_FOLDER .. "tools.png"
-        if love.filesystem.getInfo(path) == nil then
-            path = "assets/art32/tools.png"
-        end
-        sheet = artImage(path, function(data)
-            ownSprites(data, path)
+        sheet = artImage(ART_FOLDER .. "tools.png", function(data)
+            ownSprites(data)
             carve(data)
         end)
     end

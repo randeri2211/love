@@ -263,14 +263,14 @@ The off hand holds **one** of: a second wand, a **focus** (spell augmentations),
 - **The body** is slim and rounded (`animations/skinSheet.lua`): a round 8x8 head, a torso tapering from the shoulders
   to the waist, thin arms with rounded shoulders and hands, long legs ending in a foot. Skins are drawn at single art
   pixels, not 2x2 blocks. This is the style going forward.
-- **Skins and armor are drawn by `tools/skinart`** (`lovec tools/skinart <game folder> [art32_selected ...]`), from
+- **Skins and armor are drawn by `tools/skinart`** (`lovec tools/skinart <game folder>`, into `assets/art32`), from
   smooth shapes with a palette per skin or material. Hand edited skins (`HAND_EDITED`, the player) are kept.
 - **Armor shows on the body** (`Humanoid.setArmor`, through `showEquipment`): each material has a sheet
   (`assets/art*/armor/<material>.png`): one row of the five cells the slots use (helmet head, chest torso and
   shoulder, legs leg, boots leg), each a part's cell 2 layout pixels bigger on every side (`skinSheet.armor`)
-  so pieces can stand out of the body. `armor/armor_template.png` in art32_selected shows the body in each cell. The helmet covers the head (face open), the chestplate the
+  so pieces can stand out of the body. `armor/armor_template.png` shows the body in each cell. The helmet covers the head (face open), the chestplate the
   torso down past the belt (the hips too) with shoulder pieces, the leggings the thighs and shins, the boots the ankles and feet.
-- **Skins and armor are 64 art pixels a tile** (`Humanoid.PIXELS`), whatever art set the blocks use, like the tool
+- **Skins and armor are 64 art pixels a tile** (`Humanoid.PIXELS`), finer than the blocks, like the tool
   sprites. The skin maker draws every folder's sheets at that size; a hand edited skin painted smaller is enlarged by
   whole pixels. Armor gets a rim light, inner shadows, creases where plates meet and a texture per material (pitted
   bone, hammered copper, brushed iron).
@@ -286,12 +286,13 @@ their arm.
 - **The main item is in the right arm** (a right handed body): facing right it is behind the body, the off hand item
   in front.
 - **Wands and staves are put together from their parts** (`animations/toolLook`): every rod, core and mote has its
-  own sprite on `tools.png` (64 to a tile in every art set, finer than the world: the art set's own sheet, or the
-  placeholders in `assets/art32`). Each rod is a whole wand or staff with a mount for its core (a cage for two on a
+  own sprite on `tools.png` (64 to a tile, finer than the world; the storybook parts). One sprite can be a file of its
+  own, `tools/<sprite name>.png` beside the sheet, drawn over its place (`ToolLook` ownSprites): the five glyph cores
+  are in `assets/art32/tools/`, and are also their own inventory icons. Each rod is a whole wand or staff with a mount for its core (a cage for two on a
   large rod) and marks sockets for its cores and the orbit of its mote (`animations/toolSprites`), so any part fits
   any rod. A wand's head has a style of its own: Oak and Cactus grow tendrils round the core, Pine and the horn hold
   it in a crown of prongs. A hole is cut into the rod where each core sits as the sheet loads, and cores draw behind
-  the rod, so the mount's rim holds them like a set stone (`ToolLook`, any art set). The mote circles the core while held, in front of the rod half the way round and behind it the other
+  the rod, so the mount's rim holds them like a set stone (`ToolLook`). The mote circles the core while held, in front of the rod half the way round and behind it the other
   half (`ToolLook.orbit`, `Humanoid.updateHeld`), and sits still in front of it on the icon. A part with no sprite of
   its own uses the plain one of its kind in its color. A built tool's inventory icon is the same parts, turned to
   point up and right. Placeholders come from `tools/partart` (run `lovec tools/partart <game folder>`), generated art

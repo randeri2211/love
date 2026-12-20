@@ -50,7 +50,7 @@ def make():
                 hp[x, y] = MANA + (90,)
     icon.alpha_composite(halo); icon.alpha_composite(glyphs)
     # The orb itself, from the table's art, in the middle
-    orb = Image.open("assets/art32_selected/machines/infusionTable.png").convert("RGBA").crop(ORB_BOX)
+    orb = Image.open("assets/art32/machines/infusionTable.png").convert("RGBA").crop(ORB_BOX)
     op = orb.load()
     for y in range(orb.height):                 # Only the orb, not the stand under it
         for x in range(orb.width):

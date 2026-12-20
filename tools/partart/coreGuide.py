@@ -8,7 +8,7 @@ from PIL import Image, ImageDraw
 
 GAME = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 CORES = ["WoodenCore", "CopperCore", "IronCore", "GoldCore", "SlimeCore"]
-SHEET = os.path.join(GAME, "assets", "art32_storybook_twilight_a", "tools.png")
+SHEET = os.path.join(GAME, "assets", "art32", "tools.png")
 LAYOUT = os.path.join(GAME, "tools", "partart", "layout.txt")
 OUT = os.path.join(GAME, "tools", "artgen", "out", "core_templates", "guide.png")
 # Where each rod's cores sit, in its own sprite pixels(animations/toolSprites: the core socket along the rod's line,

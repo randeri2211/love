@@ -10,7 +10,7 @@ local ToolSprites = {}
 -- The shapes below are in design pixels, 32 a tile. The sheet has DETAIL sprite pixels for every design pixel, so tools
 -- are drawn finer than the world(64 a tile) while the shapes and sockets stay easy to write
 ToolSprites.DETAIL = 2
-ToolSprites.PIXELS = 32 * ToolSprites.DETAIL    -- Sprite pixels a tile, whatever art set the rest of the game uses
+ToolSprites.PIXELS = 32 * ToolSprites.DETAIL    -- Sprite pixels a tile, twice the blocks'
 ToolSprites.SHEET_W = 72 * ToolSprites.DETAIL   -- Sprites are packed in rows this wide(see pack)
 
 -- The shape every core and mote of a kind shares, so any of them fits any rod's socket, and the shape of each off hand

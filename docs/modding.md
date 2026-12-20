@@ -22,7 +22,7 @@ mods/myMod/
   biomes/       registerBiome(...)
   structures/   registerStructure(...)
   items/        registerItem(...), registerArmorSet(...)
-  art/          pictures, laid out like an art set (assets/art32)
+  art/          pictures, laid out like the game's art (assets/art32)
 ```
 
 - **Load order:** kind by kind. All the game's blocks load, then every mod's blocks, then the game's entities, then every
@@ -54,7 +54,7 @@ Armor sets are one call each: `registerArmorSet(name, {tint, pieces, tiers})`, s
 ## Art
 
 Pictures are looked up in the mods' `art/` folders first (the last mod to load wins, mods load by folder name), then in
-the art set in use, then in `assets/art32`. So a mod can restyle anything the game draws:
+the game's `assets/art32`. So a mod can restyle anything the game draws:
 
 - `art/tiles/<tile>.png` and `art/icons/<icon>.png`: a block's `tile` and an item's `icon`. A new name gets a new cell.
   A name the game already has is drawn over the game's picture. Any size is stretched to a tile.

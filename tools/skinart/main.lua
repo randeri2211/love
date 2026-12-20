@@ -1,8 +1,7 @@
 -- Skin maker: draws every humanoid skin(the player, the apprentice mage, the skeleton and the zombies) into
--- assets/art16/skins and assets/art32/skins, laid out like animations/skinSheet, with the template sheet
--- Run from the game folder: lovec tools/skinart <full path of the game folder> [extra art folder ...]
--- Extra art folders(art32_selected, a theme) get them too, so a layout change reaches every set. Every folder gets
--- the same sheets, 64 pixels a tile(see Humanoid.PIXELS)
+-- assets/art32/skins, laid out like animations/skinSheet, with the template sheet, and the armor into assets/art32/armor
+-- Run from the game folder: lovec tools/skinart <full path of the game folder>
+-- The sheets are 64 pixels a tile(see Humanoid.PIXELS)
 -- Each part is a smooth shape worked out per art pixel(u, v are a pixel's middle in layout pixels), so curves are
 -- as round as the art allows, then edged inside with a dark outline
 
@@ -764,13 +763,10 @@ end
 
 
 function love.load()
-    local folders = {GAME .. "/assets/art16/", GAME .. "/assets/art32/"}
-    for i = 3, #arg do
-        table.insert(folders, GAME .. "/assets/" .. arg[i] .. "/")
-    end
+    local folders = {GAME .. "/assets/art32/"}
     local edited = {}
     for _, name in ipairs(HAND_EDITED) do
-        local image = read(GAME .. "/assets/art32_selected/" .. name .. ".png")
+        local image = read(GAME .. "/assets/art32/" .. name .. ".png")
         local width = (name:match("^armor/") and LAYOUT.armor.size[1] or LAYOUT.size[1]) * K
         edited[name] = image and enlarged(image, width)
     end
@@ -786,10 +782,8 @@ function love.load()
         for material in pairs(ARMOR) do
             write(folder .. "armor/" .. material .. ".png", edited["armor/" .. material] or draw(nil, K, material))
         end
-        if folder:match("art32_selected/$") then
-            -- The guide to paint armor over, only where sheets are painted
-            write(folder .. "armor/armor_template.png", armorTemplate(edited["skins/player"] or draw("player", K)))
-        end
+        -- The guide to paint armor over
+        write(folder .. "armor/armor_template.png", armorTemplate(edited["skins/player"] or draw("player", K)))
         print("Wrote the skins and the armor into " .. folder)
     end
     love.event.quit()

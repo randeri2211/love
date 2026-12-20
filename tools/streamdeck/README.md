@@ -21,7 +21,7 @@ Stream Deck keys for working on the game. The game listens on `127.0.0.1:27615` 
   | `key j` | Presses a game key, so every key in `keys.lua` and the debug keys work |
 
 - **Game readout**: shows FPS, position, enemy count, time, level, HP, mana, physics bodies or god mode. It can run a command when pressed (a God readout with `god` is a toggle that shows its state).
-- **Launch game**: starts the game with the 32 or 16 pixel art (`--art32` / `--art16`).
+- **Launch game**: starts the game (the `--art32` / `--art16` it passes are left from when there were two art folders, the game ignores them).
 - **Open art**: opens an art sheet in LibreSprite.
 
 A new command goes in `COMMANDS` in `devLink.lua`, the plugin needs no change.

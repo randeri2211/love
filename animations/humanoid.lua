@@ -12,7 +12,7 @@ local Humanoid = {}
 Humanoid.BONES = {"head", "torso", "right_hand", "left_hand", "right_forearm", "left_forearm", "right_leg", "left_leg"}
 Humanoid.FOREARM_OF = {right_hand = "right_forearm", left_hand = "left_forearm"}
 
--- Skins and armor are 64 art pixels to a tile whatever art set the rest of the game uses, like the tool sprites,
+-- Skins and armor are 64 art pixels to a tile, twice the blocks', like the tool sprites,
 -- so a character can carry finer detail than the blocks
 Humanoid.PIXELS = 64
 Humanoid.UNIT = Humanoid.PIXELS / 16    -- Art pixels for every pixel of the 16 pixel layout
@@ -74,7 +74,7 @@ end
 
 
 local function armorImage(material)
-    -- The art set's armor sheet of a material, a mod's, or the 32 pixel art's(see findArt), none when no one has it
+    -- A material's armor sheet, a mod's or the game's(see findArt), none when no one has it
     if armorSheets[material] == nil then
         local path = findArt("armor/" .. material:lower() .. ".png")
         armorSheets[material] = path ~= nil and artImage(path) or false
