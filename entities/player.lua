@@ -566,8 +566,9 @@ function Player:damage(damage, power, kind, source)
         return
     end
     -- A shield can block the whole hit, then the mana shield takes what is left after armor(see updateShield)
+    -- Only a hit from someone is blocked: a burn or poison tick and a lightning chain have no source
     local combat = self.combatStats
-    if combat and (combat.blockChance or 0) > 0 and damage > 0 and love.math.random() < combat.blockChance then
+    if source ~= nil and combat and (combat.blockChance or 0) > 0 and damage > 0 and love.math.random() < combat.blockChance then
         local x, y = self.body:getWorldCenter()
         Popups.add("Blocked", x, y - PLAYER_HEIGHT * 0.75, BLOCK_COLOR)
         return

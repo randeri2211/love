@@ -398,11 +398,15 @@ function Tests.offHand()
     Popups.add = function(text) table.insert(shown, text) end
     love.math.random = function() return 0 end
     local hp = shielded.hpBar.currentHP
-    shielded:damage(30)
+    local attacker = {}
+    shielded:damage(30, nil, nil, attacker)
     check("a blocked hit does no damage", shielded.hpBar.currentHP == hp)
     check("a blocked hit shows Blocked", #shown == 1 and shown[1] == "Blocked", shown[1])
+    shielded:damage(5, nil, "Poison")
+    check("a poison or burn tick(no one hitting) is never blocked", shielded.hpBar.currentHP < hp and #shown == 1, #shown)
+    hp = shielded.hpBar.currentHP
     love.math.random = function() return 0.99 end
-    shielded:damage(30)
+    shielded:damage(30, nil, nil, attacker)
     check("an unblocked hit lands", shielded.hpBar.currentHP < hp)
     check("an unblocked hit shows nothing", #shown == 1)
     love.math.random = realRandom
