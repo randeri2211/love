@@ -85,3 +85,77 @@ function MSkeleton:Validate()
     end
     return self.Valid
 end
+
+
+-- Same as love-bone's MActor:GetAttachmentRenderOrder, except it keeps the list it sorted and gives it again while
+-- nothing it was sorted by changed: the same attachments, the same layers(bone layer + attachment offset), the same
+-- flip and the same bone order. The original built and sorted a new list on every draw, for every body on screen
+local MActor = util.Meta.Actor
+local originalRenderOrder = MActor.GetAttachmentRenderOrder
+
+local function renderOrderStill(actor, cached)
+    -- True when the kept list is what the original would build now
+    local skeleton = actor:GetSkeleton()
+    local transformer = actor:GetTransformer()
+    if cached.boneOrder ~= skeleton.RenderOrder or cached.flipH ~= transformer.FlipH or cached.flipV ~= transformer.FlipV then
+        return false
+    end
+    local count = 0
+    for i = 1, #cached.boneOrder do
+        local list = actor.Attachments[cached.boneOrder[i]]
+        if list ~= nil then
+            for _ in pairs(list) do
+                count = count + 1
+            end
+        end
+    end
+    if count ~= #cached.list then
+        return false
+    end
+    for i = 1, #cached.list do
+        local entry = cached.list[i]
+        local bone = skeleton:GetBone(entry[1])
+        local attachment = actor:GetAttachment(entry[1], entry[2])
+        if bone == nil or attachment == nil or bone:GetLayer() + attachment:GetLayerOffset() ~= entry[3] then
+            return false
+        end
+    end
+    return true
+end
+
+function MActor:GetAttachmentRenderOrder()
+    local cached = self.keptRenderOrder
+    if cached == nil or not renderOrderStill(self, cached) then
+        local transformer = self:GetTransformer()
+        cached = {list = originalRenderOrder(self), boneOrder = self:GetSkeleton().RenderOrder,
+            flipH = transformer.FlipH, flipV = transformer.FlipV}
+        self.keptRenderOrder = cached
+    end
+    return cached.list
+end
+
+
+-- Same as love-bone's MActor:DrawAttachment, except it keeps the color in locals instead of a new table per attachment
+function MActor:DrawAttachment(transformed, boneName, attachName)
+    local r, g, b, a = love.graphics.getColor()
+    local boneData = transformed[boneName]
+    local attachment = self:GetAttachment(boneName, attachName)
+    local vis = attachment:GetVisual()
+    if not vis then
+        print("Invalid attachment:", boneName, attachName)
+        return
+    end
+    love.graphics.push()
+    -- Bone Transformations
+    love.graphics.translate(unpack(boneData.translation))
+    love.graphics.rotate(boneData.rotation)
+    love.graphics.scale(unpack(boneData.scale))
+    -- Attachment Transformations
+    love.graphics.translate(attachment:GetTranslation())
+    love.graphics.rotate(attachment:GetRotation())
+    love.graphics.scale(attachment:GetScale())
+    love.graphics.setColor(attachment:GetColor())
+    vis:Draw()
+    love.graphics.pop()
+    love.graphics.setColor(r, g, b, a)
+end

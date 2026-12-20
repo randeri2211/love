@@ -82,12 +82,13 @@ function Equipments.effects(equipment)
 end
 
 
-function Equipments.has(equipment, key)
+function Equipments.has(equipment, key, effects)
     -- True when anything worn has an effect with this flag on(echoSight, see Enemies:drawEcho)
+    -- effects is Equipments.effects(equipment) when the caller has it already(see combatStats)
     if equipment == nil then
         return false
     end
-    for i, effect in ipairs(Equipments.effects(equipment)) do
+    for i, effect in ipairs(effects or Equipments.effects(equipment)) do
         if effect[key] then
             return true
         end
@@ -96,7 +97,7 @@ function Equipments.has(equipment, key)
 end
 
 
-function Equipments.defense(equipment)
+function Equipments.defense(equipment, effects)
     local total = 0
     for i, slot in ipairs(ARMOR_SLOTS) do
         local stack = equipment[slot.name]
@@ -104,7 +105,7 @@ function Equipments.defense(equipment)
             total = total + ITEM_REGISTRY[stack.item].armor.defense
         end
     end
-    for i, effect in ipairs(Equipments.effects(equipment)) do
+    for i, effect in ipairs(effects or Equipments.effects(equipment)) do
         total = total + (effect.defense or 0)
     end
     return total
@@ -114,7 +115,7 @@ end
 local EFFECT_NUMBERS = {"castSpeed", "critChance", "critDamage", "hp", "hpRegen", "block"}    -- Plain numbers an effect can add(see Equipments.stats)
 
 
-function Equipments.stats(equipment)
+function Equipments.stats(equipment, effects)
     -- Stats every worn piece adds up to, by stat name, and what the effects add(castSpeed, crits, hp, hpRegen, block)
     local total = {}
     for i, slot in ipairs(ARMOR_SLOTS) do
@@ -125,7 +126,7 @@ function Equipments.stats(equipment)
             end
         end
     end
-    for i, effect in ipairs(Equipments.effects(equipment)) do
+    for i, effect in ipairs(effects or Equipments.effects(equipment)) do
         for stat, amount in pairs(effect.stats or {}) do
             total[stat] = (total[stat] or 0) + amount
         end
@@ -140,13 +141,13 @@ function Equipments.stats(equipment)
 end
 
 
-function Equipments.casting(equipment)
+function Equipments.casting(equipment, effects)
     -- What the effects do to casting: mana cost and cooldown multipliers, complexity and mana regen added,
     -- and every spell modifier(see Spell:shoot)
     -- and what the gear does when something happens(events, see magic/gearEvents)
     local casting = {manaCost = 1, cooldown = 1, complexity = 0, manaRegen = 0, castSlots = 0, spells = {},
         events = GearEvents.empty()}
-    for i, effect in ipairs(Equipments.effects(equipment)) do
+    for i, effect in ipairs(effects or Equipments.effects(equipment)) do
         GearEvents.collect(casting.events, effect)
         casting.manaCost = casting.manaCost * (effect.manaCost or 1)
         casting.cooldown = casting.cooldown * (effect.cooldown or 1)
@@ -161,12 +162,12 @@ function Equipments.casting(equipment)
 end
 
 
-function Equipments.manaShield(equipment)
+function Equipments.manaShield(equipment, effects)
     -- The mana shield worn({max, rate, cost}, a tome's, see Player:updateShield), nil without one
     if equipment == nil then
         return nil
     end
-    for i, effect in ipairs(Equipments.effects(equipment)) do
+    for i, effect in ipairs(effects or Equipments.effects(equipment)) do
         if effect.manaShield ~= nil then
             return effect.manaShield
         end
@@ -185,7 +186,7 @@ function Equipments.damageReduction(defense)
 end
 
 
-function Equipments.resistances(equipment)
+function Equipments.resistances(equipment, effects)
     -- Element resistances every worn piece adds up to, by element name(armor.resist)
     local total = {}
     for i, slot in ipairs(ARMOR_SLOTS) do
@@ -196,7 +197,7 @@ function Equipments.resistances(equipment)
             end
         end
     end
-    for i, effect in ipairs(Equipments.effects(equipment)) do
+    for i, effect in ipairs(effects or Equipments.effects(equipment)) do
         for element, amount in pairs(effect.resist or {}) do
             total[element] = (total[element] or 0) + amount
         end

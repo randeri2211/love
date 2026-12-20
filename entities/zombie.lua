@@ -271,7 +271,7 @@ function Zombie:updateAnimation(dt, walking)
         local x, y = self.body:getWorldCenter()
         Humanoid.place(self.anim, x, y, self.height)
     end
-    self.anim.actor:Update(dt)
+    self.poseStale = true       -- The bones are worked out when it is drawn, so one off screen costs nothing(see draw)
 end
 
 
@@ -370,6 +370,12 @@ end
 
 
 function Zombie:draw()
+    -- Enemies:draw only draws the ones on screen. Nothing else reads the bones, so working them out here instead of in
+    -- updateAnimation gives the same picture
+    if self.poseStale then
+        self.anim.actor:Update(0)
+        self.poseStale = false
+    end
     self.anim.actor:Draw()
 end
 

@@ -49,6 +49,7 @@ function Statuses.apply(entity, values, source)
             most = math.min(most, FREEZE_IMMUNE_SLOW)
         end
         local wasFrozen = frost.slow >= 1
+        local before = frost.slow
         frost.slow = math.min(most, math.max(frost.slow, slow))
         frost.shatter = math.max(frost.shatter or 0, (values.frostShatter or 0) * resisted)
         -- A full freeze isnt made longer by hitting it again, so it always ends
@@ -56,7 +57,9 @@ function Statuses.apply(entity, values, source)
             frost.time = math.max(frost.time or 0, values.frostTime)
         end
         statuses.frost = frost
-        entity.statsDirty = true    -- Its speed comes from the combat stats
+        if frost.slow ~= before then
+            entity.statsDirty = true    -- Its speed comes from the combat stats, only the slow changes it
+        end
     end
 end
 

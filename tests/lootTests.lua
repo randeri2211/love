@@ -975,8 +975,98 @@ function Tests.enemyArmor()
 end
 
 
+function Tests.speedups()
+    section = "speed-ups"
+    local function same(a, b)
+        -- Deep compare of plain tables(numbers, strings, booleans, nested tables)
+        if type(a) ~= "table" or type(b) ~= "table" then
+            return a == b
+        end
+        for k, v in pairs(a) do if not same(v, b[k]) then return false end end
+        for k, v in pairs(b) do if a[k] == nil then return false end end
+        return true
+    end
+
+    -- The gear helpers give the same with a ready effect list as without(combatStats builds it once)
+    local Zombie = require "entities.zombie"
+    local guard = setmetatable({wears = {set = "Bone", chance = 1, drop = 0}}, {__index = Zombie})
+    guard:rollArmor()
+    local worn = equipment({})
+    for i, slot in ipairs(ARMOR_SLOTS) do worn[slot.name] = guard.equipment[slot.name] end
+    local trinket, offHand
+    for name, item in pairs(ITEM_REGISTRY) do
+        if type(item) == "table" and item.effect ~= nil then
+            if item.trinket and trinket == nil then trinket = name end
+            if item.offHand ~= nil and offHand == nil then offHand = name end
+        end
+    end
+    worn[ACCESSORY_SLOTS[1].name] = trinket and {item = trinket, count = 1} or false
+    worn.offHand = offHand and {item = offHand, count = 1} or false
+    local effects = Equipments.effects(worn)
+    check("the test gear has effects", #effects >= 2, #effects)
+    check("stats are the same", same(Equipments.stats(worn), Equipments.stats(worn, effects)))
+    check("defense is the same", Equipments.defense(worn) == Equipments.defense(worn, effects))
+    check("resistances are the same", same(Equipments.resistances(worn), Equipments.resistances(worn, effects)))
+    check("the mana shield is the same", Equipments.manaShield(worn) == Equipments.manaShield(worn, effects))
+    check("flags are the same", Equipments.has(worn, "echoSight") == Equipments.has(worn, "echoSight", effects))
+    local a, b = Equipments.casting(worn), Equipments.casting(worn, effects)
+    check("casting is the same", a.manaCost == b.manaCost and a.cooldown == b.cooldown and a.complexity == b.complexity
+        and a.manaRegen == b.manaRegen and a.castSlots == b.castSlots and #a.spells == #b.spells)
+
+    -- A Frost hit marks the stats to recompute only when it changes the slow
+    local Statuses = require "magic.statuses"
+    local Elements = require "magic.elements"
+    local target = {statuses = {}, damageReduction = function() return 0 end}
+    local values = Elements.valuesFor({Frost = 1})
+    Statuses.apply(target, values)
+    check("the first Frost hit marks the stats", target.statsDirty == true)
+    target.statsDirty = false
+    Statuses.apply(target, values)
+    check("the same slow again doesnt", target.statsDirty == false)
+    Statuses.apply(target, Elements.valuesFor({Frost = 2}))
+    check("a stronger slow does", target.statsDirty == true)
+
+    -- A body's kept draw order is what a fresh sort gives, after its layers or flip change
+    local Humanoid = require "animations.humanoid"
+    local actor = Humanoid.build(PLAYER_WIDTH, PLAYER_HEIGHT, PLAYER_SKIN).actor
+    local function names(list)
+        local out = {}
+        for i, entry in ipairs(list) do out[i] = entry[1] .. "/" .. entry[2] .. "/" .. entry[3] end
+        return table.concat(out, ",")
+    end
+    local function fresh()
+        local kept = actor.keptRenderOrder
+        actor.keptRenderOrder = nil
+        local list = names(actor:GetAttachmentRenderOrder())
+        actor.keptRenderOrder = kept
+        return list
+    end
+    local first = actor:GetAttachmentRenderOrder()
+    check("nothing changed, the same list is given", rawequal(first, actor:GetAttachmentRenderOrder()))
+    local boneName, attachName = first[1][1], first[1][2]
+    actor:GetAttachment(boneName, attachName):SetLayerOffset(100)
+    check("after a layer change it matches a fresh sort", names(actor:GetAttachmentRenderOrder()) == fresh())
+    actor:GetTransformer().FlipH = not actor:GetTransformer().FlipH
+    check("after a flip it matches a fresh sort", names(actor:GetAttachmentRenderOrder()) == fresh())
+
+    -- An enemy works out its bones when it is drawn, the same as working them out in its update
+    local body = Humanoid.build(PLAYER_WIDTH, PLAYER_HEIGHT, PLAYER_SKIN)
+    local fake = setmetatable({anim = body, poseStale = true}, {__index = Zombie})
+    body.actor:GetTransformer():GetRoot().translation = {40, 30}
+    local canvas = love.graphics.newCanvas(8, 8)
+    love.graphics.setCanvas(canvas)
+    fake:draw()
+    love.graphics.setCanvas()
+    local drawn = body.actor:GetTransformer().TransformWorld
+    local x1 = drawn and drawn[first[1][1]] and drawn[first[1][1]].translation[1]
+    body.actor:Update(0)
+    local x2 = body.actor:GetTransformer().TransformWorld[first[1][1]].translation[1]
+    check("drawing works out the bones", fake.poseStale == false and x1 ~= nil and x1 == x2, tostring(x1) .. " " .. tostring(x2))
+end
+
+
 function Tests.run()
-    for _, name in ipairs({"registry", "chests", "drops", "sets", "accessories", "offHand", "rods", "events", "echo", "poses", "origins", "toolLook", "graph", "shiftClick", "enemyArmor"}) do
+    for _, name in ipairs({"registry", "chests", "drops", "sets", "accessories", "offHand", "rods", "events", "echo", "poses", "origins", "toolLook", "graph", "shiftClick", "enemyArmor", "speedups"}) do
         local ok, err = pcall(Tests[name])
         if not ok then
             table.insert(failed, name .. ": crashed: " .. tostring(err))

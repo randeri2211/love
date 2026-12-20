@@ -20,7 +20,8 @@ local function combatStats(entity)
 
     -- The stats it works with: its own plus what its worn armor adds
     local stats = {}
-    local bonus = entity.equipment and Equipments.stats(entity.equipment) or {}
+    local effects = entity.equipment and Equipments.effects(entity.equipment)     -- Worked out once for all of them below
+    local bonus = entity.equipment and Equipments.stats(entity.equipment, effects) or {}
     for stat, value in pairs(entity.stats) do
         stats[stat] = value + (bonus[stat] or 0)
     end
@@ -28,7 +29,7 @@ local function combatStats(entity)
     combatStats.statBonus = bonus
 
     -- Armor defense blocks part of every hit(see Entity:damage), Strength makes the worn armor give more of it
-    local armorDefense = entity.equipment and Equipments.defense(entity.equipment) or 0
+    local armorDefense = entity.equipment and Equipments.defense(entity.equipment, effects) or 0
     combatStats.defense = armorDefense * math.max(0, 1 + STRENGTH_ARMOR * stats.strength)
     combatStats.damageReduction = Equipments.damageReduction(combatStats.defense)
     combatStats.touchScale = math.max(0, 1 + STRENGTH_TOUCH * stats.strength)  -- A creature's touch(see Entity:touchDamage)
@@ -36,7 +37,7 @@ local function combatStats(entity)
     -- Element resistances: its own(entity.resistances) plus its armor, each blocks its element like defense blocks the rest
     combatStats.resistances = {}
     combatStats.resistReduction = {}
-    local worn = entity.equipment and Equipments.resistances(entity.equipment) or {}
+    local worn = entity.equipment and Equipments.resistances(entity.equipment, effects) or {}
     for i, info in ipairs(Elements.LIST) do
         local element = info.name
         local value = (entity.resistances and entity.resistances[element] or 0) + (worn[element] or 0)
@@ -104,8 +105,8 @@ local function combatStats(entity)
 
     -- Shields(see items/offHands): a chance to block a whole hit, and a tome's mana shield(see Player:updateShield)
     combatStats.blockChance = math.min(bonus.block or 0, 0.75)
-    combatStats.manaShield = entity.equipment and Equipments.manaShield(entity.equipment)
-    combatStats.echoSight = entity.equipment ~= nil and Equipments.has(entity.equipment, "echoSight")   -- Read every frame(see Enemies:drawEcho)
+    combatStats.manaShield = entity.equipment and Equipments.manaShield(entity.equipment, effects)
+    combatStats.echoSight = entity.equipment ~= nil and Equipments.has(entity.equipment, "echoSight", effects)   -- Read every frame(see Enemies:drawEcho)
 
     -- Clamp values(negative stats can only lower values down to these minimums)
     combatStats.cooldownReduction = clampValue(combatStats.cooldownReduction, MIN_COOLDOWN_REDUCTION, MAX_COOLDOWN_REDUCTION)
@@ -120,7 +121,7 @@ local function combatStats(entity)
     -- What every spell gets multiplied by, the stats and the wand or staff together
     -- Spells(Spell:getDamage, getCooldown, getManaCost) and the character screen both read these
     -- Trinkets, the focus and set bonuses change casting too(see Equipments.casting)
-    local casting = entity.equipment and Equipments.casting(entity.equipment) or {manaCost = 1, cooldown = 1, complexity = 0, manaRegen = 0, castSlots = 0, spells = {}}
+    local casting = entity.equipment and Equipments.casting(entity.equipment, effects) or {manaCost = 1, cooldown = 1, complexity = 0, manaRegen = 0, castSlots = 0, spells = {}}
     combatStats.castSlots = casting.castSlots     -- Casts it can run at once past the first(see magic/playerCasting)
     combatStats.gearEvents = casting.events       -- What the gear does on a hit, a kill or being hurt(see magic/gearEvents)
     combatStats.spellMods = casting.spells      -- Changes to the spells cast, by form(see Spell:shoot)
