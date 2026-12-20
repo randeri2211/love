@@ -129,6 +129,9 @@ function Tests.registry()
     end
     -- Art is found in the art set, the mods or the 32 pixel art(see findArt), a missing picture is nil
     check("art found", findArt("skins/player.png") ~= nil and findArt("skins/noSuchSkin.png") == nil)
+    -- A wand part can be a file of its own over the tools sheet(see ToolLook ownSprites)
+    check("tools sheet loads with its own sprites", findArt("tools/WoodenCore.png") ~= nil
+        and pcall(require("animations.toolLook").image))
     -- Fuel and binding are item fields, not names(see items/processing and items/scrolls)
     local Processing = require "items.processing"
     check("wood burns", Processing.fuel("OakWood") == WOOD_FUEL and Processing.fuel("Stone") == nil)

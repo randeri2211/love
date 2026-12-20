@@ -27,14 +27,15 @@ ToolSprites.KINDS = {
 -- Rods each have their own shape: line is the middle of the stick({x, y} points, straight between them) and thick is
 -- how far it reaches to each side({x, half thickness} points), both in sprite pixels. grip, core and core2 are
 -- where along it the hand holds it and where its cores sit, the sockets follow the line there(see pack), head is where
--- its head ends(the staff's cage). orbit is how wide its mote circles({along, across}, half sizes) around the core, or
+-- its head ends(the staff's cage). orbit is the ring its mote circles round the rod({along, across}: across how far over and under the rod it goes, along how far it
+-- leans toward the head, times ToolLook.ORBIT_TILT) at the core, or
 -- around the middle of both cores on a staff
 -- A wand: a pommel and grip on the left, the shaft thinning to its head. A staff: held near its head, the long end down
 -- A wand rod's style is how its head holds its core(see tools/partart mount), and sets where along it the core sits:
 -- tendrils that grow round it, prongs gripping it at the tip, a ring, or a setting partway along the stick
 local WAND_CORE = {tendrils = 26, prongs = 26, ring = 24, set = 20}
-local WAND = {w = 32, h = 11, grip = 5, style = "tendrils", head = 30, orbit = {6, 4.5}}
-local STAFF = {w = 64, h = 15, grip = 47, core = 52, core2 = 60, head = 64, orbit = {9.5, 6}}
+local WAND = {w = 32, h = 11, grip = 5, style = "tendrils", head = 30, orbit = {6, 8}}      -- Clear of the head
+local STAFF = {w = 64, h = 15, grip = 47, core = 52, core2 = 60, head = 64, orbit = {9.5, 10}}
 ToolSprites.RODS = {
     -- Wooden and cactus wands grow tendrils round their core, pine and horn hold it in a metal crown of prongs
     rod = {line = {{0, 5.5}, {32, 5.5}}, thick = {{0, 1.4}, {32, 0.8}}},

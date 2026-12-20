@@ -68,14 +68,15 @@ local CORES = {
     {name = "Gold", tint = {1, 0.84, 0.3, 1}, digCap = 31, complexity = 15, bar = "GoldBar", tier = 4},
 }
 for i, core in ipairs(CORES) do
-    registerItem(core.name .. "Core", {displayName = core.name .. " Core", icon = "core", tint = core.tint,
+    -- spriteIcon: its icon is its sprite on the tools sheet(see ToolLook.drawPartIcon), icon is for when it has none
+    registerItem(core.name .. "Core", {displayName = core.name .. " Core", icon = "core", tint = core.tint, spriteIcon = true,
         recipes = madeOf(core, core.bar and 4 or 6),
         part = {kind = "core", digCap = core.digCap, bonus = {complexity = core.complexity}}})
 end
 
 -- The Slime Core, a rare slime drop(see entities/slime) between copper and iron: the spells of the main circle fall
 -- in an arc and bounce once more, like a slime(the spells they trigger dont)
-registerItem("SlimeCore", {displayName = "Slime Core", icon = "core", tint = {0.45, 0.9, 0.45, 1},
+registerItem("SlimeCore", {displayName = "Slime Core", icon = "core", tint = {0.45, 0.9, 0.45, 1}, spriteIcon = true,
     part = {kind = "core", digCap = 23, bonus = {complexity = 7},
         spells = {
             {form = "Bullet", param = "gravityScale", add = 1, main = true},

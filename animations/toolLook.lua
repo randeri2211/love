@@ -46,15 +46,41 @@ local function carve(data)
 end
 
 
+local function ownSprites(data)
+    -- A sprite can be a file of its own, tools/<sprite name>.png(WoodenCore.png) in the art set, a mod's art or the
+    -- 32 pixel art(see findArt): it is drawn over its place on the sheet, so one part is edited or added without the
+    -- packed sheet. A file bigger than its place is cut to it, from the top left
+    for name, s in pairs(sprites) do
+        local path = findArt("tools/" .. name .. ".png")
+        if path ~= nil then
+            local picture = love.image.newImageData(path)
+            local pw, ph = picture:getDimensions()
+            for y = 0, s.h - 1 do
+                for x = 0, s.w - 1 do
+                    if x < pw and y < ph then
+                        data:setPixel(s.x + x, s.y + y, picture:getPixel(x, y))
+                    else
+                        data:setPixel(s.x + x, s.y + y, 0, 0, 0, 0)
+                    end
+                end
+            end
+        end
+    end
+end
+
+
 function ToolLook.image()
     -- The art set's tools.png, or the current art's when the set has none(the 16 pixel art has none), with the
-    -- rods' core holes cut(see carve)
+    -- sprites that are files of their own drawn over it(see ownSprites) and the rods' core holes cut(see carve)
     if sheet == nil then
         local path = ART_FOLDER .. "tools.png"
         if love.filesystem.getInfo(path) == nil then
             path = "assets/art32/tools.png"
         end
-        sheet = artImage(path, carve)
+        sheet = artImage(path, function(data)
+            ownSprites(data)
+            carve(data)
+        end)
     end
     return sheet
 end
@@ -81,16 +107,17 @@ end
 
 
 ToolLook.ORBIT_SPEED = 2.5          -- Radians a second a mote goes around its orbit
-ToolLook.ORBIT_REST = math.pi * 0.3     -- Where on its orbit a mote is drawn still(an icon): in front, toward the head
+ToolLook.ORBIT_REST = math.pi * 0.7     -- Where on its orbit a mote is drawn still(a wand being built): in front, above
+ToolLook.ORBIT_TILT = 0.3           -- How much of its along reach the ring leans toward the head as it comes round the front
 
 
 function ToolLook.orbit(piece, angle)
     -- Where a mote is at angle on its orbit, in sprite pixels from the grip like piece.x and piece.y, and whether it
-    -- is in front of the rod. The orbit is a ring around the rod seen from the side: across it in front of the rod,
-    -- back across it behind
+    -- is in front of the rod. The orbit is a ring around the rod, at right angles to it, seen from the side: the mote
+    -- goes over the rod in front of it and back under it behind, the ring tilted a little so it reads as one
     local o = piece.orbit
     local front = math.sin(angle) > 0
-    return o.x + o.along * math.cos(angle), o.y + o.across * math.sin(angle), front
+    return o.x + o.along * ToolLook.ORBIT_TILT * math.sin(angle), o.y + o.across * math.cos(angle), front
 end
 
 
@@ -161,12 +188,40 @@ local function drawPieces(pieces, x, y)
 end
 
 
+local function splitMote(pieces)
+    -- The pieces without the mote, and the mote(nil for a tool without one)
+    local base, mote = {}, nil
+    for i, p in ipairs(pieces) do
+        if p.orbit ~= nil then
+            mote = p
+        else
+            table.insert(base, p)
+        end
+    end
+    return base, mote
+end
+
+
 local function iconCanvas(stack, pieces)
-    -- The tool drawn once, turned to point up and right, at one canvas pixel a sprite pixel so it stays pixel art
+    -- The tool without its mote drawn once, turned to point up and right, at one canvas pixel a sprite pixel so it
+    -- stays pixel art. The box is big enough for the mote anywhere on its orbit, it is drawn over it live(see drawIcon)
+    -- Returns the canvas and the middle of the box, in sprite pixels from the grip
     local key = stack.item .. ":" .. table.concat(stack.data.parts, ",")
     if icons[key] == nil then
-        local minX, minY, maxX, maxY = bounds(pieces)
+        local base, mote = splitMote(pieces)
+        local all = {}
+        for i, p in ipairs(base) do
+            table.insert(all, p)
+        end
+        if mote ~= nil then
+            for i = 0, 3 do
+                local mx, my = ToolLook.orbit(mote, i * math.pi / 2)
+                table.insert(all, {sprite = mote.sprite, x = mx, y = my})
+            end
+        end
+        local minX, minY, maxX, maxY = bounds(all)
         local size = math.ceil((maxX - minX + maxY - minY) * math.sqrt(0.5)) + 2
+        local cx, cy = (minX + maxX) / 2, (minY + maxY) / 2
         local canvas = love.graphics.newCanvas(size, size)
         canvas:setFilter("nearest", "nearest")
         love.graphics.push("all")
@@ -176,23 +231,68 @@ local function iconCanvas(stack, pieces)
         love.graphics.setColor(1, 1, 1, 1)
         love.graphics.translate(size / 2, size / 2)
         love.graphics.rotate(-math.pi / 4)
-        drawPieces(pieces, -(minX + maxX) / 2, -(minY + maxY) / 2)
+        drawPieces(base, -cx, -cy)
         love.graphics.pop()
-        icons[key] = canvas
+        icons[key] = {canvas = canvas, cx = cx, cy = cy}
     end
     return icons[key]
 end
 
 
+local byData = setmetatable({}, {__mode = "k"})     -- A stack's icon by its data table, so drawing it every frame makes no garbage
+
+local function iconOf(stack)
+    -- The icon of a tool stack(iconCanvas) with its own mote to move, false when it isnt a whole tool. Kept by the
+    -- stack's data(a tool's parts dont change once it is built), gone when the stack is
+    local icon = byData[stack.data]
+    if icon == nil then
+        local pieces = ToolLook.pieces(stack)
+        if pieces == nil then
+            icon = false
+        else
+            local _, mote = splitMote(pieces)
+            local shared = iconCanvas(stack, pieces)
+            icon = {canvas = shared.canvas, cx = shared.cx, cy = shared.cy, mote = mote, moteList = {mote}}
+        end
+        byData[stack.data] = icon
+    end
+    return icon
+end
+
+
+local function drawMote(icon, x, y, k)
+    -- The mote where it is now, turned and scaled like the icon canvas so it stays on its orbit
+    local w = icon.canvas:getWidth()
+    love.graphics.push()
+    love.graphics.translate(x, y)
+    love.graphics.scale(k, k)
+    love.graphics.translate(w / 2, w / 2)
+    love.graphics.rotate(-math.pi / 4)
+    drawPieces(icon.moteList, -icon.cx, -icon.cy)
+    love.graphics.pop()
+end
+
+
 function ToolLook.drawIcon(stack, x, y, size)
-    -- The tool's own parts as its icon in a size x size square, false when the stack isnt a whole tool
-    local pieces = ToolLook.pieces(stack)
-    if pieces == nil then
+    -- The tool's own parts as its icon in a size x size square, its mote going round the rod like in the hand
+    -- (behind it for half its turn), false when the stack isnt a whole tool
+    local icon = iconOf(stack)
+    if not icon then
         return false
     end
-    local canvas = iconCanvas(stack, pieces)
-    local k = size / canvas:getWidth()
-    love.graphics.draw(canvas, x, y, 0, k, k)
+    local k = size / icon.canvas:getWidth()
+    local mote = icon.mote
+    local front = true
+    if mote ~= nil then
+        mote.x, mote.y, front = ToolLook.orbit(mote, love.timer.getTime() * ToolLook.ORBIT_SPEED)
+        if not front then
+            drawMote(icon, x, y, k)
+        end
+    end
+    love.graphics.draw(icon.canvas, x, y, 0, k, k)
+    if mote ~= nil and front then
+        drawMote(icon, x, y, k)
+    end
     return true
 end
 
@@ -223,6 +323,25 @@ function ToolLook.offHand(name)
 end
 
 
+local function drawSprite(name, tint, x, y, size, whole)
+    -- One sprite of the sheet centered in a size x size square, as big as fits(whole: at a whole number scale, so a
+    -- small sprite keeps every pixel the same size)
+    local s = sprites[name]
+    local image = ToolLook.image()
+    if quads[name] == nil then
+        quads[name] = love.graphics.newQuad(s.x, s.y, s.w, s.h, image:getDimensions())
+    end
+    local k = size * 0.9 / math.max(s.w, s.h)
+    if whole and k >= 1 then
+        k = math.floor(k)
+    end
+    local r, g, b, a = love.graphics.getColor()
+    love.graphics.setColor(r * tint[1], g * tint[2], b * tint[3], a)
+    love.graphics.draw(image, quads[name], math.floor(x + (size - s.w * k) / 2), math.floor(y + (size - s.h * k) / 2), 0, k, k)
+    love.graphics.setColor(r, g, b, a)
+end
+
+
 function ToolLook.drawOffHandIcon(name, x, y, size)
     -- An off hand item's sprite as its icon, as big as fits a size x size square(a tome shut), false when it has none
     local piece = ToolLook.offHand(name)
@@ -230,17 +349,19 @@ function ToolLook.drawOffHandIcon(name, x, y, size)
         return false
     end
     local shown = piece.alt.tomeClosed or piece
-    local s = sprites[shown.sprite]
-    local image = ToolLook.image()
-    if quads[shown.sprite] == nil then
-        quads[shown.sprite] = love.graphics.newQuad(s.x, s.y, s.w, s.h, image:getDimensions())
+    drawSprite(shown.sprite, shown.tint, x, y, size)
+    return true
+end
+
+
+function ToolLook.drawPartIcon(name, x, y, size)
+    -- A wand part's sprite as its icon(a core, item.spriteIcon), its own or the plain one in its color(see spriteOf),
+    -- false when it has none
+    local sprite, tint = spriteOf(name)
+    if sprite == nil then
+        return false
     end
-    local k = size * 0.9 / math.max(s.w, s.h)
-    local r, g, b, a = love.graphics.getColor()
-    local t = shown.tint
-    love.graphics.setColor(r * t[1], g * t[2], b * t[3], a)
-    love.graphics.draw(image, quads[shown.sprite], x + (size - s.w * k) / 2, y + (size - s.h * k) / 2, 0, k, k)
-    love.graphics.setColor(r, g, b, a)
+    drawSprite(sprite, tint, x, y, size, true)
     return true
 end
 

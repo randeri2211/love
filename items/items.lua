@@ -98,6 +98,8 @@ function Items.drawIcon(name, x, y, size, stack)
         return      -- The stack drew its own icon from its data(a wand from its parts)
     elseif item.offHand ~= nil and ToolLook.drawOffHandIcon(name, x, y, size) then
         return      -- A focus, tome or shield is its sprite from the tools sheet
+    elseif item.spriteIcon and ToolLook.drawPartIcon(name, x, y, size) then
+        return      -- A wand core is its sprite from the tools sheet, its glyph shows there(too small in the hand)
     elseif item.icon ~= nil then
         -- An icon from the item sheet tinted with the item color(one shape serves every material)
         local quad = ITEM_TILES[item.icon]
