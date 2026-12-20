@@ -501,6 +501,17 @@ function Tests.events()
             damageReduction = function() return 0 end, selfHit = function() end, die = function() end}, {__index = Entity})
         alive:damage(10)
         check("no heal when the enemy lives", player.hpBar.currentHP == 55)
+        -- Who killed it: an enemy's spell killing another enemy isnt the player's kill, a turret's is
+        local function victim()
+            return setmetatable({hpBar = {currentHP = 3, maxHP = 3}, xpReward = 1, level = 1,
+                damageReduction = function() return 0 end, selfHit = function() end, die = function() end}, {__index = Entity})
+        end
+        victim():damage(10, nil, nil, {})
+        check("a kill by another enemy isnt the player's", player.hpBar.currentHP == 55, player.hpBar.currentHP)
+        victim():damage(10, nil, nil, player)
+        check("the player's own kill counts", player.hpBar.currentHP == 60, player.hpBar.currentHP)
+        victim():damage(10, nil, nil, {alliedWithPlayer = true})
+        check("a turret's kill counts as the player's", player.hpBar.currentHP == 65, player.hpBar.currentHP)
     end)
     Levels.gain = realGain
 

@@ -123,13 +123,13 @@ function Slime:update(dt)
 end
 
 
-function Slime:damage(damage, power, kind)
+function Slime:damage(damage, power, kind, source)
     if self.dying ~= nil then
         return
     end
     self.flashTime = HIT_FLASH_TIME
     self.lastHitTime = spells.time
-    Entity.damage(self, damage, power, kind)
+    Entity.damage(self, damage, power, kind, source)
 end
 
 

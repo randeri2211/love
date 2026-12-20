@@ -86,9 +86,15 @@ function Entity:regen(dt)
     end
 end
 
-function Entity:damage(damage, power, kind)
+local function playersKill(source)
+    -- Whether a death counts as the player's: its own hit or its turret's, or one with no known source(a burn, poison
+    -- or a lightning chain, almost always the player's). Not when another enemy's spell killed it
+    return source == nil or source == player or source.alliedWithPlayer == true
+end
+
+function Entity:damage(damage, power, kind, source)
     -- kind is the element of the damage(nil for plain damage), armor blocks plain damage and resistances their element
-    -- power is only for blocks(their hardness)
+    -- power is only for blocks(their hardness), source is who hit it when that is known(a spell's caster)
     -- Dying entities dont take more hits
     if self.dying then
         return
@@ -102,7 +108,7 @@ function Entity:damage(damage, power, kind)
         Statuses.died(self)     -- A wildfire burn passes on
         -- Enemies that give experience give it to the player, more the higher their level, and count as its kill
         -- for its gear(see magic/gearEvents)
-        if self.xpReward ~= nil then
+        if self.xpReward ~= nil and playersKill(source) then
             Levels.gain(player, self.xpReward * (self.level or 1))
             GearEvents.fire(player, "kill", {target = self})
         end

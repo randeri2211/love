@@ -275,13 +275,13 @@ end
 
 
 -- Hit and Death
-function Zombie:damage(damage, power, kind)
+function Zombie:damage(damage, power, kind, source)
     if self.dying ~= nil then
         return
     end
     self.flashTime = HIT_FLASH_TIME
     self.lastHitTime = spells.time      -- Keeps it awake for a while(see Enemy:isAwake)
-    Entity.damage(self, damage, power, kind)
+    Entity.damage(self, damage, power, kind, source)
 end
 
 
