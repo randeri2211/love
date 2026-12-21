@@ -182,7 +182,11 @@ function BlockForm:update(dt)
         return
     end
     -- A network in reach keeps it up: it pays the upkeep and the timer stays full(see world_utils/manaNetwork)
+    -- A player's block only by a network they may use
     local node = ManaNetwork.nodeNear(self:getPosition())
+    if node ~= nil and Players.isPlayer(self.player) and not ManaNetwork.ownedBy(node, self.player) then
+        node = nil
+    end
     self.sustained = node ~= nil and ManaNetwork.drain(node, MANA_BLOCK_UPKEEP * dt)
     if self.sustained then
         self.lifetime = self.duration

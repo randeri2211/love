@@ -113,9 +113,18 @@ function ManaBlock:attackDirection(source)
 end
 
 
-local function byThePlayer(source)
-    -- True when a player dealt a hit: their own touch, or one of their spells
-    return source ~= nil and (Players.isPlayer(source) or (source.spell ~= nil and Players.isPlayer(source.player)))
+local function hitter(source)
+    -- The player who dealt a hit: their own touch, or one of their spells, nil for anything else
+    if source == nil then
+        return nil
+    end
+    if Players.isPlayer(source) then
+        return source
+    end
+    if source.spell ~= nil and Players.isPlayer(source.player) then
+        return source.player
+    end
+    return nil
 end
 
 
@@ -127,11 +136,12 @@ function ManaBlock:damage(dmg, power, source)
         self:fire("onHit", self:attackDirection(source))
     end
     -- A network in reach pays for the hit, MANA_BLOCK_NETWORK_HIT mana a point of damage, what it cant pay hits the hp
-    -- The player's own hits always hurt it, so they can still take their walls down
-    if not byThePlayer(source) and dmg > 0 then
+    -- The network owner's own hits always hurt it, so they can still take their walls down, other players' are paid
+    if dmg > 0 then
         local cx, cy = self.x + self.width / 2, self.y + self.height / 2
         local node = ManaNetwork.nodeNear(cx, cy)
-        if node ~= nil then
+        local who = hitter(source)
+        if node ~= nil and not (who ~= nil and ManaNetwork.ownedBy(node, who)) then
             local paid = ManaNetwork.take(node, dmg * MANA_BLOCK_NETWORK_HIT) / MANA_BLOCK_NETWORK_HIT
             if paid > 0 then
                 ManaNetwork.flow(node, cx, cy)

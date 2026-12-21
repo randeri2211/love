@@ -1,3 +1,4 @@
+local ManaNetwork = require "world_utils.manaNetwork"
 local Items = require "items.items"
 
 -- Placing blocks from the selected hotbar slot at a spot in the world
@@ -23,6 +24,13 @@ local function overlapsBody(x1, y1, x2, y2)
         return true
     end)
     return blocked
+end
+
+
+local function usesNetwork(name)
+    -- True for blocks that join or draw from a mana network: nodes, turrets and powered stations
+    local class = BLOCK_REGISTRY[name]
+    return class ~= nil and (class.manaNode == true or class.usesManaNetwork == true)
 end
 
 
@@ -78,6 +86,9 @@ function Building.target(player, x, y)
         target.reason = "Needs a block next to it"
     elseif overlapsBody(box[1], box[2], box[1] + box[3], box[2] + box[4]) then
         target.reason = "Something is in the way"
+    elseif usesNetwork(target.block) and ManaNetwork.othersNear(player, box[1], box[2], box[3], box[4]) then
+        -- Only a network's owner connects to it, so two players' networks never join(see world_utils/manaNetwork)
+        target.reason = "Another player's mana network"
     else
         target.ok = true
     end
@@ -107,6 +118,9 @@ function Building.place(player, x, y)
     end
     local block = map:newBlock(target.block, target.mx, target.my)
     block.placedBy = player     -- A turret's kills count for whoever placed it(see SpellTurret, Entity:killer)
+    if block.manaNode then
+        block.networkOwner = player.name    -- Saved, the network it joins is theirs(see world_utils/manaNetwork)
+    end
     map:set(target.mx, target.my, block)
     if block.placeParts ~= nil then
         block:placeParts()

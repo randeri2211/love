@@ -546,6 +546,10 @@ Mana powers the base the way it powers spells: a battery stores it, conduits car
 - **Mana conduit** (1 tile): extends the network, it also reaches 5 tiles. A battery and conduits within reach of each other
   are one network, linked by **range only** (beams pass through blocks). A beam of the mana effect is drawn between linked nodes.
 - **Consumers** connect to the nearest node in reach, with a beam to it.
+- **Owner** (multiplayer): a network belongs to the player who placed its nodes (saved on each node by player name).
+  Only the owner fills its batteries, is fed by them, and keeps their mana blocks up with it. Placing a node, turret or
+  powered station in reach of another player's network is refused ("Another player's mana network"), so networks of
+  two players never join. A network nobody owns yet (an old world's) belongs to the first player who connects to it.
 - **Filling it, from the player:** while the player is in reach of a node with full mana, the mana they regenerate goes into
   the network instead of being wasted, with a beam from that node to the player.
 - **Filling it, from the world: ley lines.** Lines of mana running through the world, made from the seed as random lines
@@ -645,7 +649,7 @@ same code that applies the player's stats.
   A timed one's timer is kept full while the network pays its upkeep, **about 0.067 mana a second** (the price of the time
   a Decelerate rune buys, `MANA_BLOCK_UPKEEP`), so base walls stay up. Damage a mana block takes is paid **1 mana a point**
   from the network instead of its hp (a short beam from the nearest node shows it), what the network cant pay hits the hp,
-  and **the player's own hits always hurt it**. onHit still goes off on every hit. Its tooltip says whether it is timed
+  and **the network owner's own hits always hurt it** (other players' hits are paid by the network like an enemy's). onHit still goes off on every hit. Its tooltip says whether it is timed
   (seconds left), kept up by a network or permanent.
 - **New engine piece: big blocks.** The battery is the first block bigger than one tile: one block owning several cells,
   placed only where they are all free, broken as one and saved once. Later machines reuse it.

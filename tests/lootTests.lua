@@ -1386,8 +1386,92 @@ function Tests.sides()
 end
 
 
+function Tests.networks()
+    section = "networks"
+    -- Mana networks have an owner(multiplayer step 8): only the owner fills, uses and connects to their network
+    local Players = require "entities.players"
+    local ManaNetwork = require "world_utils.manaNetwork"
+    local Block = require "blocks.block"
+    local keptAll, keptLocal = Players.all, Players.localPlayer
+    local function playerAt(name, x, regen)
+        local p = {name = name, manaBar = {currentMana = 20, maxMana = 20, manaRegen = regen}}
+        p.body = {getWorldCenter = function() return x, 0 end}
+        p.isDead = function() return false end
+        return p
+    end
+    local cells = {}
+    local function node(mx, owner, battery)
+        -- A one tile node, a battery when battery is true
+        local n = {mx = mx, my = 0, networkOwner = owner, mana = battery and 0 or nil}
+        n.box = function() return mx * TILE_SIZE, 0, TILE_SIZE, TILE_SIZE end
+        n.beamPoint = function() return mx * TILE_SIZE, 0 end
+        cells[mx] = n
+        return n
+    end
+    local mine = node(0, "a", true)
+    local conduit = node(2, "a")
+    local theirs = node(1000, "b", true)
+    local nobodys = node(3000, nil, true)
+    local nodes = {}
+    for mx, n in pairs(cells) do
+        nodes[n] = true
+    end
+    local stub = {manaNodes = nodes, nodesVersion = 1, seed = 1,
+        get = function(self, mx, my) return cells[mx] end,
+        mapToTile = function(self, mx, my) return mx, my + 100000 end}
+    local a, b = playerAt("a", TILE_SIZE, 3), playerAt("b", TILE_SIZE * 2, 100)
+    Players.reset()
+    Players.add(a)
+    Players.add(b)
+    with({map = stub}, function()
+        ManaNetwork.update(1)
+        local ley = ManaNetwork.leyRate(mine)
+        check("a network's owner is the owner of its nodes", ManaNetwork.ownerOf(conduit) == "a")
+        check("a network nobody owns has no owner", ManaNetwork.ownerOf(nobodys) == nil)
+        check("the owner fills their batteries", math.abs(mine.mana - (3 + ley)) < 0.001)
+        check("another full player next to it doesnt", mine.mana < 50)
+        check("the owner is joined to their network", ManaNetwork.inReach(a)[1] == mine)
+        check("the other player isnt", #ManaNetwork.inReach(b) == 0)
+        check("the local player's network by default", ManaNetwork.inReach()[1] == mine)
+
+        mine.mana, mine.feedPlayer = 50, true
+        check("a feeding battery adds to its owner's mana", ManaNetwork.available(a) == 70)
+        check("but not to another player's", ManaNetwork.available(b) == 20)
+        ManaNetwork.pay(a, 30)
+        check("the owner's cast is paid by the battery first", mine.mana == 20 and a.manaBar.currentMana == 20)
+        ManaNetwork.pay(b, 5)
+        check("another player pays with their own mana", mine.mana == 20 and b.manaBar.currentMana == 15)
+
+        check("a player may use their own network", ManaNetwork.ownedBy(mine, a))
+        check("not another player's", not ManaNetwork.ownedBy(mine, b))
+        check("anyone may use a network nobody owns", ManaNetwork.ownedBy(nobodys, a) and ManaNetwork.ownedBy(nobodys, b))
+        local x, y = 4 * TILE_SIZE, 0
+        check("placing near another player's network is refused", ManaNetwork.othersNear(b, x, y, TILE_SIZE, TILE_SIZE))
+        check("the owner may place there", not ManaNetwork.othersNear(a, x, y, TILE_SIZE, TILE_SIZE))
+        check("near a network nobody owns anyone may",
+            not ManaNetwork.othersNear(b, 3002 * TILE_SIZE, 0, TILE_SIZE, TILE_SIZE))
+        check("far from every network anyone may", not ManaNetwork.othersNear(b, 500 * TILE_SIZE, 0, TILE_SIZE, TILE_SIZE))
+
+        -- A player standing at a network nobody owns uses it
+        b.body.getWorldCenter = function() return 3000 * TILE_SIZE, 0 end
+        ManaNetwork.update(0)
+        check("a player joins a network nobody owns", ManaNetwork.inReach(b)[1] == nobodys)
+    end)
+
+    -- The owner is saved on the block
+    local block = setmetatable({hpBar = {currentHP = 5, maxHP = 5}, width = TILE_SIZE, height = TILE_SIZE,
+        networkOwner = "a"}, {__index = Block})
+    check("a block with an owner saves its own state", block:hasOwnState())
+    check("the owner is saved", plainCopy(block).networkOwner == "a")
+    local loaded = setmetatable({}, {__index = Block})
+    loaded:load({hpBar = block.hpBar, networkOwner = "a"})
+    check("the owner is loaded", loaded.networkOwner == "a")
+    Players.all, Players.localPlayer = keptAll, keptLocal
+end
+
+
 function Tests.run()
-    for _, name in ipairs({"registry", "chests", "drops", "sets", "accessories", "offHand", "rods", "events", "echo", "poses", "origins", "toolLook", "graph", "shiftClick", "enemyArmor", "speedups", "players", "anchors", "foes", "credit", "actors", "sides"}) do
+    for _, name in ipairs({"registry", "chests", "drops", "sets", "accessories", "offHand", "rods", "events", "echo", "poses", "origins", "toolLook", "graph", "shiftClick", "enemyArmor", "speedups", "players", "anchors", "foes", "credit", "actors", "sides", "networks"}) do
         local ok, err = pcall(Tests[name])
         if not ok then
             table.insert(failed, name .. ": crashed: " .. tostring(err))

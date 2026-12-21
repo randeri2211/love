@@ -147,6 +147,7 @@ for i, info in ipairs(STATIONS) do
     end
     if info.processes then
         class.processes = true
+        class.usesManaNetwork = true    -- Placed only away from other players' networks(see Building.target)
         class.panel = "ui.processPanel"     -- What interacting opens(see CharacterScreen:blockPanel)
         for name, method in pairs(Processing) do
             class[name] = method

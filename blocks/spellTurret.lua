@@ -17,6 +17,7 @@ local Scrolls = require "items.scrolls"
 -- It works near the player or in a running chunk(see world_utils/simulation), its block update does the casting
 local SpellTurret = Block:new()
 SpellTurret.turret = true
+SpellTurret.usesManaNetwork = true      -- Placed only away from other players' networks(see Building.target)
 SpellTurret.panel = "ui.turretPanel"    -- What interacting opens(see CharacterScreen:blockPanel)
 
 -- Tiers: the level its stat points are from, its material and how sturdy it is(columns of the sheet)

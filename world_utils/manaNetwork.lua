@@ -1,14 +1,18 @@
 local ManaShader = require "world_utils.manaShader"
 local LeyLines = require "world_utils.leyLines"
+local Players = require "entities.players"
 
 -- The mana network(see docs/game-design: Mana network)
 -- Nodes are blocks with manaNode(batteries and conduits), two nodes link when their edges are within MANA_NETWORK_REACH tiles,
 -- and nodes linked to each other, directly or through others, are one network
--- The player joins a network through the nearest node in their reach, the batteries of that network are one buffer:
+-- Every network has an owner, the player who placed its nodes(networkOwner, their name, saved on the node): only the
+-- owner connects new nodes, turrets and powered stations to it(see othersNear and Building.target), and a network
+-- nobody owns yet(an old world's) belongs to the first player who connects to it
+-- Each player joins their own network through the nearest node in their reach, its batteries are one buffer:
 -- - while the player's mana is full, what they regenerate goes into the nearest battery with room instead of being lost
 -- - batteries with "Feed the player" on pay the player's spells first(see available and pay), the pool pays the rest
 -- Beams of the mana effect show the links(the fewest that join every node, not every pair in reach),
--- and the link to the player while mana moves through it
+-- and the link to each player while mana moves through it
 -- The map keeps every node and never unloads their chunks(see Map:trackNode), so a network works however big it is,
 -- it is linked again only when a node is added or removed
 local ManaNetwork = {}
@@ -17,9 +21,11 @@ local nodes = {}        -- Every node in the map
 local networkOf = {}    -- Node -> the node that stands for its network(kept here, not on the blocks, so saving never sees it)
 local links = {}        -- Pairs of nodes the beams join, {a, b}
 local scanned = nil     -- What the links were made for: {map, version}
-local batteries = {}    -- Batteries in the player's network, nearest to the player first
-local attached = nil    -- The node the player is joined through, nil when none is in reach
-local playerBeam = nil  -- {time left, true when the mana flows to the player}
+local owners = {}       -- Network(its root node) -> the name of the player who owns it, nil when nobody does yet
+-- Player -> {attached = the node they are joined through(nil when none is in reach), batteries = their network's
+-- batteries nearest to them first, beam = {time left, true when the mana flows to them}}, weak so a player who
+-- leaves is forgotten
+local joined = setmetatable({}, {__mode = "k"})
 local flows = {}        -- Short beams from a node to a point where mana was just used: {node, x, y, time left}
 local taps = {}         -- Network(its root node) -> {rate = mana a second from ley lines, batteries = its batteries}
 
@@ -142,45 +148,91 @@ local function link()
     for i, node in ipairs(nodes) do
         networkOf[node] = find(node)
     end
+    -- A network's owner is the owner of its nodes(other players' nodes are never let in, see othersNear)
+    owners = {}
+    for i, node in ipairs(nodes) do
+        local root = networkOf[node]
+        if owners[root] == nil and node.networkOwner ~= nil then
+            owners[root] = node.networkOwner
+        end
+    end
     tapLeyLines()
 end
 
 
-local function join(px, py)
-    -- The player's network: the nearest node in reach and the batteries of its network, nearest first
-    attached = nil
+function ManaNetwork.ownerOf(node)
+    -- The name of the player whose network a node is in, nil when nobody owns it yet
+    return networkOf[node] and owners[networkOf[node]]
+end
+
+
+function ManaNetwork.ownedBy(node, who)
+    -- True when a player may use a node's network: it is theirs, or nobody owns it yet
+    local owner = ManaNetwork.ownerOf(node)
+    return owner == nil or (who ~= nil and who.name == owner)
+end
+
+
+function ManaNetwork.othersNear(who, x, y, w, h)
+    -- True when a love box is in reach of a node of another player's network, so placing a node, turret or powered
+    -- station there would connect it to that network(see Building.target)
+    for i, node in ipairs(nodes) do
+        local owner = ManaNetwork.ownerOf(node)
+        if owner ~= nil and owner ~= who.name and stillThere(node) then
+            local nx, ny, nw, nh = node:box()
+            local dx = math.max(nx - (x + w), 0, x - (nx + nw))
+            local dy = math.max(ny - (y + h), 0, y - (ny + nh))
+            if math.sqrt(dx * dx + dy * dy) / TILE_SIZE <= MANA_NETWORK_REACH then
+                return true
+            end
+        end
+    end
+    return false
+end
+
+
+local function stateOf(who)
+    joined[who] = joined[who] or {batteries = {}}
+    return joined[who]
+end
+
+
+local function join(who, px, py)
+    -- A player's network: the nearest node of a network they may use in reach, and its batteries, nearest first
+    local state = stateOf(who)
+    state.attached = nil
     local best = math.huge
     for i, node in ipairs(nodes) do
         local d = boxDistance(px, py, node)
-        if d <= MANA_NETWORK_REACH and d < best and stillThere(node) then
-            attached, best = node, d
+        if d <= MANA_NETWORK_REACH and d < best and stillThere(node) and ManaNetwork.ownedBy(node, who) then
+            state.attached, best = node, d
         end
     end
-    batteries = {}
-    if attached == nil then
+    state.batteries = {}
+    if state.attached == nil then
         return
     end
     local found = {}
     for i, node in ipairs(nodes) do
-        if networkOf[node] == networkOf[attached] and node.mana ~= nil and stillThere(node) then
+        if networkOf[node] == networkOf[state.attached] and node.mana ~= nil and stillThere(node) then
             table.insert(found, {battery = node, distance = boxDistance(px, py, node)})
         end
     end
     table.sort(found, function(a, b) return a.distance < b.distance end)
     for i, f in ipairs(found) do
-        batteries[i] = f.battery
+        state.batteries[i] = f.battery
     end
 end
 
 
-local function showBeam(toPlayer)
-    playerBeam = {MANA_BEAM_LINGER, toPlayer}
+local function showBeam(state, toPlayer)
+    state.beam = {MANA_BEAM_LINGER, toPlayer}
 end
 
 
-local function deposit(amount)
-    -- Puts mana into the batteries of the player's network, nearest first, what doesnt fit is lost
-    for i, battery in ipairs(batteries) do
+local function deposit(state, amount)
+    -- Puts mana into the batteries of a player's network, nearest first, what doesnt fit is lost
+    for i, battery in ipairs(state.batteries) do
         if amount <= 0 then
             return
         end
@@ -188,18 +240,20 @@ local function deposit(amount)
         if take > 0 then
             battery.mana = battery.mana + take
             amount = amount - take
-            showBeam(false)
+            showBeam(state, false)
         end
     end
 end
 
 
 function ManaNetwork.update(dt)
-    -- Finds the network around the player and moves the regen of a full player into it
-    if playerBeam ~= nil then
-        playerBeam[1] = playerBeam[1] - dt
-        if playerBeam[1] <= 0 then
-            playerBeam = nil
+    -- Finds each player's network around them and moves the regen of a full player into it
+    for who, state in pairs(joined) do
+        if state.beam ~= nil then
+            state.beam[1] = state.beam[1] - dt
+            if state.beam[1] <= 0 then
+                state.beam = nil
+            end
         end
     end
     for i = #flows, 1, -1 do
@@ -208,7 +262,7 @@ function ManaNetwork.update(dt)
             table.remove(flows, i)
         end
     end
-    -- Linked first, machines use their network wherever the player is(see drain)
+    -- Linked first, machines use their network wherever the players are(see drain)
     if scanned == nil or scanned.map ~= map or scanned.version ~= map.nodesVersion then
         link()
         scanned = {map = map, version = map.nodesVersion}
@@ -229,15 +283,18 @@ function ManaNetwork.update(dt)
             end
         end
     end
-    if player == nil or player:isDead() then
-        attached, batteries = nil, {}
-        return
-    end
-    local px, py = player.body:getWorldCenter()
-    join(px, py)
-    local bar = player.manaBar
-    if bar.currentMana >= bar.maxMana and bar.manaRegen > 0 then
-        deposit(bar.manaRegen * dt)
+    for i, who in ipairs(Players.all) do
+        if who:isDead() then
+            local state = stateOf(who)
+            state.attached, state.batteries = nil, {}
+        else
+            local px, py = who.body:getWorldCenter()
+            join(who, px, py)
+            local bar = who.manaBar
+            if bar.currentMana >= bar.maxMana and bar.manaRegen > 0 then
+                deposit(stateOf(who), bar.manaRegen * dt)
+            end
+        end
     end
 end
 
@@ -315,16 +372,17 @@ function ManaNetwork.flow(node, x, y)
 end
 
 
-function ManaNetwork.inReach()
-    -- The batteries in the player's network, nearest first
-    return batteries
+function ManaNetwork.inReach(who)
+    -- The batteries in a player's network(the local player's by default), nearest first
+    who = who or Players.localPlayer
+    return who ~= nil and stateOf(who).batteries or {}
 end
 
 
-local function feeding()
-    -- The batteries that pay the player's spells, nearest first
+local function feeding(who)
+    -- The batteries that pay a player's spells, nearest first
     local list = {}
-    for i, battery in ipairs(batteries) do
+    for i, battery in ipairs(stateOf(who).batteries) do
         if battery.feedPlayer and battery.mana > 0 and stillThere(battery) then
             table.insert(list, battery)
         end
@@ -340,14 +398,14 @@ end
 
 
 function ManaNetwork.available(caster)
-    -- Mana a caster can spend: its own, and for the player the batteries feeding it, a turret has its network's
+    -- Mana a caster can spend: its own, and for a player the batteries feeding them, a turret has its network's
     if caster.turret ~= nil then
         local node = turretNode(caster)
         return node and ManaNetwork.stored(node) or 0
     end
     local mana = caster.manaBar.currentMana
-    if caster == player then
-        for i, battery in ipairs(feeding()) do
+    if Players.isPlayer(caster) then
+        for i, battery in ipairs(feeding(caster)) do
             mana = mana + battery.mana
         end
     end
@@ -356,7 +414,7 @@ end
 
 
 function ManaNetwork.pay(caster, amount)
-    -- Takes the mana of a cast, the player's from the batteries feeding it first(check available before),
+    -- Takes the mana of a cast, a player's from the batteries feeding them first(check available before),
     -- a turret's from its network with a short beam to it
     if caster.turret ~= nil then
         local node = turretNode(caster)
@@ -366,12 +424,13 @@ function ManaNetwork.pay(caster, amount)
         end
         return
     end
-    if caster == player then
-        for i, battery in ipairs(feeding()) do
+    if Players.isPlayer(caster) then
+        local state = stateOf(caster)
+        for i, battery in ipairs(feeding(caster)) do
             local take = math.min(battery.mana, amount)
             battery.mana = battery.mana - take
             amount = amount - take
-            showBeam(true)
+            showBeam(state, true)
             if amount <= 0 then
                 return
             end
@@ -382,7 +441,7 @@ end
 
 
 function ManaNetwork.draw()
-    -- World space, over the light: the links between nodes, and the link to the player while mana moves through it
+    -- World space, over the light: the links between nodes, and the link to each player while mana moves through it
     for i, link in ipairs(links) do
         if stillThere(link[1]) and stillThere(link[2]) then
             local ax, ay = link[1]:beamPoint()
@@ -396,13 +455,16 @@ function ManaNetwork.draw()
             ManaShader.beam(nx, ny, flow[2], flow[3], MANA_LINK_WIDTH)
         end
     end
-    if playerBeam ~= nil and attached ~= nil and stillThere(attached) and player ~= nil then
-        local px, py = player.body:getWorldCenter()
-        local nx, ny = attached:beamPoint()
-        if playerBeam[2] then
-            ManaShader.beam(nx, ny, px, py, MANA_BEAM_WIDTH)
-        else
-            ManaShader.beam(px, py, nx, ny, MANA_BEAM_WIDTH)
+    for who, state in pairs(joined) do
+        local node = state.attached
+        if state.beam ~= nil and node ~= nil and stillThere(node) and Players.isPlayer(who) and not who:isDead() then
+            local px, py = who.body:getWorldCenter()
+            local nx, ny = node:beamPoint()
+            if state.beam[2] then
+                ManaShader.beam(nx, ny, px, py, MANA_BEAM_WIDTH)
+            else
+                ManaShader.beam(px, py, nx, ny, MANA_BEAM_WIDTH)
+            end
         end
     end
 end

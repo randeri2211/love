@@ -151,6 +151,7 @@ function Block:hasOwnState()
     -- True when saving only the block type would lose something, then the map saves the whole block
     -- Block types with more state(like a chest) should add their own check here
     return self.hpBar.currentHP < self.hpBar.maxHP or self.width ~= TILE_SIZE or self.height ~= TILE_SIZE
+        or self.networkOwner ~= nil
 end
 
 
@@ -199,6 +200,7 @@ end
 
 function Block:load(blockTable)
     self.hpBar = blockTable.hpBar
+    self.networkOwner = blockTable.networkOwner     -- A mana node's owner(see world_utils/manaNetwork)
     -- self.imagePath = blockTable.imagePath
     -- self.image = BLOCK_IMG[self.imagePath]
 end

@@ -58,8 +58,8 @@ step renames it to `localPlayer`, and from then on any game logic reading it is 
    Many of these already take a player argument and only fall back to the global.
 7. **Side checks know every player.** "Is this on the player's side" becomes
    `Players.isPlayer(entity)`, arrows and areas hit any player, burn spreads to every player.
-8. **Mana network per player.** Each full player fills the batteries around them, and the beam is
-   kept for each player that has one. Decided: every network has an owner. Only the owner can connect
+8. **Mana network per player.** (Done) Each full player fills the batteries around them, and the beam is
+   kept for each player that has one. Decided: every network has an owner, and only the owner fills it. Only the owner can connect
    new blocks to it (another player placing a block that would join it is refused, so networks never
    overlap), and only the owner's hits break the mana blocks it protects.
 9. **Input becomes commands.** Each frame the local keyboard and mouse are read into one plain table:
