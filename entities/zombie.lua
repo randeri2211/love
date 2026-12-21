@@ -276,6 +276,23 @@ end
 
 
 -- Behavior
+function Zombie:netState()
+    -- A copy swings its arms when this one does(see Enemy:netState)
+    local state = Enemy.netState(self)
+    state.swipe = self.swipe ~= nil and self.swipe.side or nil
+    return state
+end
+
+
+function Zombie:applyNetState(state)
+    Enemy.applyNetState(self, state)
+    local side = tonumber(state.swipe)
+    if side ~= nil and self.swipe == nil then
+        self.swipe = {time = 0, side = side < 0 and -1 or 1}
+    end
+end
+
+
 function Zombie:update(dt)
     local foe = self:foe()     -- The player it is after(see Enemy:foe)
     if self.dying ~= nil then

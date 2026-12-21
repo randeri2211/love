@@ -40,6 +40,41 @@ function Enemy:new(x, y)
     return enemy
 end
 
+-- Across the network(see network/entitySync): the host sends what an enemy looks like a few times a second, and a
+-- joined computer shows a copy that moves and animates from that but never thinks, moves itself or deals damage
+-- An enemy type with more to show(an attack swing) adds its own fields to netState and reads them in applyNetState
+function Enemy:netState()
+    -- What a copy needs to look like this enemy now
+    return {
+        facing = self.facing, flash = (self.flashTime or 0) > 0, level = self.level,
+        hp = self.hpBar.currentHP, maxHp = self.hpBar.maxHP,
+    }
+end
+
+
+function Enemy:applyNetState(state)
+    -- A copy takes on what the host sent(position and speed are set by the caller)
+    if type(state.facing) == "string" and self.face ~= nil then
+        self:face(state.facing)
+    end
+    if state.flash == true then
+        self.flashTime = HIT_FLASH_TIME
+    end
+    self.level = tonumber(state.level) or self.level
+    self.hpBar.currentHP = tonumber(state.hp) or self.hpBar.currentHP
+    self.hpBar.maxHP = tonumber(state.maxHp) or self.hpBar.maxHP
+end
+
+
+function Enemy:remoteUpdate(dt)
+    -- A copy each step: only its animation, walking while it moves
+    if self.updateAnimation ~= nil then
+        local vx = self.body:getLinearVelocity()
+        self:updateAnimation(dt, math.abs(vx) > 1)
+    end
+end
+
+
 -- Enemy Functions
 function Enemy:dropLoot()
     -- Rolls the loot table, every entry that comes up drops min to max of its item where the enemy died

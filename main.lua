@@ -34,6 +34,7 @@ local Net = require "network.net"
 require "network.worldSync"       -- Joining a hosted world(registers its messages)
 local PlayerSync = require "network.playerSync"
 local BlockSync = require "network.blockSync"
+local EntitySync = require "network.entitySync"
 local PixelFont = require "ui.pixelFont"
 local worldCanvas = nil     -- The world is drawn here first so the light can be laid over it(see love.draw)
 local new_frame = false
@@ -189,6 +190,8 @@ local function gameStep(dt)
         Simulation.update(dt)       -- Network chunks keep running while the player is away(see world_utils/simulation)
         map.enemies:update(dt)
         Spawner.update(dt)      -- New enemies around the player, far spawned ones go(see world_utils/spawner)
+    else
+        EntitySync.clientStep(dt)   -- The host's enemies, copied here, animate(see network/entitySync)
     end
     map:update(dt)      -- Unloads chunks far from the player
     WorldClock.update(dt)
@@ -197,6 +200,7 @@ local function gameStep(dt)
     if Net.role == "host" then
         PlayerSync.hostStep(dt)     -- Where every player is, to every joined computer
         BlockSync.hostStep()        -- The blocks that changed this step
+        EntitySync.hostStep(dt)     -- The enemies and drops near each joined player
     end
 end
 

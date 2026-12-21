@@ -36,6 +36,12 @@ function WorldSync.playerOf(peer)
 end
 
 
+function WorldSync.remotes()
+    -- Every joined computer and its player: peer -> player
+    return remotePlayers
+end
+
+
 -- The world's players' names are taken too, a joiner cant play as the host's character
 function Net.takenNames()
     local names = {}
@@ -89,6 +95,10 @@ Net.on("welcome", function(message)
     end
     initVars()
     loadMap(world)
+    -- The drops come from the host with their ids(see network/entitySync), the copies in the world data would be extra
+    map.drops:clear()
+    map.drops.remote = true
+    map.remote = true
     local me = Players.localPlayer
     me.name = Net.name
     if files[PLAYER_FILENAME] ~= nil then

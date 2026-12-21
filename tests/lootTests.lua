@@ -1644,6 +1644,42 @@ function Tests.network()
         and rebuilt.hpBar.currentHP == fresh.hpBar.maxHP - 1)
     check("an unknown block is air", map:blockOfEntry({name = "NoSuchBlock"}, 7, 3) == nil)
 
+    -- A joined computer's copies(see network/entitySync): made, moved, shown, then gone when the host stops saying
+    local EntitySync = require "network.entitySync"
+    local savedState = game_state
+    game_state = IN_WORLD_STATE
+    EntitySync.reset()
+    map.drops:clear()
+    map.drops.remote = true
+    local before = #map.enemies.enemies
+    EntitySync.apply({n = 1, enemies = {{id = 7, name = "Zombie", x = 100, y = -400, vx = 30, vy = 0,
+        state = {facing = "left", hp = 5, maxHp = 40, level = 3, swipe = -1, flash = true}}},
+        drops = {{id = 9, item = "Dirt", count = 4, x = 50, y = -400, vx = 0, vy = 0}}})
+    local copy = map.enemies.enemies[#map.enemies.enemies]
+    local cx = copy.body:getPosition()
+    check("a copy of the host's enemy is made", #map.enemies.enemies == before + 1 and copy.remote and copy.netId == 7
+        and cx == 100)
+    check("a copy's touch hurts no one here", (copy.contactDamage or 0) == 0)
+    check("the copy looks like the host's", copy.hpBar.currentHP == 5 and copy.hpBar.maxHP == 40 and copy.level == 3
+        and copy.facing == "left" and copy.swipe ~= nil and copy.flashTime > 0)
+    local enemyCopies, dropCopyCount = EntitySync.copies()
+    check("a copy of the host's drop is made", dropCopyCount == 1 and #map.drops.list == 1
+        and map.drops.list[1].count == 4)
+    EntitySync.clientStep(1 / 60)
+    local localPlayer = require("entities.players").localPlayer
+    local lx, ly = localPlayer.body:getPosition()
+    map.drops.list[1].body:setPosition(lx, ly)
+    map.drops.list[1].age = 100
+    map.drops:update(1 / 60)
+    check("a copy of a drop isnt picked up here", #map.drops.list == 1)
+    EntitySync.apply({n = 1, enemies = {}, drops = {}})
+    check("an older snapshot is ignored", #map.enemies.enemies == before + 1)
+    EntitySync.apply({n = 2, enemies = {}, drops = {}})
+    check("copies the host stops sending are gone", #map.enemies.enemies == before and #map.drops.list == 0)
+    EntitySync.reset()
+    map.drops.remote = false
+    game_state = savedState
+
     -- A real host and a plain enet client on this computer, in a throwaway world
     local Players = require "entities.players"
     local savedWorld = currentWorld
@@ -1752,6 +1788,41 @@ function Tests.network()
     end
     check("a placed block is sent as it ended", byCell["4,3"] ~= nil and byCell["4,3"].block.name == "Stone")
     check("a removed block is sent as air", byCell["5,3"] ~= nil and byCell["5,3"].block == nil)
+
+    -- Enemies and drops(see network/entitySync): the ones near the joiner, numbered
+    local EntitySync = require "network.entitySync"
+    local bx2, by2 = bo.body:getWorldCenter()
+    local nearZombie = ENTITY_REGISTRY["Zombie"]:new(bx2 + 3 * TILE_SIZE, by2 - TILE_SIZE)
+    local farZombie = ENTITY_REGISTRY["Zombie"]:new(bx2 + (NET_VIEW_DISTANCE + 10) * TILE_SIZE, by2 - TILE_SIZE)
+    map.enemies:addEnemy(nearZombie)
+    map.enemies:addEnemy(farZombie)
+    local drop = map.drops:make({item = "Dirt", count = 3, x = bx2 - 2 * TILE_SIZE, y = by2})
+    local view = EntitySync.snapshotFor(bo)
+    local zombies = 0
+    for i, entry in ipairs(view.enemies) do
+        zombies = zombies + ((entry.name == "Zombie") and 1 or 0)
+    end
+    check("an enemy near the joiner is sent, a far one isnt", zombies == 1 and nearZombie.netId ~= nil
+        and farZombie.netId == nil)
+    check("a drop near the joiner is sent", #view.drops == 1 and view.drops[1].item == "Dirt"
+        and view.drops[1].count == 3 and drop.netId ~= nil)
+    EntitySync.hostStep(1)
+    local things = nil
+    deadline = love.timer.getTime() + 2
+    while love.timer.getTime() < deadline and things == nil do
+        Net.update()
+        local event = client:service(10)
+        if event ~= nil and event.type == "receive" then
+            local message = binser.deserialize(event.data)[1]
+            things = message.type == "things" and message or nil
+        end
+    end
+    check("the joiner is told about them", things ~= nil and #things.enemies >= 1 and #things.drops == 1)
+    map.enemies:removeEnemy(nearZombie)
+    map.enemies:removeEnemy(farZombie)
+    nearZombie:destroy()
+    farZombie:destroy()
+    map.drops:removeDrop(drop)
     peer:disconnect_now()
     client:destroy()
     deadline = love.timer.getTime() + 2

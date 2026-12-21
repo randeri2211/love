@@ -236,6 +236,7 @@ DEFAULT_PORT = 22122                -- The port a host listens on unless another
 MAX_PLAYERS = 4                     -- Most players in one world, the host included
 DEFAULT_MAX_PLAYERS = 4
 SNAPSHOT_RATE = 20                  -- Times a second the host tells everyone where the players are(see network/playerSync)
+NET_VIEW_DISTANCE = 40              -- Tiles around a joined player that the host tells it about enemies and drops in
 TRUSTED_MOVE = 6                    -- Tiles a joined computer's player may be from where the host has them and be believed
 PLAYERS_FOLDER = "players"       -- Inside a world folder, a folder for each player(see playerFolder in world_utils/scene)
 

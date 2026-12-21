@@ -691,8 +691,13 @@ end
 
 
 function Map:update(dt)
+    -- A joined computer's map(remote) is a copy of the host's: the host spawns the guards and sends them
     if #self.pendingGuards > 0 then
-        Structures.spawnGuards()
+        if self.remote then
+            self.pendingGuards = {}
+        else
+            Structures.spawnGuards()
+        end
     end
     self.drops:update(dt)
     self.projectiles:update(dt)

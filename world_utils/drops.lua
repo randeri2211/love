@@ -16,6 +16,9 @@ function Drops:new()
     drops.queue = {}        -- Drops waiting to be made, bodies cant be made inside physics callbacks(a spell breaking a block)
     drops.pickups = {}      -- Recent pickups of this computer's player shown over it, {item, count, time}
     drops.mergeTimer = 0
+    -- On a joined computer the drops are copies of the host's(see network/entitySync): they lie and fly where the
+    -- host says, and only the host picks them up, merges them or lets them expire
+    drops.remote = false
     return drops
 end
 
@@ -47,6 +50,26 @@ function Drops:make(entry)
         drop.body:setLinearVelocity((love.math.random() - 0.5) * ITEM_POP_SPEED, -ITEM_POP_SPEED)
     end
     table.insert(self.list, drop)
+    return drop
+end
+
+
+function Drops:removeDrop(drop)
+    for i, other in ipairs(self.list) do
+        if other == drop then
+            self:remove(i)
+            return
+        end
+    end
+end
+
+
+function Drops:clear()
+    -- Every drop gone, a joined computer's copies come from the host instead
+    for i = #self.list, 1, -1 do
+        self:remove(i)
+    end
+    self.queue = {}
 end
 
 
@@ -105,6 +128,12 @@ function Drops:update(dt)
         self:make(entry)
     end
     self.queue = {}
+    if self.remote then
+        for i, drop in ipairs(self.list) do
+            drop.age = drop.age + dt     -- Only for the bobbing
+        end
+        return
+    end
 
     for i = #self.list, 1, -1 do
         local drop = self.list[i]

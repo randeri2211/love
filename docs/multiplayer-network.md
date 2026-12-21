@@ -101,11 +101,19 @@ Each step is committed on its own, with tests, and the game plays as today offli
    damaged on the host, and at the end of the step each changed cell goes out once, as a save keeps it
    (`Map.blockEntry`), so damage cracks show too. A cell in a chunk unloaded that step is read back to be sent.
 5. **Enemies and drops.** Spawn and remove events, replicas, snapshots of what is near each player. Done when both
-   fight the same zombie and see the same drops, and the drop goes to whoever reaches it first.
+   fight the same zombie and see the same drops, and the drop goes to whoever reaches it first. **Done**
+   (network/entitySync.lua): no separate spawn and remove events, each joined computer gets a snapshot of the living
+   enemies and drops within `NET_VIEW_DISTANCE` tiles of its player, and makes or drops its copies to match. A copy
+   takes the enemy's look from `Enemy:netState` (facing, hit flash, health, level, a zombie's swing) and animates
+   with `Enemy:remoteUpdate`; its touch does no damage. Drops on a joined computer are copies too (`drops.remote`),
+   never picked up there, and a joined map spawns no structure guards. Still to come: a dying enemy's fall (its copy
+   just goes), bats', slimes' and unicorns' own animations on copies, and a player's knockback (step 7).
 6. **Spells.** Cast events, cosmetic forms, hit events and popups, arrows. Done when both see each other's spells and
    damage numbers.
-7. **Your own state.** Health, mana, XP, level, the hotbar, equipment and the inventory sent to their owner when they
-   change, death and respawn. Done when a client's HUD and screens show the truth.
+7. **Your own state and the others' looks.** Health, mana, XP, level, the hotbar, equipment and the inventory sent to
+   their owner when they change, death and respawn. Every player's look (armor and what they hold) sent to everyone
+   when it changes, drawn on their copy with the armor and held item code. Done when a client's HUD and screens show
+   the truth, and each player sees the others' gear.
 8. **Hardening.** Timeouts, the host leaving, a fake lag option for testing (delay and drop messages), bandwidth
    numbers in the debug overlay, the benchmark with two players.
 
