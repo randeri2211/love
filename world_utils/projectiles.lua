@@ -1,6 +1,7 @@
 -- Projectiles that arent spells: a skeleton's arrows(see entities/skeletonArcher)
 -- They are moved by hand instead of by physics: every frame an arrow falls a little and checks the path it covered
--- for a solid block(it sticks in it for a while, a mana block takes the hit and fires back) or the player(plain damage)
+-- for a solid block(it sticks in it for a while, a mana block takes the hit and fires back) or a player(plain damage)
+local Players = require "entities.players"
 local Projectiles = {}
 
 
@@ -19,13 +20,17 @@ function Projectiles:shoot(owner, x, y, vx, vy, damage)
 end
 
 
-local function hitsPlayer(x, y)
-    -- True when a point is inside the player body
-    if player == nil or player:isDead() then
-        return false
+local function playerAt(x, y)
+    -- The living player whose body a point is inside, nil for none
+    for i, each in ipairs(Players.all) do
+        if not each:isDead() then
+            local px, py = each.body:getWorldCenter()
+            if math.abs(x - px) <= each.width / 2 and math.abs(y - py) <= each.height / 2 then
+                return each
+            end
+        end
     end
-    local px, py = player.body:getWorldCenter()
-    return math.abs(x - px) <= player.width / 2 and math.abs(y - py) <= player.height / 2
+    return nil
 end
 
 
@@ -40,14 +45,15 @@ function Projectiles:update(dt)
         else
             arrow.vy = arrow.vy + GRAVITY * ARROW_GRAVITY * dt
             local nx, ny = arrow.x + arrow.vx * dt, arrow.y + arrow.vy * dt
-            -- The path in small steps, so a fast arrow never skips a tile or the player
+            -- The path in small steps, so a fast arrow never skips a tile or a player
             local steps = math.max(1, math.ceil(distance(arrow.x, arrow.y, nx, ny) / (TILE_SIZE / 4)))
             local done = false
             for s = 1, steps do
                 local px, py = arrow.x + (nx - arrow.x) * s / steps, arrow.y + (ny - arrow.y) * s / steps
-                if hitsPlayer(px, py) then
-                    player:damage(arrow.damage, nil, nil, arrow.owner)
-                    player:push(arrow.vx * 0.3, -TILE_SIZE * 2)
+                local hit = playerAt(px, py)
+                if hit ~= nil then
+                    hit:damage(arrow.damage, nil, nil, arrow.owner)
+                    hit:push(arrow.vx * 0.3, -TILE_SIZE * 2)
                     table.remove(self.list, i)
                     done = true
                     break

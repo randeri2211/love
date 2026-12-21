@@ -1,4 +1,5 @@
 local Elements = require "magic.elements"
+local Players = require "entities.players"
 local Crit = require "magic.crit"
 local Statuses = require "magic.statuses"
 local GearEvents = require "magic.gearEvents"
@@ -83,12 +84,14 @@ function Form.sourceBlock(params)
 end
 
 function Form:isCaster(entity)
-    -- A spell never hits the one who cast it, everything else(the player, every enemy) it can
+    -- A spell never hits the one who cast it, everything else(the players, every enemy) it can
     -- A spell a mana block sent off passes through that block too, or it would set the block off again and again
-    -- A caster allied with the player(a Spell Turret) doesnt hit the player either, nor the turret block it casts from
+    -- A player's spell passes through the other players unless the world has friendly fire, a caster allied with the
+    -- players(a Spell Turret) through every player and the turret block it casts from(see Players.spares)
     local caster = self.player
     return entity ~= nil and (entity == caster or entity == self.fromBlock
-        or (caster ~= nil and caster.alliedWithPlayer == true and (entity == player or entity == caster.turret)))
+        or (caster ~= nil and caster.alliedWithPlayer == true and entity == caster.turret)
+        or Players.spares(caster, entity))
 end
 
 

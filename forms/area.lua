@@ -1,4 +1,5 @@
 local Form = require "forms.form"
+local Players = require "entities.players"
 
 local Area = Form:new()
 
@@ -77,8 +78,10 @@ function Area:query(radius)
             creature(enemy, enemy.fixture)
         end
     end
-    for i, fixture in ipairs(player.fixtures or {}) do
-        creature(player, fixture)
+    for i, each in ipairs(Players.all) do
+        for j, fixture in ipairs(each.fixtures or {}) do
+            creature(each, fixture)
+        end
     end
 
     -- Blocks come from the map tiles under the circle, blocks inside the ground have no hitbox for physics to find

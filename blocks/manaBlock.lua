@@ -1,4 +1,5 @@
 local Block = require "blocks.block"
+local Players = require "entities.players"
 local HPBar = require "components.hpBar"
 local ManaNetwork = require "world_utils.manaNetwork"
 
@@ -50,10 +51,15 @@ end
 
 
 function ManaBlock:castBy()
-    -- Who its triggers cast from, nil when nobody can(the player is dead, or the enemy that made it is gone)
+    -- Who its triggers cast from, nil when nobody can(its player is dead, or the enemy that made it is gone)
+    -- A player's block casts as that player, after a reload(who made it isnt saved) as the first player
     if self.byPlayer then
-        if player ~= nil and not player:isDead() then
-            return player
+        local who = self.casterPlayer
+        if who == nil or not Players.isPlayer(who) then
+            who = Players.all[1]
+        end
+        if who ~= nil and not who:isDead() then
+            return who
         end
         return nil
     end
@@ -108,8 +114,8 @@ end
 
 
 local function byThePlayer(source)
-    -- True when the player dealt a hit: their own touch, or one of their spells
-    return source ~= nil and (source == player or (source.spell ~= nil and source.player == player))
+    -- True when a player dealt a hit: their own touch, or one of their spells
+    return source ~= nil and (Players.isPlayer(source) or (source.spell ~= nil and Players.isPlayer(source.player)))
 end
 
 

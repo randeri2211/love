@@ -1,4 +1,5 @@
 local Form = require "forms.form"
+local Players = require "entities.players"
 local ManaNetwork = require "world_utils.manaNetwork"
 
 -- A mana block: a solid block made of mana, placed into the map(see blocks/manaBlock)
@@ -36,11 +37,8 @@ end
 
 
 local function creatures()
-    -- Everything a block can be placed on top of: the player and the enemies
-    local list = {}
-    if player ~= nil and not player:isDead() then
-        table.insert(list, player)
-    end
+    -- Everything a block can be placed on top of: the players and the enemies
+    local list = Players.alive()
     for i, enemy in ipairs(map.enemies.enemies) do
         if enemy.body ~= nil and not enemy.body:isDestroyed() and not enemy.dying then
             table.insert(list, enemy)
@@ -154,7 +152,8 @@ function BlockForm:new(caster, params, x, y, dirX, dirY)
     local block = map:newBlock("ManaBlock", mx, my)
     block:setup(params.color, params.blockHP, params.glow)
     block.spell = params.spell
-    block.byPlayer = caster == player
+    block.byPlayer = Players.isPlayer(caster)
+    block.casterPlayer = block.byPlayer and caster or nil     -- Not saved, a loaded block works for the first player
     block.caster = not block.byPlayer and caster or nil
     block.dirX, block.dirY = dirX, dirY
     if params.lifetime > MANA_BLOCK_PERMANENT then

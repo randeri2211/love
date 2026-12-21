@@ -17,6 +17,7 @@ local creatingWorld = false     -- New world name window is open
 local newWorldText = ""         -- Name typed for the new world
 local focusNameBox = false      -- Gives the name box keyboard focus on the first frame of the new world window
 local biomeSize = DEFAULT_BIOME_SIZE    -- Picked biome size, an index in BIOME_SIZES
+local friendlyFire = false              -- Whether players' spells hurt each other in the new world(see Players.spares)
 
 local ERROR_COLOR = {1, 0.4, 0.4, 1}
 
@@ -86,7 +87,7 @@ end
 
 local function newWorldDialog()
     -- Name box for a new world, the world is created and saved right away
-    Slab.BeginWindow("NewWorld", dialogOptions("New world", 340, 200))
+    Slab.BeginWindow("NewWorld", dialogOptions("New world", 340, 230))
         Slab.BeginLayout("NewWorldLayout", {AlignX = "center"})
             Slab.Text("World name")
             -- Focus has to be set inside the window the box is in, Slab looks the box up in the current window
@@ -111,6 +112,11 @@ local function newWorldDialog()
                 end
             end
 
+            -- Friendly fire, saved with the world
+            if Slab.CheckBox(friendlyFire, "Players hurt each other") then
+                friendlyFire = not friendlyFire
+            end
+
             local problem = worldNameProblem(newWorldText)
             if problem ~= nil then
                 Slab.Text(problem, {Color = ERROR_COLOR})
@@ -121,7 +127,8 @@ local function newWorldDialog()
             if Slab.Button("Create", {Disabled = problem ~= nil}) then
                 -- Builds and saves the world, then stays in the world list where it now shows up
                 closeNewWorld()
-                initVars({biomeWidth = BIOME_SIZES[biomeSize][2], dayLength = DAY_LENGTH, flora = FLORA_VERSION, structures = STRUCTURES_VERSION, caves = CAVES_VERSION})      -- New random seed, the generator builds the terrain from it
+                initVars({biomeWidth = BIOME_SIZES[biomeSize][2], dayLength = DAY_LENGTH, flora = FLORA_VERSION, structures = STRUCTURES_VERSION, caves = CAVES_VERSION,
+                    friendlyFire = friendlyFire})      -- New random seed, the generator builds the terrain from it
                 saveScene(newWorldText)
                 worlds = nil
             end

@@ -59,7 +59,9 @@ step renames it to `localPlayer`, and from then on any game logic reading it is 
 7. **Side checks know every player.** "Is this on the player's side" becomes
    `Players.isPlayer(entity)`, arrows and areas hit any player, burn spreads to every player.
 8. **Mana network per player.** Each full player fills the batteries around them, and the beam is
-   kept for each player that has one.
+   kept for each player that has one. Decided: every network has an owner. Only the owner can connect
+   new blocks to it (another player placing a block that would join it is refused, so networks never
+   overlap), and only the owner's hits break the mana blocks it protects.
 9. **Input becomes commands.** Each frame the local keyboard and mouse are read into one plain table:
    `{move = -1..1, jump, dig = {x, y}, aimX, aimY, casts = {...}, place = {x, y}, hotbarSlot}`.
    `Player:update(dt, command)` and `PlayerCasting.update(player, command, dt)` use only that table.
@@ -87,4 +89,5 @@ step renames it to `localPlayer`, and from then on any game logic reading it is 
 - Step 5: does a kill give XP only to the killer, or is it shared with players nearby?
 - Step 6: should picked-up drops go to whoever reaches them first, or should each player see their
   own loot?
-- Step 8: with two players at one network, do both fill the batteries?
+- Step 8: with two players at one network, do both fill the batteries, or only its owner?
+- Decided in step 7: friendly fire is a world setting chosen when making a world, off by default.

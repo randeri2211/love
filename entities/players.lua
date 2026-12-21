@@ -53,6 +53,25 @@ function Players.isPlayer(entity)
 end
 
 
+function Players.friendlyFire()
+    -- True when the world lets players hurt each other(a world setting, off unless chosen when it was made)
+    return map ~= nil and map.settings ~= nil and map.settings.friendlyFire == true
+end
+
+
+function Players.spares(caster, entity)
+    -- True when a hit from caster passes entity by because they are on the same side: a player's spells never hurt
+    -- another player unless the world has friendly fire, and a turret's(alliedWithPlayer) never hurt any player
+    if caster == nil or entity == nil or not Players.isPlayer(entity) then
+        return false
+    end
+    if caster.alliedWithPlayer == true then
+        return true
+    end
+    return Players.isPlayer(caster) and not Players.friendlyFire()
+end
+
+
 function Players.alive()
     -- The players that arent dead, a new list each call
     local list = {}

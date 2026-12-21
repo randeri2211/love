@@ -1270,8 +1270,8 @@ function Tests.credit()
         check("ran without an error", false, err)
     end
     Levels.gain = realGain
-    local saved = plainCopy({lastHitBy = a, killedBy = b, statuses = {burn = {byPlayer = a, dps = 2}}})
-    check("who hit it isnt saved", saved.lastHitBy == nil and saved.killedBy == nil and saved.statuses.burn.byPlayer == nil
+    local saved = plainCopy({lastHitBy = a, killedBy = b, statuses = {burn = {setBy = a, dps = 2}}})
+    check("who hit it isnt saved", saved.lastHitBy == nil and saved.killedBy == nil and saved.statuses.burn.setBy == nil
         and saved.statuses.burn.dps == 2)
     Players.all, Players.localPlayer = keptAll, keptLocal
 end
@@ -1337,8 +1337,57 @@ function Tests.actors()
 end
 
 
+function Tests.sides()
+    section = "sides"
+    -- Who a hit passes by(multiplayer step 7): players spare each other unless the world has friendly fire
+    local Players = require "entities.players"
+    local Form = require "forms.form"
+    local ManaBlock = require "blocks.manaBlock"
+    local keptAll, keptLocal = Players.all, Players.localPlayer
+    local function at(x)
+        local p = {dead = false}
+        p.body = {getWorldCenter = function() return x, 0 end}
+        p.isDead = function() return p.dead end
+        return p
+    end
+    local a, b = at(0), at(50)
+    Players.reset()
+    Players.add(a)
+    Players.add(b)
+    local enemy = {body = {getWorldCenter = function() return 10, 0 end}}
+    local turret = {alliedWithPlayer = true, turret = {}}
+    local function spellBy(caster) return setmetatable({player = caster}, {__index = Form}) end
+    with({map = {settings = {}}}, function()
+        check("friendly fire is off by default", not Players.friendlyFire())
+        check("a player's spell passes the other player", spellBy(a):isCaster(b))
+        check("a player's spell still hits enemies", not spellBy(a):isCaster(enemy))
+        check("an enemy's spell hits every player", not spellBy(enemy):isCaster(a) and not spellBy(enemy):isCaster(b))
+        check("a turret's spell passes every player", spellBy(turret):isCaster(a) and spellBy(turret):isCaster(b))
+        check("a turret's spell passes its own block", spellBy(turret):isCaster(turret.turret))
+    end)
+    with({map = {settings = {friendlyFire = true}}}, function()
+        check("friendly fire comes from the world settings", Players.friendlyFire())
+        check("with friendly fire a player's spell hits the other player", not spellBy(a):isCaster(b))
+        check("but never its own caster", spellBy(a):isCaster(a))
+        check("a turret still spares players", spellBy(turret):isCaster(b))
+    end)
+
+    -- A player's mana block casts as the player who made it
+    local block = setmetatable({byPlayer = true, casterPlayer = b}, {__index = ManaBlock})
+    check("a mana block casts as its player", block:castBy() == b)
+    b.dead = true
+    check("not while that player is dead", block:castBy() == nil)
+    b.dead = false
+    block.casterPlayer = nil
+    check("a loaded block casts as the first player", block:castBy() == a)
+    local saved = plainCopy({casterPlayer = a, byPlayer = true})
+    check("the block's player isnt saved", saved.casterPlayer == nil and saved.byPlayer == true)
+    Players.all, Players.localPlayer = keptAll, keptLocal
+end
+
+
 function Tests.run()
-    for _, name in ipairs({"registry", "chests", "drops", "sets", "accessories", "offHand", "rods", "events", "echo", "poses", "origins", "toolLook", "graph", "shiftClick", "enemyArmor", "speedups", "players", "anchors", "foes", "credit", "actors"}) do
+    for _, name in ipairs({"registry", "chests", "drops", "sets", "accessories", "offHand", "rods", "events", "echo", "poses", "origins", "toolLook", "graph", "shiftClick", "enemyArmor", "speedups", "players", "anchors", "foes", "credit", "actors", "sides"}) do
         local ok, err = pcall(Tests[name])
         if not ok then
             table.insert(failed, name .. ": crashed: " .. tostring(err))

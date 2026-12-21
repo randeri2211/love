@@ -25,9 +25,9 @@ function Statuses.apply(entity, values, source)
         burn.duration = math.max(burn.duration or 0, values.burnTime)   -- A full burn, what wildfire passes on
         burn.kindle = math.max(burn.kindle or 0, values.burnKindle or 0)
         burn.spread = math.max(burn.spread or 0, values.burnSpread or 0)
-        burn.fromPlayer = source ~= nil and source.player == player     -- Wildfire from the player never comes back to them
+        burn.fromPlayer = byPlayer ~= nil      -- A player's wildfire spares players(see died)
         burn.critChance, burn.critMultiplier = critChance, critMultiplier
-        burn.byPlayer = byPlayer or burn.byPlayer
+        burn.setBy = byPlayer or burn.setBy
         statuses.burn = burn
     end
     if values.poisonDps > 0 then
@@ -39,7 +39,7 @@ function Statuses.apply(entity, values, source)
         poison.stacks = math.min(poison.max, poison.stacks + 1)
         poison.time = math.max(poison.time or 0, values.poisonTime)
         poison.critChance, poison.critMultiplier = critChance, critMultiplier
-        poison.byPlayer = byPlayer or poison.byPlayer
+        poison.setBy = byPlayer or poison.setBy
         statuses.poison = poison
     end
     if values.frostSlow > 0 then
@@ -75,8 +75,8 @@ local function hurt(entity, status, dt, amount, kind)
     if status.tick >= STATUS_TICK then
         status.tick = status.tick - STATUS_TICK
         local x, y = entity.body:getWorldCenter()
-        if status.byPlayer ~= nil then
-            entity.lastHitBy = status.byPlayer     -- A tick that kills counts for the player who set it(see Entity:killer)
+        if status.setBy ~= nil then
+            entity.lastHitBy = status.setBy     -- A tick that kills counts for the player who set it(see Entity:killer)
         end
         entity:damage(Crit.roll(status, amount * STATUS_TICK, x, y), nil, kind)
     end
@@ -141,15 +141,17 @@ end
 
 function Statuses.died(entity)
     -- Wildfire(spark marks): a burning creature that dies passes its burn, one spark fewer, to the nearest creature near it
-    -- A burn the player cast never jumps to the player
+    -- A burn a player cast never jumps to its player, nor to other players unless the world has friendly fire
     local burn = entity.statuses and entity.statuses.burn
     if burn == nil or (burn.spread or 0) <= 0 or entity.body == nil or entity.body:isDestroyed() then
         return
     end
     local x, y = entity.body:getWorldCenter()
     local creatures = {}
-    if not burn.fromPlayer and player ~= nil and not player:isDead() then
-        table.insert(creatures, player)
+    for i, each in ipairs(Players.alive()) do
+        if not burn.fromPlayer or (Players.friendlyFire() and each ~= burn.setBy) then
+            table.insert(creatures, each)
+        end
     end
     for i, enemy in ipairs(map.enemies.enemies) do
         table.insert(creatures, enemy)
