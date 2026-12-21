@@ -40,7 +40,8 @@ function GlyphWall:draw()
         return
     end
     -- Bright and pulsing while it still has something to teach, faint once the rune is known
-    local known = Knowledge.knows(player and player.knowledge, self.rune)
+    local viewer = Players.localPlayer      -- Faint once this computer's player knows it
+    local known = Knowledge.knows(viewer and viewer.knowledge, self.rune)
     local alpha = known and 0.35 or 0.75 + 0.25 * math.sin(love.timer.getTime() * 3)
     local sealed = self:isSealed()
     if sealed then

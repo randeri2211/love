@@ -87,7 +87,7 @@ function SpellTurret:caster()
         local cx, cy = self:center()
         local caster = {
             name = self.name, stats = {}, hpBar = HPBar(1, 1, 0), manaBar = ManaBar(0, 1, 0), movement = {},
-            alliedWithPlayer = true, turret = self,
+            alliedWithPlayer = true, turret = self, owner = self.placedBy,
             body = {
                 getWorldCenter = function() return cx, cy end,
                 getPosition = function() return cx, cy end,

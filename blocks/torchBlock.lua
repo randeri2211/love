@@ -1,4 +1,5 @@
 local Block = require "blocks.block"
+local Players = require "entities.players"
 local HPBar = require "components.hpBar"
 local Inventories = require "items.inventories"
 
@@ -32,9 +33,10 @@ function TorchBlock:damage()
 end
 
 
-function TorchBlock:interact()
-    -- Back into the inventory, or onto the ground when there is no room
-    if Inventories.add(player.inventory, self.name, 1) > 0 then
+function TorchBlock:interact(who)
+    -- Back into the inventory of the player using it, or onto the ground when there is no room
+    who = who or Players.localPlayer
+    if Inventories.add(who.inventory, self.name, 1) > 0 then
         map.drops:spawn(self.name, 1, self.x + self.width / 2, self.y + self.height / 2)
     end
     self:destroy()

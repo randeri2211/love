@@ -106,6 +106,7 @@ function Building.place(player, x, y)
         end
     end
     local block = map:newBlock(target.block, target.mx, target.my)
+    block.placedBy = player     -- A turret's kills count for whoever placed it(see SpellTurret, Entity:killer)
     map:set(target.mx, target.my, block)
     if block.placeParts ~= nil then
         block:placeParts()

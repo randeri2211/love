@@ -1277,8 +1277,68 @@ function Tests.credit()
 end
 
 
+function Tests.actors()
+    section = "actors"
+    -- Actions name the player doing them(multiplayer step 6), with stand-in players
+    local Players = require "entities.players"
+    local Drops = require "world_utils.drops"
+    local Entity = require "entities.entity"
+    local TorchBlock = require "blocks.torchBlock"
+    local Items = require "items.items"
+    local keptAll, keptLocal = Players.all, Players.localPlayer
+    local function at(x)
+        return {body = {getWorldCenter = function() return x, 0 end}, isDead = function() return false end,
+            inventory = Inventory(INVENTORY_SIZE)}
+    end
+    local item
+    for name, def in pairs(ITEM_REGISTRY) do
+        if type(def) == "table" and Items.maxStack(name) > 1 and item == nil then item = name end
+    end
+    local near = ITEM_PICKUP_DISTANCE * 0.5
+    local a, b = at(100 - near), at(100 + near * 0.4)     -- Both close enough, b closer
+    Players.reset()
+    Players.add(a)
+    Players.add(b)
+    local function drop()
+        return {item = item, count = 3, age = 10, pickupDelay = 0,
+            body = {getPosition = function() return 100, 0 end, isActive = function() return true end, setActive = function() end,
+                setLinearVelocity = function() end, setGravityScale = function() end, isDestroyed = function() return false end,
+                destroy = function() end},
+            fixture = {setSensor = function() end}}
+    end
+    with({map = {center = {x = 0, y = 0}, inHitboxWindow = function() return true end}}, function()
+        local drops = Drops:new()
+        drops.list = {drop()}
+        drops:update(0)
+        check("a drop goes to the player who reaches it first", Inventories.count(b.inventory, item) == 3
+            and Inventories.count(a.inventory, item) == 0 and #drops.list == 0)
+        check("another player's pickup isnt shown on this screen", #drops.pickups == 0)
+        -- A full inventory leaves it for the other player
+        for i = 1, #b.inventory.slots do b.inventory.slots[i] = {item = "Torch", count = Items.maxStack("Torch")} end
+        drops.list = {drop()}
+        drops:update(0)
+        check("a player with no room leaves it to the other", Inventories.count(a.inventory, item) == 3)
+        check("this computer's player sees its own pickup", #drops.pickups == 1)
+    end)
+
+    -- A torch taken off the wall goes to the player who took it
+    local c = at(0)
+    TorchBlock.interact({name = "Torch", destroy = function() end, x = 0, y = 0, width = 1, height = 1}, c)
+    check("a torch goes back to the player taking it", Inventories.count(c.inventory, "Torch") == 1)
+
+    -- A turret's kill counts for the player who placed it
+    local victim = setmetatable({body = {getWorldCenter = function() return 0, 0 end}}, {__index = Entity})
+    victim.lastHitBy = a
+    check("a turret's kill counts for its builder", victim:killer({alliedWithPlayer = true, owner = b}) == b)
+    local saved = plainCopy({placedBy = a, casterData = {owner = b, name = "turret"}})
+    check("the builder isnt saved with the block", saved.placedBy == nil and saved.casterData.owner == nil
+        and saved.casterData.name == "turret")
+    Players.all, Players.localPlayer = keptAll, keptLocal
+end
+
+
 function Tests.run()
-    for _, name in ipairs({"registry", "chests", "drops", "sets", "accessories", "offHand", "rods", "events", "echo", "poses", "origins", "toolLook", "graph", "shiftClick", "enemyArmor", "speedups", "players", "anchors", "foes", "credit"}) do
+    for _, name in ipairs({"registry", "chests", "drops", "sets", "accessories", "offHand", "rods", "events", "echo", "poses", "origins", "toolLook", "graph", "shiftClick", "enemyArmor", "speedups", "players", "anchors", "foes", "credit", "actors"}) do
         local ok, err = pcall(Tests[name])
         if not ok then
             table.insert(failed, name .. ": crashed: " .. tostring(err))

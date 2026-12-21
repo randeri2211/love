@@ -1,9 +1,10 @@
 local Items = require "items.items"
+local Players = require "entities.players"
 local Inventories = require "items.inventories"
 
 -- Items lying in the world: they pop out of broken blocks, fall and rest on the ground,
--- fly to the player when it comes near and go into its inventory on touch
--- Drops near each other merge, old ones disappear, far from the player they freeze like enemies
+-- fly to the nearest player that has room when one comes near and go into its inventory on touch(whoever reaches it first)
+-- Drops near each other merge, old ones disappear, far from every player they freeze like enemies
 local Drops = {}
 
 function Drops:new()
@@ -13,7 +14,7 @@ function Drops:new()
 
     drops.list = {}
     drops.queue = {}        -- Drops waiting to be made, bodies cant be made inside physics callbacks(a spell breaking a block)
-    drops.pickups = {}      -- Recent pickups shown over the player, {item, count, time}
+    drops.pickups = {}      -- Recent pickups of this computer's player shown over it, {item, count, time}
     drops.mergeTimer = 0
     return drops
 end
@@ -58,11 +59,12 @@ function Drops:remove(i)
 end
 
 
-function Drops:collect(drop)
-    -- Puts what fits into the inventory, returns true when all of it went in
-    local left = Inventories.addStack(player.inventory, drop)
+function Drops:collect(drop, who)
+    -- Puts what fits into who's inventory, returns true when all of it went in
+    who = who or Players.localPlayer
+    local left = Inventories.addStack(who.inventory, drop)
     local taken = drop.count - left
-    if taken > 0 then
+    if taken > 0 and who == Players.localPlayer then
         -- Pickups of the same item close together show as one line
         local last = self.pickups[#self.pickups]
         if last ~= nil and last.item == drop.item and not drop.data and last.time < ITEM_PICKUP_SHOW_TIME * 0.5 then
@@ -104,25 +106,30 @@ function Drops:update(dt)
     end
     self.queue = {}
 
-    local px, py = player.body:getWorldCenter()
     for i = #self.list, 1, -1 do
         local drop = self.list[i]
         drop.age = drop.age + dt
         local x, y = drop.body:getPosition()
-        -- Far from the player blocks have no hitboxes, so the drop waits frozen
+        -- Far from every player blocks have no hitboxes, so the drop waits frozen
         local mx, my = loveToMap(math.floor(x / TILE_SIZE) * TILE_SIZE, math.floor(y / TILE_SIZE) * TILE_SIZE)
         local active = map:inHitboxWindow(mx, my)
         if drop.body:isActive() ~= active then
             drop.body:setActive(active)
         end
 
-        local d = distance(x, y, px, py)
+        -- It goes to the nearest living player with room for it, whoever gets to it first
+        local who, d = Players.nearest(x, y, function(each) return Inventories.canAdd(each.inventory, drop.item) end)
+        d = d or math.huge
+        local px, py = x, y
+        if who ~= nil then
+            px, py = who.body:getWorldCenter()
+        end
         if drop.age >= ITEM_LIFETIME then
             self:remove(i)
-        elseif d <= ITEM_PICKUP_DISTANCE and drop.age >= drop.pickupDelay and self:collect(drop) then
+        elseif d <= ITEM_PICKUP_DISTANCE and drop.age >= drop.pickupDelay and self:collect(drop, who) then
             self:remove(i)
-        elseif active and d <= ITEM_MAGNET_DISTANCE and drop.age >= drop.pickupDelay and Inventories.canAdd(player.inventory, drop.item) then
-            -- Flies to the player through blocks
+        elseif active and d <= ITEM_MAGNET_DISTANCE and drop.age >= drop.pickupDelay then
+            -- Flies to that player through blocks
             if not drop.magnet then
                 drop.magnet = true
                 drop.fixture:setSensor(true)
@@ -167,7 +174,7 @@ function Drops:draw()
         end
     end
 
-    local px, py = player.body:getWorldCenter()
+    local px, py = Players.localPlayer.body:getWorldCenter()
     for i, pickup in ipairs(self.pickups) do
         local rise = pickup.time * 12 + (#self.pickups - i) * 12
         local alpha = 1 - pickup.time / ITEM_PICKUP_SHOW_TIME

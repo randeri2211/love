@@ -1,4 +1,5 @@
 local Block = require "blocks.block"
+local Players = require "entities.players"
 local HPBar = require "components.hpBar"
 local Inventories = require "items.inventories"
 local Items = require "items.items"
@@ -44,21 +45,28 @@ function SummoningAltar:bossHere()
 end
 
 
-function SummoningAltar:interact()
+function SummoningAltar:interact(who)
+    -- The offering comes from the player using it, the messages show on their screen
+    who = who or Players.localPlayer
+    local shown = who == Players.localPlayer
     local class = ENTITY_REGISTRY[self.boss]
     if class == nil or self.summon == nil then
         return
     end
     local name = class.displayName or self.boss
     if self:bossHere() ~= nil then
-        uihandler:toast("The " .. name .. " is already here")
+        if shown then
+            uihandler:toast("The " .. name .. " is already here")
+        end
         return
     end
-    if Inventories.count(player.inventory, self.summon) < 1 then
-        uihandler:toast("The altar asks for a " .. Items.displayName(self.summon))
+    if Inventories.count(who.inventory, self.summon) < 1 then
+        if shown then
+            uihandler:toast("The altar asks for a " .. Items.displayName(self.summon))
+        end
         return
     end
-    Inventories.remove(player.inventory, self.summon, 1)
+    Inventories.remove(who.inventory, self.summon, 1)
     -- It comes down a little above the altar, facing the player
     local x, y = self.x + self.width / 2, self.y - TILE_SIZE * 2
     local boss = class:new(x, y)
@@ -81,8 +89,9 @@ end
 
 function SummoningAltar:draw()
     Block.draw(self)
-    -- A soft violet glow over the bowl, brighter while the player carries what it asks for
-    local ready = self.summon ~= nil and player ~= nil and Inventories.count(player.inventory, self.summon) > 0
+    -- A soft violet glow over the bowl, brighter while this computer's player carries what it asks for
+    local viewer = Players.localPlayer
+    local ready = self.summon ~= nil and viewer ~= nil and Inventories.count(viewer.inventory, self.summon) > 0
     local pulse = 0.5 + 0.5 * math.sin(love.timer.getTime() * 2.5)
     love.graphics.push("all")
     love.graphics.setBlendMode("add")

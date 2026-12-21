@@ -88,11 +88,15 @@ function Entity:regen(dt)
 end
 
 function Entity:killer(source)
-    -- The player a death counts for: the one whose hit killed it, or for a hit with no known source(a burn, poison or
-    -- lightning chain) and a turret's the last player that hit it(see lastHitBy), else the nearest
+    -- The player a death counts for: the one whose hit killed it, the one who placed the turret that killed it, or for
+    -- a hit with no known source(a burn, poison or lightning chain) the last player that hit it(see lastHitBy),
+    -- else the nearest
     -- Nobody when another enemy's spell killed it
     if Players.isPlayer(source) then
         return source
+    end
+    if source ~= nil and source.alliedWithPlayer == true and Players.isPlayer(source.owner) then
+        return source.owner     -- A turret's kill counts for the player who placed it
     end
     if source == nil or source.alliedWithPlayer == true then
         if self.lastHitBy ~= nil and Players.isPlayer(self.lastHitBy) then
