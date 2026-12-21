@@ -145,10 +145,11 @@ end
 
 
 function Unicorn:nextAttack()
+    local foe = self:foe()     -- The player it is after(see Enemy:foe)
     -- Any attack but the last one, the stomp only when the player is close enough for the wave to matter, and the charge
     -- only with room to run toward the player(not into the edge of its arena when the player stands in the door)
     local x = self.body:getWorldCenter()
-    local px = player.body:getWorldCenter()
+    local px = foe.body:getWorldCenter()
     local side = px > x and 1 or -1
     local room = self.altarX == nil and math.huge or math.abs(self.altarX + side * UNICORN_ARENA * TILE_SIZE - x)
     local options = {}
@@ -215,17 +216,18 @@ end
 
 
 function Unicorn:update(dt)
+    local foe = self:foe()     -- The player it is after(see Enemy:foe)
     if self.dying ~= nil then
         self:updateDying(dt)
         return
     end
     -- It leaves when there is no fight: the player died or went far from its altar
-    if player:isDead() then
+    if foe:isDead() then
         self:leave("The Unicorn fades back into the ley lines")
         return
     end
     local x, y = self.body:getWorldCenter()
-    local px, py = player.body:getWorldCenter()
+    local px, py = foe.body:getWorldCenter()
     if self.altarX ~= nil and distance(px, py, self.altarX, self.altarY) > UNICORN_LEASH * TILE_SIZE then
         self:leave("The Unicorn fades back into the ley lines")
         return

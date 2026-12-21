@@ -277,6 +277,7 @@ end
 
 -- Behavior
 function Zombie:update(dt)
+    local foe = self:foe()     -- The player it is after(see Enemy:foe)
     if self.dying ~= nil then
         self:updateDying(dt)
         return
@@ -297,7 +298,7 @@ function Zombie:update(dt)
     groundRay(self)
     self.body:setGravityScale(self:gravityScale())     -- Self spells on it can make it lighter
 
-    local px, py = player.body:getWorldCenter()
+    local px, py = foe.body:getWorldCenter()
     local vx, vy = self.body:getLinearVelocity()
     local dx = px - x
     local side = dx > 0 and 1 or -1

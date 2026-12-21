@@ -10,12 +10,13 @@ local ElementFx = require "magic.elementFx"
 local EnemyCasting = {}
 
 
-local function target()
-    -- What enemies cast at, nil while there is nothing to cast at
-    if player == nil or player:isDead() then
+local function target(enemy)
+    -- The player an enemy casts at(see Enemy:foe), nil while there is nothing to cast at
+    local who = enemy:foe()
+    if who == nil or who:isDead() then
         return nil
     end
-    return player
+    return who
 end
 
 
@@ -37,7 +38,7 @@ function EnemyCasting.circlePosition(enemy)
         return enemy:castCirclePosition()
     end
     local x, y = enemy.body:getWorldCenter()
-    local who = target()
+    local who = target(enemy)
     local side = enemy.facing == "left" and -1 or 1
     if who ~= nil then
         side = who.body:getX() < x and -1 or 1
@@ -64,7 +65,7 @@ function EnemyCasting.update(enemy, dt)
         if casting.clock >= casting.timeline.total then
             enemy.casting = nil
             enemy.castRest = ENEMY_CAST_REST
-            local who = target()
+            local who = target(enemy)
             if who ~= nil then
                 -- From the circle toward where the target is now
                 local cx, cy = EnemyCasting.circlePosition(enemy)
@@ -78,7 +79,7 @@ function EnemyCasting.update(enemy, dt)
     end
 
     enemy.castRest = math.max(0, (enemy.castRest or 0) - dt)
-    local who = target()
+    local who = target(enemy)
     if enemy.castRest > 0 or who == nil or Statuses.isFrozen(enemy) or not EnemyCasting.canSee(enemy, who) then
         return
     end

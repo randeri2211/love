@@ -1162,8 +1162,45 @@ function Tests.anchors()
 end
 
 
+function Tests.foes()
+    section = "foes"
+    -- Enemies pick the player they are after(multiplayer step 4, see Enemy:foe), with stand-in players
+    local Players = require "entities.players"
+    local Enemy = require "entities.enemy"
+    local keptAll, keptLocal = Players.all, Players.localPlayer
+    local function at(x)
+        local p = {x = x, dead = false}
+        p.body = {getWorldCenter = function() return p.x, 0 end}
+        p.isDead = function() return p.dead end
+        return p
+    end
+    local a, b = at(0), at(100)
+    Players.reset()
+    Players.add(a)
+    Players.add(b)
+    local ex = 80
+    local enemy = setmetatable({body = {getWorldCenter = function() return ex, 0 end}}, {__index = Enemy})
+    check("it goes after the nearest player", enemy:foe() == b)
+    ex = 10
+    check("it keeps that player for a while", enemy:foe() == b)
+    enemy.retargetAt = 0
+    check("then looks for the nearest again", enemy:foe() == a)
+    enemy.retargetAt = math.huge
+    a.dead = true
+    check("its player dying makes it pick a living one at once", enemy:foe() == b)
+    b.dead = true
+    check("with nobody alive it keeps the one it had", enemy:foe() == b)
+    a.dead, b.dead = false, false
+    Players.remove(b)
+    check("its player leaving makes it pick another", enemy:foe() == a)
+    local saved = plainCopy({foePlayer = a, retargetAt = 5, hp = 3})
+    check("the player it is after isnt saved with it", saved.foePlayer == nil and saved.retargetAt == nil and saved.hp == 3)
+    Players.all, Players.localPlayer = keptAll, keptLocal
+end
+
+
 function Tests.run()
-    for _, name in ipairs({"registry", "chests", "drops", "sets", "accessories", "offHand", "rods", "events", "echo", "poses", "origins", "toolLook", "graph", "shiftClick", "enemyArmor", "speedups", "players", "anchors"}) do
+    for _, name in ipairs({"registry", "chests", "drops", "sets", "accessories", "offHand", "rods", "events", "echo", "poses", "origins", "toolLook", "graph", "shiftClick", "enemyArmor", "speedups", "players", "anchors", "foes"}) do
         local ok, err = pcall(Tests[name])
         if not ok then
             table.insert(failed, name .. ": crashed: " .. tostring(err))

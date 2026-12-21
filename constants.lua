@@ -302,6 +302,7 @@ DEATH_FADE_TIME = 0.6               -- Seconds fading out after it fell
 ZOMBIE_SKIN = "zombie"
 
 -- Enemies away from the player freeze where blocks have no hitboxes, unless something is happening to them
+ENEMY_RETARGET_TIME = 1         -- Seconds an enemy keeps after the same player before it looks for the nearest again
 ENEMY_AWAKE_TIME = 5            -- Seconds an enemy stays awake after it was last hit
 ENEMY_LOAD_RADIUS = 6           -- Tiles around an awake enemy that get hitboxes, so it lands on real ground
 

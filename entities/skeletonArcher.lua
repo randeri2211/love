@@ -65,6 +65,7 @@ end
 
 
 function SkeletonArcher:update(dt)
+    local foe = self:foe()     -- The player it is after(see Enemy:foe)
     if self.dying ~= nil then
         self:updateDying(dt)
         return
@@ -79,13 +80,13 @@ function SkeletonArcher:update(dt)
     self.shotRest = math.max(0, self.shotRest - dt)
 
     local x, y = self.body:getWorldCenter()
-    local px, py = player.body:getWorldCenter()
+    local px, py = foe.body:getWorldCenter()
     local vx, vy = self.body:getLinearVelocity()
     local dx = px - x
     local side = dx > 0 and 1 or -1
     local far = math.abs(dx)
     local headY = y - self.height * 0.3
-    local sees = not player:isDead() and distance(x, y, px, py) <= SKELETON_SIGHT and map:castRay(x, headY, px, py) == nil
+    local sees = not foe:isDead() and distance(x, y, px, py) <= SKELETON_SIGHT and map:castRay(x, headY, px, py) == nil
     local walking = false
     vx = self.movement.pushX or 0
 
@@ -132,11 +133,12 @@ end
 
 
 function SkeletonArcher:updateAnimation(dt, walking)
+    local foe = self:foe()     -- The player it is after(see Enemy:foe)
     -- The zombie walk, with both arms pointed at the player while it draws the bow
     Zombie.updateAnimation(self, dt, walking)
     if self.aimTime ~= nil then
         local x, y = self.body:getWorldCenter()
-        local px, py = player.body:getWorldCenter()
+        local px, py = foe.body:getWorldCenter()
         local dx, dy = px - x, py - (y - self.height * 0.2)
         local size = math.sqrt(dx * dx + dy * dy)
         if size > 0 then
@@ -150,11 +152,12 @@ end
 
 
 function SkeletonArcher:draw()
+    local foe = self:foe()     -- The player it is after(see Enemy:foe)
     -- The body, and the bow held in front of it while it aims, drawn further back the longer it aims
     Zombie.draw(self)
     if self.aimTime ~= nil and self.dying == nil then
         local x, y = self.body:getWorldCenter()
-        local px, py = player.body:getWorldCenter()
+        local px, py = foe.body:getWorldCenter()
         local chest = y - self.height * 0.12       -- Shoulder height, where the arms point from
         local angle = math.atan2(py - chest, px - x)
         local reach = self.width * 1.3              -- Out at the hand tips, clear of the skull

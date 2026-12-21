@@ -1,4 +1,5 @@
 local Entity = require "entities.entity"
+local Players = require "entities.players"
 
 local Enemy = Entity:new()
 registerEntity("Enemy",Enemy)
@@ -142,11 +143,33 @@ function Enemy:hitManaBlocks(dt)
     end
 end
 
+function Enemy:foe()
+    -- The player this enemy is after: the nearest living one, looked for again every ENEMY_RETARGET_TIME and as soon as
+    -- its player dies or leaves, so it doesnt flip between two players every frame
+    -- With nobody alive it keeps the one it had(enemies already wait over a dead player, see each enemy's update)
+    local foe = self.foePlayer
+    local now = love.timer.getTime()
+    if foe == nil or foe:isDead() or now >= (self.retargetAt or 0) or not Players.isPlayer(foe) then
+        local x, y = self.body:getWorldCenter()
+        local nearest = Players.nearest(x, y)
+        if nearest ~= nil then
+            foe = nearest
+        elseif foe == nil or not Players.isPlayer(foe) then
+            foe = Players.all[1]
+        end
+        self.foePlayer = foe
+        self.retargetAt = now + ENEMY_RETARGET_TIME
+    end
+    return foe
+end
+
+
 function Enemy:update(dt)
+    local foe = self:foe()     -- The player it is after(see Enemy:foe)
     Entity.update(self,dt)
     groundRay(self)
     local vx, vy = self.body:getLinearVelocity()
-    local px, py = player.body:getWorldCenter()
+    local px, py = foe.body:getWorldCenter()
     local x, y = self.body:getWorldCenter()
     
     if px - x > 0 then

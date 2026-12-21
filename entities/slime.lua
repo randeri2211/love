@@ -79,6 +79,7 @@ end
 
 
 function Slime:update(dt)
+    local foe = self:foe()     -- The player it is after(see Enemy:foe)
     if self.dying ~= nil then
         self:updateDying(dt)
         return
@@ -99,7 +100,7 @@ function Slime:update(dt)
     self.flashTime = math.max(0, (self.flashTime or 0) - dt)
 
     local x, y = self.body:getWorldCenter()
-    local px, py = player.body:getWorldCenter()
+    local px, py = foe.body:getWorldCenter()
     local vx, vy = self.body:getLinearVelocity()
     if self.grounded then
         -- Sits still between hops, then squashes and jumps at the player when it can see them
@@ -171,6 +172,7 @@ end
 
 
 function Slime:draw()
+    local foe = self:foe()     -- The player it is after(see Enemy:foe)
     -- Its frame for what it is doing, its bottom on the ground, turned to face the player
     local x, y = self.body:getWorldCenter()
     if sheet == nil then
@@ -184,7 +186,7 @@ function Slime:draw()
     end
     local scale = self.pixel
     local w, h = SHEET_CELL[1] * ART_UNIT, SHEET_CELL[2] * ART_UNIT
-    local side = player.body:getX() >= x and 1 or -1
+    local side = foe.body:getX() >= x and 1 or -1
     local bottom = math.floor(y + self.radius * 0.9 + 0.5)
     local alpha = self.dying ~= nil and math.max(0, 1 - self.dying / DEATH_TIME) or 1
     local q = quad(frame, self.row or 1)

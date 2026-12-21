@@ -39,6 +39,7 @@ end
 
 
 function ApprenticeMage:update(dt)
+    local foe = self:foe()     -- The player it is after(see Enemy:foe)
     if self.dying ~= nil then
         self:updateDying(dt)
         return
@@ -54,7 +55,7 @@ function ApprenticeMage:update(dt)
 
     -- Keeps its distance while it can see the player, stands still while it builds a circle
     local x, y = self.body:getWorldCenter()
-    local px, py = player.body:getWorldCenter()
+    local px, py = foe.body:getWorldCenter()
     local vx, vy = self.body:getLinearVelocity()
     local dx = px - x
     local side = dx > 0 and 1 or -1

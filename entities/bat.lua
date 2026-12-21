@@ -63,6 +63,7 @@ end
 
 
 function Bat:update(dt)
+    local foe = self:foe()     -- The player it is after(see Enemy:foe)
     if self.dying ~= nil then
         self:updateDying(dt)
         return
@@ -78,12 +79,12 @@ function Bat:update(dt)
     self.flashTime = math.max(0, (self.flashTime or 0) - dt)
 
     local x, y = self.body:getWorldCenter()
-    local px, py = player.body:getWorldCenter()
+    local px, py = foe.body:getWorldCenter()
     local dx, dy = px - x, py - y
     local d = math.sqrt(dx * dx + dy * dy)
     local speed = self.movement.maxSpeed
     local vx, vy
-    if d <= BAT_SIGHT and d > 1 and not player:isDead() and map:castRay(x, y, px, py) == nil then
+    if d <= BAT_SIGHT and d > 1 and not foe:isDead() and map:castRay(x, y, px, py) == nil then
         local ux, uy = dx / d, dy / d
         if self.retreat > 0 then
             ux, uy = -ux, -uy * 0.5 - 0.5     -- Away and up
