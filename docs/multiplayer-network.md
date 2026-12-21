@@ -90,7 +90,12 @@ Each step is committed on its own, with tests, and the game plays as today offli
    (network/worldSync.lua): a client doesn't run enemies, the spawner, the simulation or the mana network, and can't
    save; a host can't load the last save while players are connected.
 3. **Players move together.** Commands to the host, snapshots of players back, remote players drawn smoothly, own
-   player moving at once. A player list on Tab. Done when both see each other walk and jump.
+   player moving at once. A player list on a held key. Done when both see each other walk and jump. **Done**
+   (network/playerSync.lua): a joined computer sends its command and position every step and only moves itself, the
+   host acts on the command and believes the position within `TRUSTED_MOVE` tiles, snapshots go out `SNAPSHOT_RATE`
+   times a second with each player's movement command so the others walk on their own in between. Names over the
+   other players, and the list on `PLAYER_LIST_KEY` (O, Tab is the character screen). Other players don't show their
+   gear yet (step 7).
 4. **Blocks.** Digging and placing go to the host as commands, block changes come back as events. Done when one digs
    and the other sees the hole.
 5. **Enemies and drops.** Spawn and remove events, replicas, snapshots of what is near each player. Done when both

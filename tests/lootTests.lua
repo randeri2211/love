@@ -1618,6 +1618,16 @@ function Tests.network()
     check("a name already playing is turned away", Net.refusal(with("name", "ada"), {"Ada"}, 1, 4) ~= nil)
     check("a name unsafe for a folder is turned away", Net.refusal(with("name", "a/b"), {"Ada"}, 1, 4) ~= nil)
     check("garbage is turned away", Net.refusal(nil, {"Ada"}, 1, 4) ~= nil)
+    local PlayerSync = require "network.playerSync"
+    local moving = PlayerSync.movementOnly({left = true, cast = true, place = true, keys = {q = true}, aimX = 5})
+    check("other players only move on a joined computer", moving.left and not moving.cast and not moving.place
+        and next(moving.keys) == nil and moving.aimX == 5)
+    local cleaned = PlayerSync.clean({left = "yes", cast = true, aimX = "far", keys = {q = true, [3] = true}})
+    check("a command from the network is cleaned", cleaned.left == false and cleaned.cast == true
+        and cleaned.aimX == nil and cleaned.keys.q == true and cleaned.keys[3] == nil)
+    check("a broken command is nothing", PlayerSync.clean("junk").cast ~= true)
+    check("a near position is believed", PlayerSync.trusted(0, 0, TILE_SIZE * 2, 0))
+    check("a far position isnt", not PlayerSync.trusted(0, 0, TILE_SIZE * (TRUSTED_MOVE + 1), 0))
 
     -- A real host and a plain enet client on this computer, in a throwaway world
     local Players = require "entities.players"
@@ -1658,6 +1668,48 @@ function Tests.network()
     local files = got.welcome and unpacked(got.welcome.player)
     check("the welcome holds the world", type(world) == "table" and world.seed == map.seed)
     check("the welcome holds their player", type(files) == "table" and files[PLAYER_FILENAME] ~= nil)
+
+    -- Moving together(see network/playerSync): the joiner's command and position reach the host, the host's snapshot
+    -- says where everyone is
+    local PlayerSync = require "network.playerSync"
+    local bo = Players.all[2]
+    local bx, by = bo.body:getPosition()
+    local function sendRaw(message)
+        peer:send(binser.serialize(message), 1, "unsequenced")
+    end
+    sendRaw({type = "move", n = 5, c = {right = true, cast = true, keys = {q = true}}, x = bx + 20, y = by, vx = 100, vy = 0})
+    deadline = love.timer.getTime() + 2
+    while love.timer.getTime() < deadline and bo.remoteCommand == nil do
+        Net.update()
+        client:service(10)
+    end
+    local hx = bo.body:getPosition()
+    check("the host acts on the joiner's command", bo.remoteCommand ~= nil and bo.remoteCommand.right == true
+        and bo.remoteCommand.cast == true and bo.remoteCommand.keys.q == true)
+    check("the host takes a near position", math.abs(hx - (bx + 20)) < 0.01)
+    sendRaw({type = "move", n = 4, c = {left = true}, x = bx, y = by, vx = 0, vy = 0})
+    sendRaw({type = "move", n = 6, c = {}, x = bx + 100 * TILE_SIZE, y = by, vx = 0, vy = 0})
+    deadline = love.timer.getTime() + 1
+    while love.timer.getTime() < deadline do
+        Net.update()
+        client:service(5)
+    end
+    hx = bo.body:getPosition()
+    check("an older move is ignored", bo.remoteCommand.left ~= true)
+    check("a position across the world isnt believed", math.abs(hx - (bx + 20)) < 0.01)
+    PlayerSync.hostStep(1)
+    local snapshot = nil
+    deadline = love.timer.getTime() + 2
+    while love.timer.getTime() < deadline and snapshot == nil do
+        Net.update()
+        local event = client:service(10)
+        if event ~= nil and event.type == "receive" then
+            local message = binser.deserialize(event.data)[1]
+            snapshot = message.type == "players" and message or nil
+        end
+    end
+    check("the host sends where every player is", snapshot ~= nil and #snapshot.list == 2
+        and snapshot.list[2].name == "Bo" and snapshot.list[2].c.cast == nil)
     peer:disconnect_now()
     client:destroy()
     deadline = love.timer.getTime() + 2

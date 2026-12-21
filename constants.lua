@@ -235,6 +235,8 @@ MULTIPLAYER_FILE = "multiplayer"    -- What the multiplayer screen was last fill
 DEFAULT_PORT = 22122                -- The port a host listens on unless another is typed(see ui/multiplayerMenu)
 MAX_PLAYERS = 4                     -- Most players in one world, the host included
 DEFAULT_MAX_PLAYERS = 4
+SNAPSHOT_RATE = 20                  -- Times a second the host tells everyone where the players are(see network/playerSync)
+TRUSTED_MOVE = 6                    -- Tiles a joined computer's player may be from where the host has them and be believed
 PLAYERS_FOLDER = "players"       -- Inside a world folder, a folder for each player(see playerFolder in world_utils/scene)
 
 SPAWN_X = 0.5       -- Relative to world so on a scale of 0-1

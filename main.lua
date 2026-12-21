@@ -32,6 +32,7 @@ local Humanoid = require "animations.humanoid"
 local Players = require "entities.players"
 local Net = require "network.net"
 require "network.worldSync"       -- Joining a hosted world(registers its messages)
+local PlayerSync = require "network.playerSync"
 local PixelFont = require "ui.pixelFont"
 local worldCanvas = nil     -- The world is drawn here first so the light can be laid over it(see love.draw)
 local new_frame = false
@@ -134,6 +135,21 @@ local function drawNetStatus()
     love.graphics.rectangle("fill", w / 2 - tw / 2 - 10, 6, tw + 20, PixelFont.height(2) + 10)
     love.graphics.setColor(1, 0.85, 0.4, 1)
     PixelFont.print(text, w / 2, 11, 2, "center")
+
+    -- Who is playing, while the player list key is held in a world
+    if game_state == IN_WORLD_STATE and #Net.roster > 0 and love.keyboard.isDown(PLAYER_LIST_KEY)
+        and not Slab.IsAnyInputFocused() then
+        local lineH = PixelFont.height(3) + 12
+        local boxW, boxH = 360, 70 + #Net.roster * lineH
+        local x, y = w / 2 - boxW / 2, 80
+        Theme.panel(x, y, boxW, boxH)
+        love.graphics.setColor(Theme.COLORS.gold)
+        PixelFont.print("Players", w / 2, y + 16, 3, "center")
+        for i, name in ipairs(Net.roster) do
+            love.graphics.setColor(name == Net.name and Theme.COLORS.gold or Theme.COLORS.text)
+            PixelFont.print(name .. (i == 1 and "  (host)" or ""), w / 2, y + 60 + (i - 1) * lineH, 3, "center")
+        end
+    end
     love.graphics.setColor(1, 1, 1, 1)
 end
 
@@ -154,6 +170,12 @@ local function gameStep(dt)
         local command = nil
         if each == Players.localPlayer then
             command = player_control and PlayerInput.read(each) or nil
+            -- A joined computer sends its command to the host, which does the casting and building, and here only
+            -- moves(see network/playerSync)
+            if Net.role == "client" then
+                PlayerSync.sendOwn(each, command)
+                command = command and PlayerSync.movementOnly(command)
+            end
         else
             command = each.remoteCommand     -- From across the network, later(see docs/multiplayer-step1.md)
         end
@@ -171,6 +193,9 @@ local function gameStep(dt)
     WorldClock.update(dt)
     spells:update(dt)
     Popups.update(dt)
+    if Net.role == "host" then
+        PlayerSync.hostStep(dt)     -- Where every player is, to every joined computer
+    end
 end
 
 
@@ -290,6 +315,7 @@ function love.draw()
                 PlayerCasting.draw(each)
             end
             Popups.draw()       -- Words over the world, a shield's "Blocked"(see world_utils/popups)
+            PlayerSync.drawNames()
             if not paused and Slab.IsVoidHovered() then
                 local mx, my = mouseToLove()
                 Building.drawPreview(Players.localPlayer, mx, my)
