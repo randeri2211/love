@@ -53,6 +53,8 @@ function Controls.sections()
             {keyName(SAVE_KEY), "Quick save"},
             {keyName(LOAD_KEY), "Load the last save"},
             {keyName(CONTROLS_KEY), "This screen"},
+            {keyName(CHAT_KEY), "Chat, in a shared world"},
+            {keyName(PLAYER_LIST_KEY) .. " (hold)", "Who is playing, in a shared world"},
         }},
     }
 end

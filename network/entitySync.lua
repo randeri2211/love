@@ -54,7 +54,14 @@ function EntitySync.snapshotFor(viewer)
                 x = x, y = y, vx = vx, vy = vy, magnet = drop.magnet})
         end
     end
-    return {enemies = enemies, drops = drops}
+    -- Arrows in flight near them, drawn here and flying on between snapshots(see Projectiles:update)
+    local arrows = {}
+    for i, arrow in ipairs(map.projectiles.list) do
+        if near(arrow.x, arrow.y, px, py) then
+            table.insert(arrows, {x = arrow.x, y = arrow.y, vx = arrow.vx, vy = arrow.vy, stuck = arrow.stuck})
+        end
+    end
+    return {enemies = enemies, drops = drops, arrows = arrows}
 end
 
 
@@ -157,6 +164,14 @@ function EntitySync.apply(message)
     lastSnapshot = message.n
     updateEnemies(message.enemies)
     updateDrops(message.drops)
+    local arrows = {}
+    for i, entry in ipairs(type(message.arrows) == "table" and message.arrows or {}) do
+        local x, y, vx, vy = numbers(entry)
+        if x ~= nil then
+            table.insert(arrows, {x = x, y = y, vx = vx, vy = vy, stuck = tonumber(entry.stuck), life = 6})
+        end
+    end
+    map.projectiles.list = arrows
 end
 
 Net.on("things", function(message)
@@ -171,6 +186,12 @@ function EntitySync.clientStep(dt)
     for id, copy in pairs(enemyCopies) do
         copy:remoteUpdate(dt)
     end
+end
+
+
+function EntitySync.copyOf(id)
+    -- Client: the copy of the host's enemy with that number, nil when it isnt here
+    return enemyCopies[id]
 end
 
 

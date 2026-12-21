@@ -109,13 +109,31 @@ Each step is committed on its own, with tests, and the game plays as today offli
    never picked up there, and a joined map spawns no structure guards. Still to come: a dying enemy's fall (its copy
    just goes), bats', slimes' and unicorns' own animations on copies, and a player's knockback (step 7).
 6. **Spells.** Cast events, cosmetic forms, hit events and popups, arrows. Done when both see each other's spells and
-   damage numbers.
+   damage numbers. **Done** (network/spellSync.lua): rather than running a cast again on each computer, the host sends
+   the spells near each joined player 20 times a second, each as `Form:netState` (every plain field of the instance,
+   so a new form needs no network code), and the joined computer draws a *ghost*: the form's own class with a stand-in
+   body, whose draw and light are the form's but whose update is not. A cast's circle (the spell's data sent once per
+   version) and the caster raising its hands come as a reliable event, and so do popups (a shield's "Blocked"). Arrows
+   ride in the enemies snapshot and only fly on a joined computer. The game has no damage numbers yet, so the enemies'
+   health bars (step 5) show the hits.
 7. **Your own state and the others' looks.** Health, mana, XP, level, the hotbar, equipment and the inventory sent to
    their owner when they change, death and respawn. Every player's look (armor and what they hold) sent to everyone
    when it changes, drawn on their copy with the armor and held item code. Done when a client's HUD and screens show
-   the truth, and each player sees the others' gear.
+   the truth, and each player sees the others' gear. **Done** (network/stateSync.lua): the host's copy of a joined
+   player is the one hurt, levelled and killed; 10 times a second, when they changed, its health, mana, level, XP,
+   stats and death go to its computer, and 4 times a second, when they changed, its bag and gear (filled in place, so
+   an open screen sees it). Knockback on a joined player is passed on to its computer (`Entity:push` calls `onPush`),
+   since that computer moves it. Every player's gear goes to everyone when it changes and is put on their copy, which
+   draws it like its own; the players snapshot also carries each player's health and death. Screens that change items
+   on a joined computer (moving items, spending stat points) are milestone 3: until then the host's next word wins.
 8. **Hardening.** Timeouts, the host leaving, a fake lag option for testing (delay and drop messages), bandwidth
-   numbers in the debug overlay, the benchmark with two players.
+   numbers in the debug overlay, the benchmark with two players. **Done**: a connection silent for `NET_TIMEOUT`
+   seconds is lost; a host that stops disconnects its players with a code (`HOST_STOPPED`) so they go back to the
+   menu with "<host> stopped playing" (a message sent right before a disconnect can be lost with it, the number on the
+   disconnect isn't); `--lag <ms>` and `--loss <percent>` hold back and drop what this computer sends; with `DEBUG`
+   the status line shows KB/s up and down; the benchmark has "Hosting a second player" (a second player far away with
+   its own enemies, and its snapshots packed 20 times a second). A world with other players in it no longer pauses
+   when someone opens a menu. Tried with two windows at 150 ms and 10% loss.
 
 ## Milestone 2: the menu and a dedicated server
 
@@ -140,10 +158,50 @@ Each step is committed on its own, with tests, and the game plays as today offli
 4. **Ship it.** The build adds `Magiam fac Server.bat` next to the game's exe, which starts the server in a console,
    and the tester README says how to run it and forward the port.
 
+**Done** (network/session.lua, network/server.lua):
+- The screen and the launch options start games the same way, through `Session.start(request)`. Hosting loads the
+  world and shows the host by the name typed; its files stay in the owner's folder (`OWNER_NAME`, `who.folder`),
+  whatever name it hosts under, and no joiner may take that folder's name. Who is connected and the port show in the
+  line at the top of the screen, in the world and its menus alike.
+- Joining shows the connection's line with Cancel; a refusal, no answer, a lost host or a kick lands back on the
+  multiplayer screen saying why.
+- `--server` took the fallback: a 1 pixel borderless window off the screen, because the game's images are loaded when
+  their files are required. Nothing is drawn. The owner's player is removed (its files are kept), so the server has no
+  player; joined players are never made the local one (`Players.add(who, false)`).
+- `server.txt` is written with the defaults the first time; `players` there counts those who may join. Typed commands
+  are read on a thread, so the world doesn't wait for the keyboard. Joins, leaves, refusals and saves go to the
+  console and to `server.log`. `kick` disconnects with its own code, so the kicked player reads "The host sent you
+  away".
+- Tried: a dedicated server with a joiner, `players` and `kick Bo` typed in; the built exe as a server with a second
+  built copy joining (a dev copy is refused for its version, as it should be).
+
 ## Milestone 3: screens for joiners
 
 What a client changes through screens goes to the host as requests: moving items, chests and stations (who has a chest
 open, its contents), crafting, the spell editor and spellbook, turrets, the mana network screens. Chat.
+
+**Done** (network/screenSync.lua, ui/chat.lua): no screen was changed for it.
+- A joined computer's screens work on its own copy as before. Ten times a second it compares its player's bag, gear,
+  spellbook, known runes and stats, and the open block's contents, with what the host last agreed to; a difference is
+  sent with what it started from. The host takes it only when its copy still matches that (nobody else used the chest,
+  nothing was picked up, the furnace didn't finish meanwhile), and always answers with how things stand, which undoes a
+  refused change. Nothing is sent while a stack is in the hand.
+- A block's contents are its save data without where it is, its health, and what it changes itself (`netVolatile`: a
+  furnace's progress, a battery's mana), so a block of a new kind works joined with no network code. While a joined
+  player has a block open, the host sends its contents when they change.
+- Crafting is asked of the host (`Crafting.askHost`), because it takes from every chest nearby. Using a block that opens
+  no screen (an altar, a glyph wall, picking up a torch) is done by the host for that player (`Player.askHost`,
+  `Player:interactAt`).
+- It trusts a joined computer's own bag: the check guards against two players changing the same thing at once, not
+  against cheating. For playing with friends.
+- Chat: Enter opens a line, Enter sends, Escape closes. The host names the sender. A dedicated server logs chat and
+  can `say`.
+- Fixed on the way: smoothing kept bodies in weak tables, and Lua 5.1 can release a body before taking it out of one,
+  which crashed hosts now and then (`Cannot use object after it has been released`). It now keeps the latest step's
+  bodies only, as normal references.
+- Tried: a joiner opened a chest the host placed, took 7 Dirt, crafted a Blank Scroll from the chest's Plant Fiber,
+  picked up a torch, and chatted. The host agreed on all of it, and the joiner's chest updated after the host's
+  crafting took from it.
 
 ## Testing
 

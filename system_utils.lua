@@ -24,7 +24,7 @@ function initVars(settings)
     -- Player init, standing on the ground of column 1
     -- The global player is the local player of the list until game logic stops using it(see entities/players)
     Players.reset()
-    Players.add(Player:new(TILE_SIZE, map:surfaceY(1) - PLAYER_HEIGHT - TILE_SIZE, "snaposaurus"), true)
+    Players.add(Player:new(TILE_SIZE, map:surfaceY(1) - PLAYER_HEIGHT - TILE_SIZE, OWNER_NAME), true)
 
     -- World collision callbacks
     p_world:setCallbacks(startCollisionCallback, finishCollisionCallback, preSolve, postSolve)

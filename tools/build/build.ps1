@@ -117,6 +117,9 @@ Copy-Item (Join-Path $LoveFolder "license.txt") $out
 # The note for testers(how to start, controls, where saves and crash logs are), with Windows line endings for Notepad
 $readme = [System.IO.File]::ReadAllText((Join-Path $PSScriptRoot "README.txt")) -replace "`r?`n", "`r`n"
 [System.IO.File]::WriteAllText((Join-Path $out "README.txt"), $readme)
+# Starts the same exe as a dedicated server(see network/server): a world for friends with no game window
+$serverBat = "@echo off`r`ncd /d `"%~dp0`"`r`nstart `"`" `"$Name.exe`" --server %*`r`n"
+[System.IO.File]::WriteAllText((Join-Path $out "$Name Server.bat"), $serverBat)
 
 # 4. Zip the folder for sending, the folder itself is inside the zip so unzipping makes one folder
 New-Item -ItemType Directory $builds -Force | Out-Null

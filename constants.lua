@@ -27,6 +27,13 @@ BALANCE_REPORT = false          -- --balance prints tests/balanceReport and quit
 -- Multiplayer without the menu(see network/net.lua): --host <world> plays that world and listens for players,
 -- --join <address> connects to a host, --name <name> and --port <number> go with either
 LAUNCH_HOST, LAUNCH_JOIN, LAUNCH_NAME, LAUNCH_PORT = nil, nil, nil, nil
+-- Testing a bad connection on one computer: --lag <ms> holds every message this computer sends that long, --loss
+-- <percent> drops that many of the ones that may be lost(snapshots)
+NET_FAKE_LAG, NET_FAKE_LOSS = 0, 0
+-- A dedicated server(see network/server): --server runs a world for the players who join, with no window and no
+-- player of its own, settings from server.txt in the save folder(launch options win)
+SERVER = false
+SERVER_SAVE_INTERVAL = 300          -- Seconds between a dedicated server's own saves
 for i, a in ipairs(arg or {}) do
     BENCHMARK = BENCHMARK or a == "--bench"
     LOOT_GRAPH = LOOT_GRAPH or a == "--loot-graph"
@@ -41,6 +48,12 @@ for i, a in ipairs(arg or {}) do
         LAUNCH_NAME = value
     elseif a == "--port" then
         LAUNCH_PORT = tonumber(value)
+    elseif a == "--server" then
+        SERVER = true
+    elseif a == "--lag" then
+        NET_FAKE_LAG = tonumber(value) or 0
+    elseif a == "--loss" then
+        NET_FAKE_LOSS = tonumber(value) or 0
     end
 end
 -- A build for testers(see tools/build) has a release.lua next to main.lua, every development tool is off in it
@@ -236,6 +249,8 @@ DEFAULT_PORT = 22122                -- The port a host listens on unless another
 MAX_PLAYERS = 4                     -- Most players in one world, the host included
 DEFAULT_MAX_PLAYERS = 4
 SNAPSHOT_RATE = 20                  -- Times a second the host tells everyone where the players are(see network/playerSync)
+OWNER_NAME = "snaposaurus"          -- The player who plays a world on its own computer: its folder in the world's save
+NET_TIMEOUT = 10                    -- Seconds without a word before a connection counts as lost
 NET_VIEW_DISTANCE = 40              -- Tiles around a joined player that the host tells it about enemies and drops in
 TRUSTED_MOVE = 6                    -- Tiles a joined computer's player may be from where the host has them and be believed
 PLAYERS_FOLDER = "players"       -- Inside a world folder, a folder for each player(see playerFolder in world_utils/scene)

@@ -47,7 +47,11 @@ function Net.takenNames()
     local names = {}
     for i, each in ipairs(Players.all) do
         table.insert(names, each.name)
+        if each.folder ~= nil then
+            table.insert(names, each.folder)    -- The owner's folder name too, a joiner by that name would get its files
+        end
     end
+    table.insert(names, OWNER_NAME)
     return names
 end
 
@@ -99,6 +103,7 @@ Net.on("welcome", function(message)
     map.drops:clear()
     map.drops.remote = true
     map.remote = true
+    map.projectiles.remote = true
     local me = Players.localPlayer
     me.name = Net.name
     if files[PLAYER_FILENAME] ~= nil then
@@ -115,7 +120,7 @@ Net.onStop(function(reason, role)
     if role == "host" then
         remotePlayers = {}
     elseif role == "client" and game_state == IN_WORLD_STATE then
-        uihandler:leaveWorld(false)     -- Back to the menu, the line at the top says why
+        uihandler:leaveWorld(false, reason or "Left the host")     -- Back to the multiplayer screen, saying why
     end
 end)
 

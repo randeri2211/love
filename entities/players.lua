@@ -17,9 +17,10 @@ end
 
 
 function Players.add(player, isLocal)
-    -- The first player added is the local one unless one is named
+    -- The first player added is the local one unless one is named, isLocal false says it never is(a joined player,
+    -- on a dedicated server that has no local player of its own)
     table.insert(Players.all, player)
-    if isLocal or Players.localPlayer == nil then
+    if isLocal or (isLocal == nil and Players.localPlayer == nil) then
         Players.localPlayer = player
     end
     return player

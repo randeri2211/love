@@ -11,10 +11,13 @@ Net.role = "offline"        -- "offline", "host" or "client"
 Net.name = nil              -- This computer's player name on the network
 Net.roster = {}             -- The names of everyone connected, the host first, as the host last said
 Net.status = nil            -- A line saying what the connection is doing, for the screen(nil offline)
+Net.say = print             -- Where joins, leaves and refusals are told(a dedicated server logs them, see network/server)
 
 local RELIABLE, UNRELIABLE = 0, 1       -- enet channels: in order and sure to arrive, or only the newest matters
 local CHANNELS = 2
 local CONNECT_TIMEOUT = 5               -- Seconds a client waits for the host to answer
+local HOST_STOPPED = 1                  -- What a host's disconnect carries when it stops playing
+local KICKED = 2                        -- What it carries when the host sends one player away
 
 local enetHost = nil        -- This computer's enet host(a client has one too, it connects out of it)
 local server = nil          -- A client's connection to its host
@@ -26,6 +29,8 @@ local stopHooks = {}        -- When this computer stops hosting or leaves a host
 local port = nil
 local maxPlayers = nil
 local connectingSince = nil
+local delayed = {}          -- Messages held back by the fake lag: {at, peer, data, channel, flag}
+local traffic = {sent = 0, received = 0, since = 0, up = 0, down = 0}     -- Bytes, for the debug line
 
 
 function Net.on(messageType, handler)
@@ -71,8 +76,31 @@ local function decode(data)
 end
 
 
+local function deliver(peer, data, channel, flag)
+    -- A peer that went away meanwhile(held by the fake lag) is skipped
+    pcall(peer.send, peer, data, channel, flag)
+end
+
+
 function Net.send(peer, message, unreliable)
-    peer:send(encode(message), unreliable and UNRELIABLE or RELIABLE, unreliable and "unsequenced" or "reliable")
+    local data = encode(message)
+    traffic.sent = traffic.sent + #data
+    local channel, flag = unreliable and UNRELIABLE or RELIABLE, unreliable and "unsequenced" or "reliable"
+    if unreliable and NET_FAKE_LOSS > 0 and love.math.random() * 100 < NET_FAKE_LOSS then
+        return      -- Lost on the way(testing, see --loss)
+    end
+    if NET_FAKE_LAG > 0 then
+        table.insert(delayed, {at = love.timer.getTime() + NET_FAKE_LAG / 1000, peer = peer, data = data,
+            channel = channel, flag = flag})
+        return
+    end
+    deliver(peer, data, channel, flag)
+end
+
+
+function Net.traffic()
+    -- Bytes a second sent and received over the last second
+    return traffic.up, traffic.down
 end
 
 
@@ -169,7 +197,7 @@ function Net.host(request)
     port, maxPlayers = request.port, request.maxPlayers
     clients = {}
     sendRoster()
-    print("Hosting on port " .. port)
+    Net.say("Hosting on port " .. port)
     return true
 end
 
@@ -196,17 +224,25 @@ end
 function Net.stop(reason)
     -- Leaves or stops hosting, everyone connected is told
     if enetHost ~= nil then
+        -- What the fake lag still held goes first so it isnt lost
+        for i, held in ipairs(delayed) do
+            deliver(held.peer, held.data, held.channel, held.flag)
+        end
+        enetHost:flush()
         if server ~= nil then
             server:disconnect_now()
         end
+        -- A host's players are told it stopped on purpose(a message right before the disconnect can be lost with it,
+        -- the number the disconnect carries isnt)
         for peer in pairs(clients) do
-            peer:disconnect_now()
+            peer:disconnect_now(HOST_STOPPED)
         end
         enetHost:flush()
         enetHost:destroy()
     end
     local role = Net.role
     enetHost, server, clients, port, maxPlayers, connectingSince = nil, nil, {}, nil, nil, nil
+    delayed = {}
     Net.role, Net.name, Net.roster = "offline", nil, {}
     Net.status = reason
     if role ~= "offline" then
@@ -214,6 +250,26 @@ function Net.stop(reason)
             hook(reason, role)
         end
     end
+end
+
+
+function Net.nameOf(peer)
+    -- The name a connected player joined with, nil for anyone not in yet
+    local client = clients[peer]
+    return client ~= nil and client.joined and client.name or nil
+end
+
+
+function Net.kick(name)
+    -- The host sends a player away, false when nobody by that name is connected
+    -- Their leaving goes through the disconnect like any other(see Net.update), so their player is saved and removed
+    for peer, client in pairs(clients) do
+        if client.joined and client.name == name then
+            peer:disconnect(KICKED)
+            return true
+        end
+    end
+    return false
 end
 
 
@@ -232,7 +288,7 @@ Net.on("hello", function(message, peer)
     if reason ~= nil then
         Net.send(peer, {type = "refused", reason = reason})
         peer:disconnect_later()
-        print("Refused " .. tostring(message.name) .. ": " .. reason)
+        Net.say("Refused " .. tostring(message.name) .. ": " .. reason)
         return
     end
     client.name, client.joined = message.name, true
@@ -243,7 +299,7 @@ Net.on("hello", function(message, peer)
         end
     end
     Net.send(peer, welcome)
-    print(message.name .. " joined")
+    Net.say(message.name .. " joined")
     sendRoster()
 end)
 
@@ -267,6 +323,7 @@ end)
 
 
 local function receive(event)
+    traffic.received = traffic.received + #event.data
     local message = decode(event.data)
     if message == nil then
         return
@@ -282,11 +339,23 @@ function Net.update()
     if enetHost == nil then
         return
     end
+    -- Messages held by the fake lag whose time came, in the order they were sent
+    local now = love.timer.getTime()
+    while delayed[1] ~= nil and delayed[1].at <= now do
+        local held = table.remove(delayed, 1)
+        deliver(held.peer, held.data, held.channel, held.flag)
+    end
+    if now - traffic.since >= 1 then
+        traffic.up, traffic.down = traffic.sent / (now - traffic.since), traffic.received / (now - traffic.since)
+        traffic.sent, traffic.received, traffic.since = 0, 0, now
+    end
     local event = enetHost:service(0)
     while event ~= nil do
         if event.type == "receive" then
             receive(event)
         elseif event.type == "connect" then
+            -- A connection silent for NET_TIMEOUT seconds is lost(enet's own wait is much longer)
+            event.peer:timeout(0, NET_TIMEOUT * 1000 / 2, NET_TIMEOUT * 1000)
             if Net.role == "host" then
                 clients[event.peer] = {joined = false}
             else
@@ -298,14 +367,20 @@ function Net.update()
                 local client = clients[event.peer]
                 clients[event.peer] = nil
                 if client ~= nil and client.joined then
-                    print(client.name .. " left")
+                    Net.say(client.name .. " left")
                     for i, hook in ipairs(leaveHooks) do
                         hook(event.peer, client.name)
                     end
                     sendRoster()
                 end
             elseif event.peer == server then
-                Net.stop(Net.roster[1] ~= nil and "The host closed the connection" or "Cant reach the host")
+                if event.data == HOST_STOPPED then
+                    Net.stop(tostring(Net.roster[1] or "The host") .. " stopped playing")
+                elseif event.data == KICKED then
+                    Net.stop("The host sent you away")
+                else
+                    Net.stop(Net.roster[1] ~= nil and "Lost the connection to the host" or "Cant reach the host")
+                end
                 return
             end
         end

@@ -2,10 +2,11 @@ local Slab = require "libraries.Slab"
 local Theme = require "ui.theme"
 local PixelFont = require "ui.pixelFont"
 local MenuBackdrop = require "ui.menuBackdrop"
+local Net = require "network.net"
 
--- The multiplayer screen(see docs/multiplayer-step1.md): your name, then hosting one of your worlds or joining
--- someone else's. Not connected to anything yet: Host and Join check the form, remember it and say what they would do
--- (MultiplayerMenu.request), the network layer will start a game from that request later
+-- The multiplayer screen(see docs/multiplayer-network.md, milestone 2): your name, then hosting one of your worlds or
+-- joining someone else's. Host and Join check the form, remember it and start the game(MultiplayerMenu.start, set
+-- to network/session's by main); while joining the screen says what the connection is doing, with a Cancel button
 -- Drawn like the other menu screens over the menu backdrop(see ui/menu), the form is a Slab window on top so its
 -- boxes can be typed into
 local MultiplayerMenu = {}
@@ -19,6 +20,8 @@ local ERROR_COLOR = {1, 0.4, 0.4, 1}
 local form = nil                -- What is typed, read from the save folder the first time the screen opens
 local worlds = nil              -- Saved worlds a host can pick, read again each time the screen opens
 local status = nil              -- {text, good} under the buttons after Host or Join
+local joining = false           -- A join was started from here and hasnt got in or failed yet
+MultiplayerMenu.start = nil     -- fn(request) returns ok, problem: starts what the request asks for
 
 
 local function defaults()
@@ -104,14 +107,15 @@ function MultiplayerMenu.requestOf(f)
 end
 
 
-function MultiplayerMenu.open()
-    -- From the main menu
+function MultiplayerMenu.open(message)
+    -- From the main menu, or back from a multiplayer game with a message saying why
     form = form or loadForm()
     worlds = readWorldNames()
     if form.world == nil then
         form.world = worlds[1]
     end
-    status = nil
+    status = message and {message, false} or nil
+    joining = false
     game_state = MULTIPLAYER_STATE
 end
 
@@ -139,7 +143,7 @@ end
 
 
 local function send()
-    -- Host or Join: checked, remembered, and(for now) only said
+    -- Host or Join: checked, remembered and started(MultiplayerMenu.submit, for tests)
     local problem = MultiplayerMenu.problem(form, worlds)
     if problem ~= nil then
         status = {problem, false}
@@ -147,11 +151,41 @@ local function send()
     end
     writeData(MULTIPLAYER_FILE, form)
     MultiplayerMenu.request = MultiplayerMenu.requestOf(form)
-    local r = MultiplayerMenu.request
-    local what = r.mode == "host"
-        and string.format("Would host %s on port %d for up to %d players", r.world, r.port, r.maxPlayers)
-        or string.format("Would join %s on port %d", r.address, r.port)
-    status = {what .. ". Networking isnt built yet.", true}
+    if MultiplayerMenu.start == nil then
+        return
+    end
+    Slab.SetInputFocus(nil)
+    local ok, why = MultiplayerMenu.start(MultiplayerMenu.request)
+    if not ok then
+        status = {why or "Couldnt start", false}
+    elseif MultiplayerMenu.request.mode == "join" then
+        status, joining = nil, true
+    end
+end
+
+
+function MultiplayerMenu.submit(changes)
+    -- Host or Join with these fields changed, as if typed
+    for key, value in pairs(changes or {}) do
+        form[key] = value
+    end
+    send()
+end
+
+
+local function connectingWindow()
+    -- While joining: what the connection is doing, and Cancel
+    local w = love.graphics.getWidth()
+    Slab.BeginWindow("MultiplayerJoining", {
+        Title = "", X = w / 2 - FORM_W / 2, Y = 140, W = FORM_W, H = 150,
+        AllowMove = false, AllowResize = false, AutoSizeWindow = false, ShowMinimize = false, NoSavedSettings = true,
+    })
+        Slab.Textf(Net.status or "Connecting...", {W = FORM_W - 30, Color = Theme.COLORS.gold})
+        Slab.NewLine()
+        if Slab.Button("Cancel") then
+            Net.stop("Cancelled")
+        end
+    Slab.EndWindow()
 end
 
 
@@ -223,11 +257,23 @@ end
 function MultiplayerMenu.update()
     -- Clicks of the screen, drawn by MultiplayerMenu.draw, the form window on top
     Theme.inputBlocked = uihandler.showQuitConfirm or uihandler.showControls
+    -- A join that ended without getting in(refused, no answer, cancelled) says why
+    if joining and Net.role ~= "client" then
+        joining = false
+        status = {Net.status or "Couldnt join", false}
+    end
     if Theme.clicked(backButton()) then
+        if Net.role == "client" then
+            Net.stop("Cancelled")
+        end
         MultiplayerMenu.close()
         return
     end
-    formWindow()
+    if joining then
+        connectingWindow()
+    else
+        formWindow()
+    end
 end
 
 

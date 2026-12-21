@@ -63,6 +63,38 @@ function Form:getDirection()
     return self.direction[1], self.direction[2]
 end
 
+-- Across the network(see network/spellSync): the host sends what a spell looks like, a joined computer draws a ghost
+-- of it with the form's own draw, never its update, so a ghost can't hit, dig or cast anything
+local function plainList(value)
+    -- A table of only numbers and strings(a color, a direction, a laser's points, its elements)
+    if getmetatable(value) ~= nil then
+        return false
+    end
+    for k, v in pairs(value) do
+        if type(k) ~= "number" or (type(v) ~= "number" and type(v) ~= "string") then
+            return false
+        end
+    end
+    return true
+end
+
+
+function Form:netState()
+    -- Every plain field of the instance(numbers, strings, flags and lists of them), where it is, and nothing that
+    -- points at the world(its body, caster, target, spell), so a new form is sent without code of its own
+    local state = {}
+    for key, value in pairs(self) do
+        local kind = type(value)
+        if type(key) == "string" and (kind == "number" or kind == "string" or kind == "boolean"
+            or (kind == "table" and plainList(value))) then
+            state[key] = value
+        end
+    end
+    state.x, state.y = self:getPosition()
+    return state
+end
+
+
 function Form:onContact(fixture, entity, contact)
     -- Physics contact with a fixture(entity is the block or enemy it belongs to, or nil)
     -- Forms decide what a contact means, by default nothing happens

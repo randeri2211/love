@@ -10,8 +10,11 @@ local Statuses = require "magic.statuses"
 -- A cast aims at the mouse, or with the movement keys(W, A, S, D and between them, the way the caster faces when none
 -- is held), set per spell(see Spellbooks.aimOf)
 -- Letting go, a different spell on the input or being frozen solid ends a cast, the mana is only paid when it goes off
--- The caster keeps caster.casts, oldest first: {input, spell, aim, phase("waiting", "building", "holding"),
+-- The caster keeps caster.casts, oldest first: {input, spell, aim, phase("waiting", "building", "holding", "aimed"),
 -- timeline, clock, beams}, and caster.haltedInputs
+-- A joined computer's own player only shows its casts(caster.castPreview): the circle builds the moment the button is
+-- pressed, but the host is the one that casts it(see network/playerSync). There a finished circle builds again, or a
+-- Laser stays aimed while held, and nothing goes off. Other players are shown as the host says(PlayerCasting.follow)
 local PlayerCasting = {}
 
 
@@ -83,6 +86,13 @@ local function step(caster, cast, dt)
         end
         cast.beams, cast.phase = nil, "waiting"      -- The beam ran out of mana, it builds again
     end
+    if cast.phase == "aimed" then
+        -- A shown Laser, held: the hands follow the aim, the beam is the host's
+        if caster.castAt ~= nil then
+            caster:castAt(PlayerCasting.aim(caster, cast.aim))
+        end
+        return
+    end
     if cast.phase == "waiting" then
         if not cast.spell:canCast(caster) then
             return
@@ -97,6 +107,11 @@ local function step(caster, cast, dt)
         caster:castAt(dx, dy, "build")      -- Hands up toward the circle while it builds(a staff is raised)
     end
     if cast.clock < cast.timeline.total then
+        return
+    end
+    if caster.castPreview then
+        -- Only shown: the host casts it
+        cast.phase = cast.spell.core == "Laser" and "aimed" or "waiting"
         return
     end
     -- The circle is done: it goes off, a laser is held while the input is(see Spell:shoot)
@@ -165,6 +180,21 @@ function PlayerCasting.update(caster, inputs, dt)
             local cast = {input = input.id, spell = input.spell, aim = input.aim, phase = "waiting"}
             table.insert(caster.casts, cast)
             step(caster, cast, dt)
+        end
+    end
+end
+
+
+function PlayerCasting.follow(caster, dt)
+    -- A player whose casts come from the host(another player on a joined computer, see network/playerSync): each
+    -- circle builds on from where the host last said, the hands up toward it
+    for i, cast in ipairs(caster.casts or {}) do
+        if cast.phase == "building" then
+            cast.clock = math.min(cast.clock + dt, cast.timeline.total)
+            if caster.castAt ~= nil then
+                local dx, dy = PlayerCasting.aim(caster, cast.aim)
+                caster:castAt(dx, dy, "build")
+            end
         end
     end
 end

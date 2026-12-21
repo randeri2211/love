@@ -64,6 +64,9 @@ function Entity:push(vx, vy)
     self.movement.pushX = (self.movement.pushX or 0) + vx
     local x, y = self.body:getLinearVelocity()
     self.body:setLinearVelocity(x, y + vy)
+    if self.onPush ~= nil then
+        self:onPush(vx, vy)     -- A joined player moves itself, so its computer is told(see network/stateSync)
+    end
 end
 
 function Entity:addStat(stat, amount)

@@ -45,7 +45,8 @@ end
 
 function playerFolder(worldName, who)
     -- Where a player's own files are kept in a world: saves/<world>/players/<name>
-    return SAVE_FOLDER .. "/" .. worldName .. "/" .. PLAYERS_FOLDER .. "/" .. folderName(who.name)
+    -- The world's owner keeps its folder whatever name it hosts under(who.folder, see network/session)
+    return SAVE_FOLDER .. "/" .. worldName .. "/" .. PLAYERS_FOLDER .. "/" .. folderName(who.folder or who.name)
 end
 
 function worldNameProblem(name)

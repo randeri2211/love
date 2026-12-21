@@ -199,16 +199,29 @@ function Player:move()
     self:resetSmallVel()
 end
 
+Player.askHost = nil        -- fn(x, y) true when another computer uses the block(a joined player, see network/screenSync)
+
+
 function Player:interact()
-    -- Get mouse position in block coordinates
+    -- The block under the mouse
     local mx, my = mouseToMap()
-    -- Get player position in world coordinates
+    self:interactAt(mx, my)
+end
+
+
+function Player:interactAt(mx, my)
+    -- Uses the block in a map cell when it is in reach
+    -- A block that opens a screen opens it here, any other use(an altar, picking up a torch) is the host's when joined
     local px, py = self:mapCenter()
     py = py + 1
     if distance(px, py, mx, my) < INTERACT_DISTANCE then
         local block = map:get(mx, my)
         -- Check if the block implements the interact function
         if block ~= nil and type(block.interact) == "function" then
+            local main = type(block.owner) == "function" and block:owner() or block
+            if main.panel == nil and Player.askHost ~= nil and Player.askHost(mx, my) then
+                return
+            end
             block:interact(self)    -- Blocks can tell which player used them
         end
     end

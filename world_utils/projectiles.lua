@@ -35,6 +35,17 @@ end
 
 
 function Projectiles:update(dt)
+    -- On a joined computer the arrows are what the host sends(see network/entitySync), they only fly between
+    -- snapshots and never hit
+    if self.remote then
+        for i, arrow in ipairs(self.list) do
+            if arrow.stuck == nil then
+                arrow.vy = arrow.vy + GRAVITY * ARROW_GRAVITY * dt
+                arrow.x, arrow.y = arrow.x + arrow.vx * dt, arrow.y + arrow.vy * dt
+            end
+        end
+        return
+    end
     for i = #self.list, 1, -1 do
         local arrow = self.list[i]
         if arrow.stuck ~= nil then

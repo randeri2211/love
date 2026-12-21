@@ -188,6 +188,29 @@ end, function(dt)
     end
 end)
 
+local secondPlayer = nil
+add("Hosting a second player", function()
+    -- A second player 120 tiles away with 20 enemies of its own(its own chunks, hitboxes and spawns), and the host's
+    -- network work for it: the snapshots of what is near it, 20 times a second, packed as they would be sent
+    local top = freshWorld()
+    arena(top, -20, 20)
+    for i = 1, 10 do enemy("Slime", -18 + i * 3.5, top - 2) end
+    local Player = require "entities.player"
+    local far = 120
+    local farTop = Generator.surfaceRow(far, map.seed, map.settings)
+    secondPlayer = Players.add(Player:new(far * TILE_SIZE, farTop * TILE_SIZE - PLAYER_HEIGHT, "Bo"), false)
+    for i = 1, 10 do enemy("Zombie", far - 15 + i * 3, farTop - 2) end
+end, function(dt)
+    local EntitySync = require "network.entitySync"
+    local SpellSync = require "network.spellSync"
+    local binser = require "libraries.binser.binser"
+    Benchmark.netClock = (Benchmark.netClock or 0) + dt
+    if Benchmark.netClock >= 1 / SNAPSHOT_RATE then
+        Benchmark.netClock = 0
+        binser.serialize(EntitySync.snapshotFor(secondPlayer), SpellSync.snapshotFor(secondPlayer))
+    end
+end)
+
 add("Minimap open", function()
     freshWorld()
     uihandler.showMap = true

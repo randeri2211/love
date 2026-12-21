@@ -1836,6 +1836,37 @@ function Tests.network()
         love.filesystem.getInfo(SAVE_FOLDER .. "/_networkTest/" .. PLAYERS_FOLDER .. "/Bo/" .. PLAYER_FILENAME) ~= nil)
     Net.stop()
     check("stopping goes offline", Net.role == "offline")
+
+    -- A host that stops says goodbye to whoever is in(see "bye" in network/net)
+    local stopOk = Net.host({name = "Ada", port = 22197, maxPlayers = 2})
+    local again = enet.host_create(nil, 1, 2)
+    local againPeer = again:connect("localhost:22197", 2)
+    local heard = {}
+    deadline = love.timer.getTime() + 3
+    while love.timer.getTime() < deadline and heard.welcome == nil do
+        Net.update()
+        local event = again:service(10)
+        if event ~= nil and event.type == "connect" then
+            againPeer:send(binser.serialize({type = "hello", name = "Cy", version = GAME_VERSION, mods = ok.mods}), 0, "reliable")
+        elseif event ~= nil and event.type == "receive" then
+            heard[binser.deserialize(event.data)[1].type] = true
+        end
+    end
+    local stopped, stopErr = pcall(Net.stop)
+    check("a host with a player in stops cleanly", stopOk and stopped, tostring(stopErr))
+    deadline = love.timer.getTime() + 2
+    while love.timer.getTime() < deadline and not heard.disconnect1 do
+        local event = again:service(10)
+        if event ~= nil and event.type == "receive" then
+            heard[binser.deserialize(event.data)[1].type] = true
+        elseif event ~= nil then
+            heard[event.type .. tostring(event.data)] = true
+        end
+    end
+    local names = {}
+    for k in pairs(heard) do table.insert(names, k) end
+    check("its players hear it stopped on purpose", heard.disconnect1 == true, table.concat(names, ","))
+    again:destroy()
     deleteWorld("_networkTest")
     currentWorld = savedWorld
     initVars()
@@ -1895,8 +1926,329 @@ function Tests.saves()
 end
 
 
+function Tests.spellGhosts()
+    section = "spellGhosts"
+    -- Every form as a ghost on a joined computer(see network/spellSync): drawn and run from what the host sent,
+    -- and nothing in the world changes
+    local SpellSync = require "network.spellSync"
+    local Players = require "entities.players"
+    initVars()
+    local caster = Players.localPlayer
+    local cx, cy = caster.body:getWorldCenter()
+    local made, forms = 0, 0
+    for name, rune in pairs(RUNE_REGISTRY) do
+        if rune.kind == "form" and rune.form ~= nil then
+            forms = forms + 1
+            local spell = Spell.fromData({core = name, slots = {}})
+            spell.cooldownEnd = nil
+            caster.manaBar.currentMana = 1000
+            spell:shoot(caster, cx, cy - TILE_SIZE * 2, 1, 0)
+        end
+    end
+    spells:castQueued()
+    local snapshot = SpellSync.snapshotFor(caster)
+    -- Only the ghosts are left, as on a joined computer
+    for i = #spells.spells, 1, -1 do
+        spells:destroy(spells.spells[i].instance)
+    end
+    spells.scheduled, spells.queue = {}, {}
+    local blocks = 0
+    for key in pairs(map.chunks) do blocks = blocks + 1 end
+    local enemies = #map.enemies.enemies
+    local ghosts = {}
+    for i, entry in ipairs(snapshot) do
+        local ghost = SpellSync.makeGhost(entry.form, entry.state)
+        if ghost ~= nil then
+            made = made + 1
+            ghosts[i] = ghost
+        end
+    end
+    check("every cast form is sent", #snapshot >= 1 and made == #snapshot, made .. " of " .. #snapshot)
+    local saved = spells.ghosts
+    spells.ghosts = ghosts
+    local ok, err = pcall(function()
+        for step = 1, 30 do
+            spells:update(1 / 60)
+        end
+        love.graphics.push("all")
+        spells:draw()
+        love.graphics.pop()
+    end)
+    check("ghosts run and draw", ok, tostring(err))
+    local after = 0
+    for key in pairs(map.chunks) do after = after + 1 end
+    check("ghosts change nothing in the world", after == blocks and #map.enemies.enemies == enemies
+        and #spells.spells == 0, after .. "/" .. blocks .. " " .. #spells.spells)
+    spells.ghosts = saved
+    check("an unknown form makes no ghost", SpellSync.makeGhost("NoSuchForm", {x = 0, y = 0}) == nil)
+    check("a ghost needs a place", SpellSync.makeGhost("Bullet", {}) == nil)
+
+    -- A cast circle and a popup reach a joined computer
+    SpellSync.reset()
+    local before = #spells.circles
+    SpellSync.applyCasts({casts = {{id = 4, version = 1, x = 10, y = 20, dirX = 1, dirY = 0,
+        data = require("libraries.binser.binser").serialize(Spell.fromData({core = "Bullet", slots = {}}):toData())}},
+        popups = {{text = "Blocked", x = 0, y = 0}}})
+    check("a cast shows its circle", #spells.circles == before + 1)
+    SpellSync.applyCasts({casts = {{id = 4, version = 1, x = 10, y = 20, dirX = 1, dirY = 0}}})
+    check("a known spell comes without its data", #spells.circles == before + 1)
+    SpellSync.reset()
+end
+
+
+function Tests.ownState()
+    section = "ownState"
+    -- A joined player's own state and everyone's look from the host(see network/stateSync)
+    local StateSync = require "network.stateSync"
+    local Players = require "entities.players"
+    local Player = require "entities.player"
+    local Inventories = require "items.inventories"
+    local Equipments = require "items.equipments"
+    local binser = require "libraries.binser.binser"
+    initVars()
+    local me = Players.localPlayer
+    local host = Player:new(me.body:getX() + 50, me.body:getY())
+    host.name = "HostCopy"
+    host.level, host.xp, host.statPoints = me.level + 2, 7, 4
+    host.hpBar.currentHP = 12
+    host.stats.strength = (host.stats.strength or 0) + 3
+    local vitals = StateSync.vitalsOf(host)
+    local bag = me.inventory
+    StateSync.applyVitals(me, vitals)
+    check("health, level and XP come from the host", me.hpBar.currentHP == 12 and me.level == host.level and me.xp == 7)
+    StateSync.applyVitals(me, {dead = true, deathTimer = 2, hp = 0})
+    check("dying on the host dies here", me:isDead() and me.hpBar.currentHP == 0)
+    StateSync.applyVitals(me, {dead = false, hp = 50})
+    check("respawning on the host respawns here", not me:isDead() and me.hpBar.currentHP == 50)
+    StateSync.applyVitals(me, "junk")
+    check("broken vitals change nothing", me.hpBar.currentHP == 50)
+
+    Inventories.addStack(host.inventory, {item = "Dirt", count = 9})
+    host.equipment.head = {item = "CopperHelmet", count = 1}
+    local ScreenSync = require "network.screenSync"
+    ScreenSync.reset()
+    ScreenSync.agree(ScreenSync.ownOf(host))
+    local dirt = 0
+    for i = 1, me.inventory.size do
+        local slot = me.inventory.slots[i]
+        if slot and slot.item == "Dirt" then dirt = dirt + slot.count end
+    end
+    check("the bag comes from the host, in place", me.inventory == bag and dirt == 9)
+    check("the gear comes from the host", me.equipment.head and me.equipment.head.item == "CopperHelmet")
+    check("stats and their points come from the host", me.statPoints == 4
+        and (host.stats.strength == nil or me.stats.strength == host.stats.strength))
+    ScreenSync.agree({inventory = "junk"})
+    check("broken items change nothing", me.equipment.head and me.equipment.head.item == "CopperHelmet")
+    ScreenSync.reset()
+
+    local other = Player:new(me.body:getX() - 50, me.body:getY())
+    StateSync.applyLook(other, binser.serialize(Equipments.toData(host.equipment)))
+    check("another player wears what it wears on the host", other.equipment.head and other.equipment.head.item == "CopperHelmet")
+    local pushed = pcall(function() other:push(10, -5) end)
+    check("a player without a computer to tell is pushed as before", pushed)
+    host:destroy()
+    other:destroy()
+end
+
+
+function Tests.screens()
+    section = "screens"
+    -- A joined player's screens change its copy, the host takes the result(see network/screenSync)
+    local ScreenSync = require "network.screenSync"
+    local Inventories = require "items.inventories"
+    local Players = require "entities.players"
+    initVars()
+    local me = Players.localPlayer
+    local px, py = me:mapCenter()
+    local cx, cy = math.floor(px) + 1, math.floor(py)
+    map:set(cx, cy, map:newBlock("WoodenChest", cx, cy))
+    local chest = map:get(cx, cy)
+    Inventories.add(chest.inventory, "Dirt", 5)
+    local function count(inventory, item)
+        local n = 0
+        for i = 1, inventory.size do
+            local slot = inventory.slots[i]
+            if slot and slot.item == item then n = n + slot.count end
+        end
+        return n
+    end
+
+    -- What the joined computer would send after taking the dirt out of the chest
+    local base, blockBase = ScreenSync.ownOf(me), ScreenSync.contentsOf(chest)
+    local function moved()
+        local copy = map:newBlock("WoodenChest", cx, cy)
+        ScreenSync.applyContents(copy, blockBase)
+        local stack = copy.inventory.slots[1]
+        copy.inventory.slots[1] = false
+        local before = me.inventory.slots[12]
+        me.inventory.slots[12] = stack
+        local own = ScreenSync.ownOf(me)
+        me.inventory.slots[12] = before
+        return {base = base, own = own, block = {x = cx, y = cy, base = blockBase, contents = ScreenSync.contentsOf(copy)}}
+    end
+    local message = moved()
+    check("a screen's change is sent from what it started on", count(me.inventory, "Dirt") == 0)
+
+    local stale = moved()
+    Inventories.add(chest.inventory, "Stone", 1)        -- Someone else used the chest meanwhile
+    check("a change to a block someone else changed is refused", not ScreenSync.take(me, stale)
+        and count(chest.inventory, "Dirt") == 5 and count(me.inventory, "Dirt") == 0)
+    Inventories.remove(chest.inventory, "Stone", 1)
+
+    Inventories.add(me.inventory, "Stone", 1)           -- Picked something up meanwhile
+    check("a change from a bag that changed is refused", not ScreenSync.take(me, message) and count(chest.inventory, "Dirt") == 5)
+    Inventories.remove(me.inventory, "Stone", 1)
+
+    check("a change from what the host has is taken", ScreenSync.take(me, message))
+    check("the item left the chest and is in the bag", count(chest.inventory, "Dirt") == 0 and count(me.inventory, "Dirt") == 5)
+    check("the chest is the same chest", map:get(cx, cy) == chest)
+
+    local far = moved()
+    far.base = ScreenSync.ownOf(me)
+    far.block.x = cx + 40
+    check("a block out of reach isnt changed", not ScreenSync.take(me, far))
+
+    local broken = {base = ScreenSync.ownOf(me), own = {inventory = "no"}}
+    check("a broken change changes nothing", not ScreenSync.take(me, broken) and count(me.inventory, "Dirt") == 5)
+
+    -- A furnace's own work doesnt make a screen's change look stale
+    map:set(cx, cy, map:newBlock("Forge", cx, cy))
+    local forge = map:get(cx, cy)
+    forge.input = {item = "CopperOre", count = 3}
+    local before = ScreenSync.contentsOf(forge)
+    forge.progress, forge.burn = forge.progress + 1.5, 4
+    check("a furnace working is still what the screen started on", ScreenSync.same(before, ScreenSync.contentsOf(forge)))
+    ScreenSync.applyContents(forge, {input = {item = "CopperOre", count = 1}, fuel = false, output = false})
+    check("a screen's change keeps the furnace's progress", forge.input.count == 1 and forge.progress == 1.5 and forge.burn == 4)
+
+    -- Crafting from a joined computer is asked of the host
+    local Crafting = require "items.crafting"
+    local asked = nil
+    local saved = Crafting.askHost
+    Crafting.askHost = function(recipe, times) asked = times return true end
+    check("crafting joined makes nothing here and asks the host", Crafting.craft(me, RECIPE_REGISTRY[1], 2) == 0 and asked == 2)
+    Crafting.askHost = saved
+    ScreenSync.reset()
+    initVars()
+end
+
+
+function Tests.windups()
+    section = "windups"
+    -- A joined computer shows its own wind-up at once and the others' as the host says(see magic/playerCasting)
+    local PlayerCasting = require "magic.playerCasting"
+    local PlayerSync = require "network.playerSync"
+    local Spellbooks = require "magic.spellbooks"
+    local Players = require "entities.players"
+    local Player = require "entities.player"
+    initVars()
+    local me = Players.localPlayer
+    local spell = Spellbooks.selectedEntry(me.spellbook).spell
+    local x, y = me.body:getWorldCenter()
+    me.command = {aimX = x + 100, aimY = y, keys = {}}
+    local inputs = {{id = "cast", spell = spell, aim = "mouse", pressed = true}}
+    me.castPreview = true
+    local mana, circles = me.manaBar.currentMana, #spells.spells
+    for i = 1, 120 do
+        PlayerCasting.update(me, inputs, 1 / 60)
+    end
+    check("a shown cast builds its circle", #me.casts == 1 and (me.casts[1].phase == "building" or me.casts[1].phase == "waiting"))
+    check("a shown cast never goes off", #spells.spells == circles and me.manaBar.currentMana == mana)
+
+    -- The host's wind-up, shown on another computer's copy
+    me.castPreview = nil
+    PlayerCasting.release(me)
+    PlayerCasting.update(me, inputs, 1 / 60)
+    PlayerCasting.update(me, inputs, 1 / 60)
+    local list = PlayerSync.windupsOf(me)
+    check("the host sends a wind-up being built", #list == 1 and list[1].i == "cast" and list[1].k > 0)
+    local copy = Player:new(x + 300, y)
+    copy.command = {aimX = x + 400, aimY = y, keys = {}}
+    PlayerSync.applyWindups(copy, list)
+    check("the copy builds the same circle", #copy.casts == 1 and copy.casts[1].phase == "building"
+        and math.abs(copy.casts[1].clock - list[1].k) < 1e-9)
+    local first = copy.casts[1]
+    PlayerCasting.follow(copy, 0.01)
+    check("the copy's circle builds on between snapshots", first.clock > list[1].k)
+    PlayerSync.applyWindups(copy, list)
+    check("the same circle again keeps its timeline", copy.casts[1] == first)
+    PlayerSync.applyWindups(copy, {})
+    check("a circle the host finished or dropped goes", #copy.casts == 0)
+    PlayerSync.applyWindups(copy, {{i = "cast", s = "junk", k = 0, v = 1}, "junk"})
+    check("a broken wind-up shows nothing", #copy.casts == 0)
+    copy:destroy()
+    PlayerCasting.release(me)
+    initVars()
+end
+
+
+function Tests.chat()
+    section = "chat"
+    -- What a chat line may hold(see ui/chat)
+    local Chat = require "ui.chat"
+    check("spaces around a line go", Chat.clean("  hi  ") == "hi")
+    check("control characters become spaces", Chat.clean("hi\tall") == "hi all")
+    check("an empty line isnt sent", Chat.clean("   ") == nil and Chat.clean(nil) == nil and Chat.clean(5) == nil)
+    check("a long line is cut", #Chat.clean(string.rep("a", 500)) == Chat.MAX_LENGTH)
+    check("offline there is nobody to tell", pcall(Chat.say, "hello") and #Chat.lines() == 0)
+end
+
+
+function Tests.session()
+    section = "session"
+    -- Hosting and joining from the multiplayer screen(see network/session)
+    local Session = require "network.session"
+    local Net = require "network.net"
+    local Players = require "entities.players"
+    local savedWorld = currentWorld
+    local world = "__test_session__"
+    deleteWorld(world)
+    local missing, why = Session.host({mode = "host", world = "__no_such_world__", name = "Ada", port = 22198, maxPlayers = 2})
+    check("hosting a world that isnt there says so", not missing and why ~= nil and Net.role == "offline")
+    initVars()
+    saveScene(world)
+    local savedState = game_state
+    local ok = Session.host({mode = "host", world = world, name = "Ada", port = 22198, maxPlayers = 2})
+    check("hosting from the screen plays the world", ok and Net.role == "host" and game_state == IN_WORLD_STATE
+        and currentWorld == world)
+    local owner = Players.localPlayer
+    check("the host is shown by the name it typed", owner.name == "Ada" and Net.name == "Ada")
+    check("the host keeps the owner's files", playerFolder(world, owner):match("/" .. OWNER_NAME .. "$") ~= nil)
+    local taken = table.concat(Net.takenNames(), ",")
+    check("no joiner can take the owner's folder", taken:find(OWNER_NAME, 1, true) ~= nil)
+    Net.stop()
+    game_state = MULTIPLAYER_STATE      -- Joining starts from the multiplayer screen
+    local joined, joinWhy = Session.join({mode = "join", name = "Bo", address = "localhost", port = 22199})
+    check("joining waits for the host", joined and Net.role == "client")
+    Net.stop("Cancelled")
+    check("a cancelled join goes offline saying so", Net.role == "offline" and Net.status == "Cancelled")
+    Net.status = nil
+    deleteWorld(world)
+    currentWorld = savedWorld
+    game_state = savedState
+    initVars()
+end
+
+
+function Tests.server()
+    section = "server"
+    -- A dedicated server's settings and console(see network/server)
+    local Server = require "network.server"
+    local s = Server.parse("")
+    check("no server.txt gives the defaults", s.world == "Server world" and s.port == DEFAULT_PORT and s.friendlyFire == false)
+    s = Server.parse("world = Big Cave\nport = 23000\nplayers = 99\n# port = 1\nfriendlyFire = true\nname=\nodd = 3")
+    check("settings are read", s.world == "Big Cave" and s.port == 23000 and s.friendlyFire == true)
+    check("players stay in range", s.players == MAX_PLAYERS)
+    check("an empty or unknown setting keeps the default", s.name == "Server" and s.odd == nil)
+    check("a broken number keeps the default", Server.parse("port = lots").port == DEFAULT_PORT)
+    check("an unknown command lists the commands", (Server.command("dance") or ""):find("kick") ~= nil)
+    check("kicking nobody says so", (Server.command("kick Nobody") or ""):find("Nobody named") ~= nil)
+    check("kick needs a name", Server.command("kick") == "kick who?")
+end
+
+
 function Tests.run()
-    for _, name in ipairs({"registry", "chests", "drops", "sets", "accessories", "offHand", "rods", "events", "echo", "poses", "origins", "toolLook", "graph", "shiftClick", "enemyArmor", "speedups", "players", "anchors", "foes", "credit", "actors", "sides", "networks", "commands", "smoothing", "multiplayerMenu", "network", "saves"}) do
+    for _, name in ipairs({"registry", "chests", "drops", "sets", "accessories", "offHand", "rods", "events", "echo", "poses", "origins", "toolLook", "graph", "shiftClick", "enemyArmor", "speedups", "players", "anchors", "foes", "credit", "actors", "sides", "networks", "commands", "smoothing", "multiplayerMenu", "network", "spellGhosts", "ownState", "screens", "windups", "chat", "session", "server", "saves"}) do
         local ok, err = pcall(Tests[name])
         if not ok then
             table.insert(failed, name .. ": crashed: " .. tostring(err))

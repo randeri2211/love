@@ -4,6 +4,9 @@ local Player = require "entities.player"
 local PlayerInput = require "entities.playerInput"
 local WorldSync = require "network.worldSync"
 local PixelFont = require "ui.pixelFont"
+local MagicCircle = require "magic.magicCircle"
+local Spell = require "magic.spell"
+local binser = require "libraries.binser.binser"
 
 -- Players moving together(see docs/multiplayer-network.md, step 3)
 -- A joined computer moves its own player at once and sends the host its command and where it is, every step
@@ -18,6 +21,7 @@ local sentMoves = 0         -- Client: a number on every move, so an older one a
 local lastMove = {}         -- Host: the newest move number from each computer, peer -> number
 local lastSnapshot = 0      -- Client: the newest snapshot number
 local snapshots = 0         -- Host: snapshots sent
+local spellCache = {}       -- Client: spells of the others' wind-ups, by their data
 
 
 function PlayerSync.movementOnly(command)
@@ -89,6 +93,51 @@ Net.on("move", function(message, peer)
 end)
 
 
+function PlayerSync.windupsOf(who)
+    -- The circles a player is building, for the others to show: what input, how it aims, how far, how fast, the spell
+    local list = {}
+    for i, cast in ipairs(who.casts or {}) do
+        if cast.phase == "building" then
+            table.insert(list, {i = cast.input, a = cast.aim, k = cast.clock,
+                v = who.combatStats and who.combatStats.castSpeed or 1, s = cast.spell:toData()})
+        end
+    end
+    return list
+end
+
+
+function PlayerSync.applyWindups(who, list)
+    -- Another player's circles as the host last said, they build on from there(see PlayerCasting.follow)
+    local old = who.casts or {}
+    who.casts = {}
+    for i, w in ipairs(type(list) == "table" and list or {}) do
+        local clock, speed = tonumber(w.k), tonumber(w.v)
+        if type(w.s) == "table" and clock ~= nil and speed ~= nil and speed > 0 then
+            local key = binser.serialize(w.i, w.s)
+            local spell = spellCache[key]
+            if spell == nil then
+                local ok, made = pcall(Spell.fromData, w.s)
+                spell = ok and made or nil
+                spellCache[key] = spell
+            end
+            if spell ~= nil then
+                local cast = nil
+                for j, each in ipairs(old) do
+                    if each.key == key then
+                        cast = each     -- The same circle, its timeline kept
+                    end
+                end
+                cast = cast or {key = key, input = w.i, spell = spell, aim = w.a == "keys" and "keys" or "mouse",
+                    phase = "building",
+                    timeline = MagicCircle.timeline(spell, PLAYER_CAST_RING_TIME / speed, PLAYER_CAST_RUNE_TIME / speed)}
+                cast.clock = math.min(clock, cast.timeline.total)
+                table.insert(who.casts, cast)
+            end
+        end
+    end
+end
+
+
 -- Host: where every player is, a few times a second
 function PlayerSync.hostStep(dt)
     sinceSnapshot = sinceSnapshot + dt
@@ -102,7 +151,9 @@ function PlayerSync.hostStep(dt)
         local x, y = each.body:getPosition()
         local vx, vy = each.body:getLinearVelocity()
         table.insert(list, {name = each.name, x = x, y = y, vx = vx, vy = vy, dead = each:isDead(),
-            c = PlayerSync.movementOnly(each == Players.localPlayer and each.command or each.remoteCommand)})
+            hp = each.hpBar.currentHP, maxHp = each.hpBar.maxHP,
+            c = PlayerSync.movementOnly(each == Players.localPlayer and each.command or each.remoteCommand),
+            w = PlayerSync.windupsOf(each)})
     end
     Net.broadcast({type = "players", n = snapshots, list = list}, true)
 end
@@ -138,6 +189,17 @@ Net.on("players", function(message)
             who.body:setPosition(x, y)
             who.body:setLinearVelocity(vx, vy)
             who.remoteCommand = PlayerSync.movementOnly(entry.c)
+            who.castsFromHost = true
+            PlayerSync.applyWindups(who, entry.w)       -- The circles it is building
+            -- How hurt it is(its bar over its head), and dead or not
+            who.hpBar.maxHP = tonumber(entry.maxHp) or who.hpBar.maxHP
+            who.hpBar.currentHP = tonumber(entry.hp) or who.hpBar.currentHP
+            if entry.dead == true and not who:isDead() then
+                who:die()
+            elseif entry.dead ~= true and who:isDead() then
+                who.deathTimer = nil
+                who.body:setGravityScale(who:gravityScale())
+            end
         end
     end
     -- Players the host no longer has left
@@ -153,7 +215,7 @@ end)
 
 -- A new connection starts its numbers again
 Net.onStop(function()
-    sentMoves, lastSnapshot, snapshots, sinceSnapshot, lastMove = 0, 0, 0, 0, {}
+    sentMoves, lastSnapshot, snapshots, sinceSnapshot, lastMove, spellCache = 0, 0, 0, 0, {}, {}
 end)
 
 Net.onLeave(function(peer)

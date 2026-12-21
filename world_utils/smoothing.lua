@@ -11,10 +11,11 @@ local Players = require "entities.players"
 local Smoothing = {}
 
 local step = 0      -- Steps remembered so far, a body is blended only when it was remembered before the latest one
--- Weak keys, so a destroyed body is forgotten
-local lastX = setmetatable({}, {__mode = "k"})
-local lastY = setmetatable({}, {__mode = "k"})
-local stepOf = setmetatable({}, {__mode = "k"})
+-- The bodies of the latest step only, emptied before each step. Not weak tables: Lua 5.1 lets the garbage collector
+-- release a body(its LOVE object) before it takes it out of a weak table, and touching it then crashes
+local lastX = {}
+local lastY = {}
+local stepOf = {}
 local moved = {}        -- Bodies set between their two places while drawing, with where the game has them
 local realX, realY = {}, {}
 local count = 0
@@ -29,9 +30,7 @@ local function sameWorld()
     world = p_world
     step, count = step + 1, 0
     moved, realX, realY = {}, {}, {}
-    lastX = setmetatable({}, {__mode = "k"})
-    lastY = setmetatable({}, {__mode = "k"})
-    stepOf = setmetatable({}, {__mode = "k"})
+    lastX, lastY, stepOf = {}, {}, {}
     return false
 end
 
@@ -41,6 +40,9 @@ function Smoothing.remember()
     Smoothing.restore()
     sameWorld()
     step = step + 1
+    for body in pairs(stepOf) do
+        lastX[body], lastY[body], stepOf[body] = nil, nil, nil
+    end
     for i, body in ipairs(p_world:getBodies()) do
         if body:getType() ~= "static" and body:isAwake() then
             lastX[body], lastY[body] = body:getPosition()

@@ -152,10 +152,17 @@ function Crafting.maxTimes(sources, recipe)
 end
 
 
+Crafting.askHost = nil      -- fn(recipe, times) true when another computer makes it(a joined player, see network/screenSync)
+
+
 function Crafting.craft(player, recipe, times)
     -- Makes the recipe up to times times from the nearby chests and the inventory, returns how many were made
     -- What it makes goes in the inventory, what doesnt fit drops at the player
     -- A station's recipe needs the station in reach now(the list showing it can be a moment old, see CraftingPanel)
+    -- A joined player's crafting is asked of the host, made there and nothing here(0)
+    if Crafting.askHost ~= nil and Crafting.askHost(recipe, times) then
+        return 0
+    end
     if recipe.station ~= nil and not Crafting.nearbyStations(player)[recipe.station] then
         return 0
     end

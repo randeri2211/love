@@ -503,7 +503,8 @@ function Spell:shoot(caster, x, y, dirX, dirY, triggered, target)
     end
     ManaNetwork.pay(caster, self:getManaCost(caster))     -- The player's batteries pay first(see world_utils/manaNetwork)
 
-    spells:addCircle(self, x, y, dirX, dirY, caster.castBuilt)
+    -- The caster goes with the circle of casts it makes, so other computers raise its hands too(see network/spellSync)
+    spells:addCircle(self, x, y, dirX, dirY, caster.castBuilt, not triggered and caster or nil)
 
     -- The caster raises their hands toward the cast(only for casts they make, not triggered children)
     if not triggered and caster.castAt ~= nil then

@@ -74,6 +74,11 @@ function PlayerInput.apply(who, command, dt)
     if command ~= nil then
         who:update(dt)
     end
+    -- Another player on a joined computer: its casts are shown as the host says(see network/playerSync)
+    if who.castsFromHost then
+        PlayerCasting.follow(who, dt)
+        return
+    end
     -- A dead player waits for the respawn, it cant cast or build
     if command == nil or who:isDead() then
         PlayerCasting.update(who, {}, dt)
@@ -82,8 +87,9 @@ function PlayerInput.apply(who, command, dt)
     PlayerCasting.update(who, castInputs(who, command), dt)
 
     -- Holding the place button places the selected hotbar block at the aim point, a few a second
+    -- (a joined computer's own player only shows its casts, the host does the building)
     who.placeTimer = math.max(0, (who.placeTimer or 0) - dt)
-    if command.place and who.placeTimer == 0 and command.aimX ~= nil then
+    if command.place and not who.castPreview and who.placeTimer == 0 and command.aimX ~= nil then
         if Building.place(who, command.aimX, command.aimY) then
             who.placeTimer = PLACE_INTERVAL
         end

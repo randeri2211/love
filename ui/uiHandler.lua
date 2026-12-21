@@ -13,6 +13,7 @@ local Theme = require "ui.theme"
 local Controls = require "ui.controls"
 local PixelFont = require "ui.pixelFont"
 local Spellbooks = require "magic.spellbooks"
+local Chat = require "ui.chat"
 
 local UIHandler = {}
 
@@ -166,8 +167,10 @@ function UIHandler:closeQuitConfirm()
 end
 
 
-function UIHandler:leaveWorld(save)
+function UIHandler:leaveWorld(save, reason)
     -- Back to the main menu from a world, saving it first when asked
+    -- A multiplayer game goes back to the multiplayer screen instead, saying why when there is a reason(the host
+    -- stopped)
     -- Every world menu closes(the character screen puts a held stack back first, so the save keeps it)
     self.showQuitConfirm, self.leavingWorld, self.showPauseMenu, self.showControls = false, false, false, false
     if self.characterScreen ~= nil then
@@ -182,8 +185,12 @@ function UIHandler:leaveWorld(save)
     -- A fresh empty world until the next one is picked, like when the game starts
     initVars()
     game_state = MENU_STATE
+    local online = Net.role ~= "offline" or reason ~= nil
     if Net.role ~= "offline" then
         Net.stop()      -- Hosting ends with the world, a joined player leaves the host
+    end
+    if online then
+        MultiplayerMenu.open(reason)
     end
 end
 
@@ -285,7 +292,7 @@ function UIHandler:update()
     -- Safety net: a text box can only keep keyboard focus while a window that has one is open,
     -- a stale focus blocks every game key and crashes Slab when a key is typed into a box that isnt drawn
     if Slab.IsAnyInputFocused() and self.spellEditor == nil and self.itemBrowser == nil and not worldNameOpen()
-        and game_state ~= MULTIPLAYER_STATE then
+        and game_state ~= MULTIPLAYER_STATE and not Chat.open then
         Slab.SetInputFocus(nil)
     end
 
@@ -296,6 +303,7 @@ function UIHandler:update()
     elseif game_state == MULTIPLAYER_STATE then
         MultiplayerMenu.update()
     elseif game_state == IN_WORLD_STATE then
+        Chat.update()       -- The line to type in, when open(see ui/chat)
         if self.showMap then
             self:map()
         end

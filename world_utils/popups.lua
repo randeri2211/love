@@ -5,11 +5,15 @@ local PixelFont = require "ui.pixelFont"
 local Popups = {}
 
 local list = {}
+Popups.onAdd = nil      -- Called with every popup added(the host tells the other computers, see network/spellSync)
 
 
 function Popups.add(text, x, y, color)
     -- A word centered on a love point, it rises POPUP_RISE a second for POPUP_TIME seconds
     table.insert(list, {text = text, x = x, y = y, color = color or {1, 1, 1}, age = 0})
+    if Popups.onAdd ~= nil then
+        Popups.onAdd(text, x, y, color)
+    end
 end
 
 

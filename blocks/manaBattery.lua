@@ -10,6 +10,7 @@ local ManaBattery = BigBlock:new()
 ManaBattery.panel = "ui.batteryPanel"      -- What interacting opens(see CharacterScreen:blockPanel)
 ManaBattery.footprint = {2, 2}
 ManaBattery.manaNode = true     -- Part of a mana network(see world_utils/manaNetwork)
+ManaBattery.netVolatile = {mana = true}     -- It fills and empties itself, a screen never(see network/screenSync)
 ManaBattery.WINDOW = {6, 5, 20, 22}     -- The glass in its 32 x 32 picture at the 16 pixel layout: x, y, width, height
 
 local image = nil   -- The housing(assets/art*/machines/manaBattery.png), loaded with the first battery

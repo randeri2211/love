@@ -53,6 +53,7 @@ end
 
 -- What only processing stations do
 local Processing = {}
+Processing.netVolatile = {progress = true, burn = true}     -- It changes these itself, a screen never(see network/screenSync)
 
 function Processing:update(dt)
     require("items.processing").update(self, dt)

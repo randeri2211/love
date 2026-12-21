@@ -12,6 +12,8 @@ function Spells:new()
     spells.scheduled = {}   -- Things to run later on the game clock, {time, run}(Repeat casts)
     spells.circles = {}     -- Magic circles fading out where spells were cast
     spells.time = 0         -- Game time in seconds, stops while paused(used for cooldowns)
+    -- On a joined computer: the host's spells near its player, drawn but never run(see network/spellSync), by id
+    spells.ghosts = {}
 
     return spells
 end
@@ -31,6 +33,15 @@ function Spells:update(dt)
             end
         end
         instance:update(dt)
+    end
+    for id, ghost in pairs(self.ghosts) do
+        ghost:ghostUpdate(dt)
+        if ghost.elements ~= nil and ghost.fxSpot ~= nil then
+            local x, y, spread, rate = ghost:fxSpot()
+            if x ~= nil then
+                ElementFx.trail(ghost.elements, x, y, spread, rate, dt)
+            end
+        end
     end
     ElementFx.update(dt)
 
@@ -64,10 +75,17 @@ function Spells:schedule(delay, run)
 end
 
 
-function Spells:addCircle(spell, x, y, dirX, dirY, built)
+Spells.onCircle = nil      -- Called with every cast circle shown(the host tells the other computers, see network/spellSync)
+
+
+function Spells:addCircle(spell, x, y, dirX, dirY, built, caster)
     -- Shows the spell magic circle in front of where it was cast
     -- Casting the same spell again while its circle is still showing keeps that one circle alive
     -- built is true when a wind-up already built the circle, then it starts fully drawn
+    -- caster is who cast it when they did(not a triggered child)
+    if self.onCircle ~= nil then
+        self.onCircle(spell, x, y, dirX, dirY, built, caster)
+    end
     for i, circle in ipairs(self.circles) do
         if circle.spell == spell then
             circle.x = x + dirX * CAST_CIRCLE_OFFSET
@@ -145,6 +163,9 @@ function Spells:draw()
     self:drawCircles()
     for i, spell in pairs(self.spells) do
         spell.instance:draw()
+    end
+    for id, ghost in pairs(self.ghosts) do
+        ghost:draw()
     end
     ElementFx.draw()
 end

@@ -35,6 +35,13 @@ require "network.worldSync"       -- Joining a hosted world(registers its messag
 local PlayerSync = require "network.playerSync"
 local BlockSync = require "network.blockSync"
 local EntitySync = require "network.entitySync"
+local SpellSync = require "network.spellSync"
+local StateSync = require "network.stateSync"
+local ScreenSync = require "network.screenSync"
+local Session = require "network.session"
+local Chat = require "ui.chat"
+local Server = require "network.server"
+MultiplayerMenu.start = Session.start       -- Host and Join on the multiplayer screen start the game(see network/session)
 local PixelFont = require "ui.pixelFont"
 local worldCanvas = nil     -- The world is drawn here first so the light can be laid over it(see love.draw)
 local new_frame = false
@@ -94,6 +101,14 @@ function love.load(args)
     if BENCHMARK then
         require("benchmark").start()    -- Runs the performance scenarios and quits(see benchmark.lua)
     end
+    if SERVER then
+        local ok, problem = Server.start()     -- A dedicated server, no menu(see network/server)
+        if not ok then
+            print(problem)
+            love.event.quit(1)
+        end
+        return
+    end
     launchMultiplayer()
 end
 
@@ -101,20 +116,14 @@ end
 function launchMultiplayer()
     -- --host and --join(see constants), so two windows can be tried without the menu
     local port = LAUNCH_PORT or DEFAULT_PORT
+    local request = nil
     if LAUNCH_HOST ~= nil then
-        if not hasSave(LAUNCH_HOST) then
-            print("No world named " .. LAUNCH_HOST)
-            return
-        end
-        currentWorld = LAUNCH_HOST
-        loadScene(LAUNCH_HOST)
-        game_state = IN_WORLD_STATE
-        local ok, problem = Net.host({name = LAUNCH_NAME or "Host", port = port, maxPlayers = MAX_PLAYERS})
-        if not ok then
-            print(problem)
-        end
+        request = {mode = "host", world = LAUNCH_HOST, name = LAUNCH_NAME or "Host", port = port, maxPlayers = MAX_PLAYERS}
     elseif LAUNCH_JOIN ~= nil then
-        local ok, problem = Net.join({name = LAUNCH_NAME or "Player", address = LAUNCH_JOIN, port = port})
+        request = {mode = "join", address = LAUNCH_JOIN, name = LAUNCH_NAME or "Player", port = port}
+    end
+    if request ~= nil then
+        local ok, problem = Session.start(request)     -- The same as the multiplayer screen(see network/session)
         if not ok then
             print(problem)
         end
@@ -131,6 +140,11 @@ local function drawNetStatus()
     local text = Net.status
     if #Net.roster > 0 then
         text = text .. "  -  " .. table.concat(Net.roster, ", ")
+    end
+    if DEBUG and Net.role ~= "offline" then
+        -- What the connection costs(see Net.traffic)
+        local up, down = Net.traffic()
+        text = text .. string.format("  -  up %.1f KB/s, down %.1f KB/s", up / 1024, down / 1024)
     end
     love.graphics.setColor(0, 0, 0, 0.6)
     local tw = PixelFont.width(text, 2)
@@ -157,6 +171,9 @@ end
 
 
 function love.quit()
+    if SERVER then
+        Server.stop()       -- A dedicated server saves before it lets its players go(see network/server)
+    end
     Net.stop()      -- Tells the others this computer left
 end
 
@@ -172,11 +189,11 @@ local function gameStep(dt)
         local command = nil
         if each == Players.localPlayer then
             command = player_control and PlayerInput.read(each) or nil
-            -- A joined computer sends its command to the host, which does the casting and building, and here only
-            -- moves(see network/playerSync)
+            -- A joined computer sends its command to the host, which does the casting and building, and here moves and
+            -- only shows its casts, so the wind-up starts the moment the button is pressed(see magic/playerCasting)
+            each.castPreview = Net.role == "client"
             if Net.role == "client" then
                 PlayerSync.sendOwn(each, command)
-                command = command and PlayerSync.movementOnly(command)
             end
         else
             command = each.remoteCommand     -- From across the network, later(see docs/multiplayer-step1.md)
@@ -192,6 +209,8 @@ local function gameStep(dt)
         Spawner.update(dt)      -- New enemies around the player, far spawned ones go(see world_utils/spawner)
     else
         EntitySync.clientStep(dt)   -- The host's enemies, copied here, animate(see network/entitySync)
+        StateSync.clientStep()      -- The other players wear what they wear on the host
+        ScreenSync.clientStep(dt)   -- What this player's screens changed goes to the host(see network/screenSync)
     end
     map:update(dt)      -- Unloads chunks far from the player
     WorldClock.update(dt)
@@ -201,18 +220,25 @@ local function gameStep(dt)
         PlayerSync.hostStep(dt)     -- Where every player is, to every joined computer
         BlockSync.hostStep()        -- The blocks that changed this step
         EntitySync.hostStep(dt)     -- The enemies and drops near each joined player
+        SpellSync.hostStep(dt)      -- The spells, circles and popups near each joined player
+        StateSync.hostStep(dt)      -- Each joined player's own state, everyone's look
+        ScreenSync.hostStep()       -- The block each joined player has open
     end
 end
 
 
 function love.update(dt)
     Net.update()        -- What arrived from the other computers, before the game uses it
+    if SERVER then
+        Server.update(dt)       -- Typed commands and its own saves
+    end
     Slab.Update(dt)
     uihandler:update()
     DevLink.update(dt)      -- Commands from the Stream Deck plugin(see devLink)
 
     if game_state == IN_WORLD_STATE then
-        if not paused then
+        -- A world with other players in it doesnt stop for one of them: a menu only takes that player's controls
+        if not paused or Net.role ~= "offline" then
             for i, each in ipairs(Players.all) do
                 each:updateAnimation()
             end
@@ -260,6 +286,9 @@ function love.update(dt)
 end
 
 function love.draw()
+    if SERVER then
+        return      -- A dedicated server draws nothing(see network/server)
+    end
     if game_state == MENU_STATE then
         DrawMenu()
     elseif game_state == PICK_WORKD_STATE then
@@ -340,6 +369,7 @@ function love.draw()
 
         tooltipDraw()
         uihandler:draw()    -- HP and mana bars
+        Chat.draw()         -- What was said, in a shared world
         
         if DEBUG then
             debugPrint()
@@ -376,7 +406,11 @@ end
 
 function love.keypressed(key)
     local localPlayer = Players.localPlayer     -- The wheel and keys act for this computer's player
-    -- Escape closes the top open menu, or asks to quit when nothing is open
+    -- Escape closes the chat line first, then the top open menu, or asks to quit when nothing is open
+    if key == EXIT_KEY and Chat.open then
+        Chat.close()
+        return
+    end
     if key == EXIT_KEY then
         uihandler:escape()
         return
@@ -404,6 +438,10 @@ function love.keypressed(key)
     end
 
     -- IN_WORLD State handling
+    if game_state == IN_WORLD_STATE and key == CHAT_KEY and Net.role ~= "offline" then
+        Chat.toggle()
+        return
+    end
     if game_state == IN_WORLD_STATE then
         -- Check pausing first
         if key == PAUSE_KEY then

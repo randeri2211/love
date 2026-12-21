@@ -28,6 +28,20 @@ You start knowing three runes: Bullet, Damage and Dig. Open the spell editor (C)
 write spells. Dig is how you mine blocks.
 
 
+Playing together
+----------------
+"Multiplayer" on the main menu: one player hosts one of their worlds, the others join by the host's
+address. On the same home network that is the host's local address (like 192.168.1.20); over the
+internet the host forwards the port (22122 unless changed) on their router, or everyone uses a tool
+like Tailscale. In a shared world, Enter opens chat and holding O shows who is playing.
+
+To keep a world running without playing in it, double-click "Magiam fac Server.bat". It opens a
+console window instead of the game. Its settings are in server.txt in the saves folder below
+(written the first time it runs): the world's name, the port and how many may join. Type in its
+window: players (who is on), save, kick <name>, stop. It saves on its own every 5 minutes and when
+it stops, and keeps a log in server.log next to server.txt.
+
+
 Your saves
 ----------
 Worlds are saved in:  %APPDATA%\Magiam fac\saves
