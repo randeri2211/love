@@ -32,11 +32,14 @@ end
 
 
 function manageHitbox()
-    -- Blocks around the player have hitboxes, the map only does work when the player moves to another tile
+    -- Blocks around every player have hitboxes, each player keeps its own area(the player is its owner)
+    -- The map only does work when a player moves to another tile
     local x_diff = math.floor(loveToWorldSingle(SCREEN_X / 2) + CAMERA_RENDER_OFFSET)
     local y_diff = math.floor(loveToWorldSingle(SCREEN_Y / 2) + CAMERA_RENDER_OFFSET)
-    local p_x,p_y = loveToMap(player.body:getWorldCenter())
-    map:updateHitboxes(p_x - x_diff, p_y - y_diff, p_x + x_diff, p_y + y_diff)
+    for i, each in ipairs(Players.all) do
+        local p_x,p_y = loveToMap(each.body:getWorldCenter())
+        map:updateHitboxes(p_x - x_diff, p_y - y_diff, p_x + x_diff, p_y + y_diff, each)
+    end
 end
 
 

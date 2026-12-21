@@ -36,6 +36,10 @@ function Players.remove(player)
     if Players.localPlayer == player then
         Players.localPlayer = Players.all[1]
     end
+    -- The blocks around it lose their hitboxes unless another area has them(see manageHitbox)
+    if map ~= nil and map.releaseHitboxes ~= nil then
+        map:releaseHitboxes(player)
+    end
 end
 
 

@@ -3,6 +3,7 @@ local Generator = require "world_utils.generator"
 local Drops = require "world_utils.drops"
 local Projectiles = require "world_utils.projectiles"
 local Structures = require "world_utils.structures"
+local Players = require "entities.players"
 local Map = {}
 
 -- How each loaded chunk is drawn(see Map:draw), by chunk table: {batch, loose, dirty}
@@ -53,7 +54,7 @@ function Map:emptyMap()
         end
     end
     self.chunkBodies = {}
-    -- Map areas that have hitboxes by owner, {x1, y1, x2, y2}: the player and enemies that are awake(see updateHitboxes)
+    -- Map areas that have hitboxes by owner, {x1, y1, x2, y2}: every player and enemies that are awake(see updateHitboxes)
     self.hitboxWindows = {}
     self.pendingHitboxes = {}   -- Cells changed during a physics callback, refreshed on the next update
     -- Mana network nodes that exist as blocks(batteries, conduits), their chunks never unload so a network works
@@ -514,9 +515,9 @@ end
 
 function Map:updateHitboxes(x1, y1, x2, y2, owner)
     -- Moves an area with hitboxes, only the cells that left or joined it change
-    -- owner is who the area is for, the player by default, awake enemies keep their own(see Enemy:keepLoaded)
+    -- owner is who the area is for: each player(see manageHitbox), awake enemies(see Enemy:keepLoaded),
+    -- simulated chunks(see world_utils/simulation)
     -- (placing and breaking blocks inside it is handled by set)
-    owner = owner or "player"
     y1, y2 = math.max(y1, 1), math.min(y2, self.height)
     local pending = self.pendingHitboxes
     self.pendingHitboxes = {}
@@ -588,11 +589,32 @@ function Map:releaseHitboxes(owner)
 end
 
 
-function Map:unloadFarChunks(x, y)
-    -- Turns chunks far from map coordinates x, y back into compact data and frees their blocks,
-    -- they are rebuilt exactly as they were when the player comes back
+function Map.playerChunks()
+    -- The chunk every player stands in, {cx, cy} each
+    local list = {}
+    for i, each in ipairs(Players.all) do
+        local _, cx, cy = chunkOf(loveToMap(each.body:getWorldCenter()))
+        table.insert(list, {cx, cy})
+    end
+    return list
+end
+
+
+function Map.nearAnyChunk(cx, cy, chunks)
+    -- True when chunk cx, cy is at most CHUNK_UNLOAD_DISTANCE chunks from any of chunks({cx, cy} each)
+    for i, c in ipairs(chunks) do
+        if math.max(math.abs(cx - c[1]), math.abs(cy - c[2])) <= CHUNK_UNLOAD_DISTANCE then
+            return true
+        end
+    end
+    return false
+end
+
+
+function Map:unloadFarChunks(centers)
+    -- Turns chunks far from every chunk of centers({cx, cy} each, see playerChunks) back into compact data and
+    -- frees their blocks, they are rebuilt exactly as they were when a player comes back
     -- Chunks under an awake enemy area stay, so a launched enemy doesnt lose the ground under it
-    local _, pcx, pcy = chunkOf(x, y)
     local kept = {}
     for owner, w in pairs(self.hitboxWindows) do
         local _, cx1, cy1 = chunkOf(w[1], w[2])
@@ -607,7 +629,7 @@ function Map:unloadFarChunks(x, y)
         local cx, cy = key:match("^(-?%d+),(-?%d+)$")
         cx, cy = tonumber(cx), tonumber(cy)
         -- Chunks with a mana network node and simulated chunks stay, the network works wherever it reaches
-        if not kept[key] and math.max(math.abs(cx - pcx), math.abs(cy - pcy)) > CHUNK_UNLOAD_DISTANCE
+        if not kept[key] and not Map.nearAnyChunk(cx, cy, centers)
                 and not holdsNode(chunk) and self.simChunks[key] == nil then
             -- Hitboxes go first, nothing far away should stay in the physics world
             for index, block in pairs(chunk) do
@@ -639,7 +661,7 @@ function Map:update(dt)
     self.unloadTimer = (self.unloadTimer or 0) + dt
     if self.unloadTimer >= CHUNK_UNLOAD_INTERVAL then
         self.unloadTimer = 0
-        self:unloadFarChunks(loveToMap(player.body:getWorldCenter()))
+        self:unloadFarChunks(Map.playerChunks())
     end
 end
 

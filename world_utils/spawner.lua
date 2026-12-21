@@ -1,11 +1,12 @@
 local Biomes = require "world_utils.biomes"
 local Generator = require "world_utils.generator"
 local WorldClock = require "world_utils.worldClock"
+local Players = require "entities.players"
 
--- Enemies appearing around the player: every SPAWN_INTERVAL a spot just off the screen is tried,
+-- Enemies appearing around the players: every SPAWN_INTERVAL a spot just off the screen of each player is tried,
 -- the biome there(its surface or underground layer) picks what comes from its spawns list, filled from what every
 -- enemy says about where it appears(entity.spawns, see placeInBiomes in registry)
--- Spawned enemies are temporary: far from the player for a while they are gone, and they are not saved
+-- Spawned enemies are temporary: far from every player for a while they are gone, and they are not saved
 -- A spawns entry is {entity, weight, where = "surface" or "cave", group = {min, max}, time = "day", "night" or nil for any}
 local Spawner = {}
 
@@ -132,13 +133,24 @@ function Spawner.tryAt(tx, startRow, room)
 end
 
 
-local function despawn(dt, px, py)
-    -- Spawned enemies far from the player for long enough are gone(nothing is happening to them, see Enemy:isAwake)
+local function closestPlayerDistance(x, y)
+    -- Distance to the closest player, dead ones count too(they come back where they fell)
+    local best = math.huge
+    for i, each in ipairs(Players.all) do
+        local px, py = each.body:getWorldCenter()
+        best = math.min(best, distance(px, py, x, y))
+    end
+    return best
+end
+
+
+function Spawner.despawn(dt)
+    -- Spawned enemies far from every player for long enough are gone(nothing is happening to them, see Enemy:isAwake)
     local gone = {}
     for i, enemy in ipairs(map.enemies.enemies) do
         if enemy.spawned and not enemy.dying then
             local x, y = enemy.body:getWorldCenter()
-            if distance(px, py, x, y) > DESPAWN_DISTANCE * TILE_SIZE and not enemy:isAwake() then
+            if closestPlayerDistance(x, y) > DESPAWN_DISTANCE * TILE_SIZE and not enemy:isAwake() then
                 enemy.farTime = (enemy.farTime or 0) + dt
                 if enemy.farTime >= DESPAWN_TIME then
                     table.insert(gone, enemy)
@@ -155,8 +167,7 @@ end
 
 
 function Spawner.update(dt)
-    local px, py = player.body:getWorldCenter()
-    despawn(dt, px, py)
+    Spawner.despawn(dt)
     if not SPAWNING then
         return
     end
@@ -165,15 +176,18 @@ function Spawner.update(dt)
         return
     end
     timer = 0
-    local room = SPAWN_CAP - nearbySpawned(px, py)
-    if room <= 0 then
-        return
+    -- Each player gets a try, the cap counts what is already around them(so players together dont double it)
+    for i, each in ipairs(Players.all) do
+        local px, py = each.body:getWorldCenter()
+        local room = SPAWN_CAP - nearbySpawned(px, py)
+        if room > 0 then
+            -- A spot off the screen to one side, a little above or below the player
+            local side = love.math.random() < 0.5 and -1 or 1
+            local tx = math.floor(px / TILE_SIZE) + side * love.math.random(SPAWN_MIN_DISTANCE, SPAWN_MAX_DISTANCE)
+            local startRow = math.floor(py / TILE_SIZE) + love.math.random(-SPAWN_HEIGHT, SPAWN_HEIGHT)
+            Spawner.tryAt(tx, startRow, room)
+        end
     end
-    -- A spot off the screen to one side, a little above or below the player
-    local side = love.math.random() < 0.5 and -1 or 1
-    local tx = math.floor(px / TILE_SIZE) + side * love.math.random(SPAWN_MIN_DISTANCE, SPAWN_MAX_DISTANCE)
-    local startRow = math.floor(py / TILE_SIZE) + love.math.random(-SPAWN_HEIGHT, SPAWN_HEIGHT)
-    Spawner.tryAt(tx, startRow, room)
 end
 
 return Spawner

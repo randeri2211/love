@@ -1103,8 +1103,67 @@ function Tests.players()
 end
 
 
+function Tests.anchors()
+    section = "anchors"
+    -- The world stays loaded and alive around every player(multiplayer step 3), with stand-in players and map
+    local Players = require "entities.players"
+    local Map = require "world_utils.map"
+    local Spawner = require "world_utils.spawner"
+    local keptAll, keptLocal = Players.all, Players.localPlayer
+    local function at(x, y)
+        return {body = {getWorldCenter = function() return x, y end}, isDead = function() return false end}
+    end
+    -- Love x of the second player: a gap between the two players far from both of them
+    local far = (CHUNK_UNLOAD_DISTANCE * 2 + 3) * CHUNK_SIZE * TILE_SIZE
+    local a, b = at(0, 0), at(far, 0)
+    Players.reset()
+    Players.add(a)
+    Players.add(b)
+    local owners, released = {}, {}
+    local stub = {center = {x = 0, y = 0},
+        updateHitboxes = function(self, x1, y1, x2, y2, owner) owners[owner] = {x1, x2} end,
+        releaseHitboxes = function(self, owner) released[owner] = true end}
+    with({map = stub}, function()
+        manageHitbox()
+        check("each player gets a hitbox area", owners[a] ~= nil and owners[b] ~= nil)
+        check("the areas are around each player", owners[b] ~= nil and owners[b][1] > owners[a][2])
+
+        local chunks = Map.playerChunks()
+        check("playerChunks has a chunk for each player", #chunks == 2 and chunks[2][1] > chunks[1][1])
+        check("a chunk by the first player is near", Map.nearAnyChunk(chunks[1][1], chunks[1][2], chunks))
+        check("a chunk by the second player is near", Map.nearAnyChunk(chunks[2][1] + 1, chunks[2][2], chunks))
+        local between = math.floor((chunks[1][1] + chunks[2][1]) / 2)
+        check("a chunk between them, far from both, is not", not Map.nearAnyChunk(between, chunks[1][2], chunks))
+        check("with no players nothing is near", not Map.nearAnyChunk(0, 0, {}))
+
+        Players.remove(b)
+        check("a player leaving lets go of its hitbox area", released[b] == true and not released[a])
+    end)
+
+    -- Spawned enemies stay while any player is near, go when far from all of them
+    Players.reset()
+    Players.add(a)
+    Players.add(b)
+    local destroyed = {}
+    local function enemy(x)
+        local e = {spawned = true, body = {getWorldCenter = function() return x, 0 end}, isAwake = function() return false end}
+        e.destroy = function() destroyed[e] = true end
+        return e
+    end
+    local byB, byNone = enemy(far + TILE_SIZE), enemy(far / 2)
+    local list = {enemies = {byB, byNone}}
+    with({map = {enemies = list}}, function()
+        Spawner.despawn(DESPAWN_TIME + 1)
+        check("an enemy by the second player stays", not destroyed[byB])
+        check("the test enemy is far from both players", far / 2 > DESPAWN_DISTANCE * TILE_SIZE)
+        check("an enemy far from every player goes", destroyed[byNone] == true)
+    end)
+    Players.all, Players.localPlayer = keptAll, keptLocal
+end
+
+
 function Tests.run()
-    for _, name in ipairs({"registry", "chests", "drops", "sets", "accessories", "offHand", "rods", "events", "echo", "poses", "origins", "toolLook", "graph", "shiftClick", "enemyArmor", "speedups", "players"}) do
+    for _, name in ipairs({"registry", "chests", "drops", "sets", "accessories", "offHand", "rods", "events", "echo", "poses", "origins", "toolLook", "graph", "shiftClick", "enemyArmor", "speedups", "players", "anchors"}) do
         local ok, err = pcall(Tests[name])
         if not ok then
             table.insert(failed, name .. ": crashed: " .. tostring(err))

@@ -90,11 +90,11 @@ function Simulation.update(dt)
             windows[key] = nil
         end
     end
-    -- Blocks that do something on their own(a furnace smelting), near the player or where it runs
-    local _, pcx, pcy = Map.chunkKey(loveToMap(player.body:getWorldCenter()))
+    -- Blocks that do something on their own(a furnace smelting), near any player or where it runs
+    local near = Map.playerChunks()
     for block in pairs(map.tickers) do
         local key, cx, cy = Map.chunkKey(block.mx, block.my)
-        if chunks[key] ~= nil or math.max(math.abs(cx - pcx), math.abs(cy - pcy)) <= CHUNK_UNLOAD_DISTANCE then
+        if chunks[key] ~= nil or Map.nearAnyChunk(cx, cy, near) then
             block:update(dt)
         end
     end
