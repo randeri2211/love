@@ -181,7 +181,7 @@ function Laser:updateHeld(dt)
     local caster = self.player
     local cx, cy = caster.body:getWorldCenter()
     -- Where it aims: a caster that aims on its own(a Spell Turret at its target, see blocks/spellTurret) says where,
-    -- and lets go when it has nothing to aim at, the player aims with the mouse
+    -- and lets go when it has nothing to aim at, a player at the point its command aims at(the mouse)
     local mx, my
     if self.aim ~= nil then
         local dx, dy = self.aim()       -- Its cast's own aim(see magic/playerCasting)
@@ -192,6 +192,8 @@ function Laser:updateHeld(dt)
             self:release()
             return
         end
+    elseif caster.command ~= nil and caster.command.aimX ~= nil then
+        mx, my = caster.command.aimX, caster.command.aimY
     else
         mx, my = mouseToLove()
     end

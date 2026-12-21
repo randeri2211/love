@@ -1470,8 +1470,44 @@ function Tests.networks()
 end
 
 
+function Tests.commands()
+    section = "commands"
+    -- A player acts on its command, not on the keyboard and mouse(multiplayer step 9)
+    local PlayerCasting = require "magic.playerCasting"
+    local PlayerInput = require "entities.playerInput"
+    local function near(x, y, ex, ey) return math.abs(x - ex) < 0.001 and math.abs(y - ey) < 0.001 end
+    local caster = {direction = "right", body = {getWorldCenter = function() return 0, 0 end}}
+    caster.command = {aimX = 0, aimY = 50}
+    check("mouse aim goes to the command's aim point", near(0, 1, PlayerCasting.aim(caster, "mouse")))
+    caster.command = {left = true, aimUp = true}
+    local r = math.sqrt(0.5)
+    check("key aim comes from the command's keys", near(-r, -r, PlayerCasting.aim(caster, "keys")))
+    caster.command = {}
+    check("with nothing aimed at it faces its way", near(1, 0, PlayerCasting.aim(caster, "mouse")))
+    caster.direction = "left"
+    check("and with no keys held too", near(-1, 0, PlayerCasting.aim(caster, "keys")))
+
+    -- Applying: no command means no moving and nothing cast, a dead player keeps its command but cant cast
+    local who = {dead = false, updates = 0, body = caster.body, direction = "right"}
+    who.update = function(self) self.updates = self.updates + 1 end
+    who.isDead = function(self) return self.dead end
+    PlayerInput.apply(who, nil, 0.1)
+    check("no command: it doesnt move", who.updates == 0)
+    check("no command: it holds nothing", who.command == PlayerInput.EMPTY)
+    who.dead = true
+    local command = {right = true, keys = {}}
+    PlayerInput.apply(who, command, 0.1)
+    check("a command moves it(a dead one counts its respawn)", who.updates == 1)
+    check("it keeps the command it acted on", who.command == command)
+    check("a dead player places nothing", who.placeTimer == nil)
+    local saved = plainCopy({command = command, remoteCommand = command, placeTimer = 1, name = "a"})
+    check("commands arent saved", saved.command == nil and saved.remoteCommand == nil and saved.placeTimer == nil
+        and saved.name == "a")
+end
+
+
 function Tests.run()
-    for _, name in ipairs({"registry", "chests", "drops", "sets", "accessories", "offHand", "rods", "events", "echo", "poses", "origins", "toolLook", "graph", "shiftClick", "enemyArmor", "speedups", "players", "anchors", "foes", "credit", "actors", "sides", "networks"}) do
+    for _, name in ipairs({"registry", "chests", "drops", "sets", "accessories", "offHand", "rods", "events", "echo", "poses", "origins", "toolLook", "graph", "shiftClick", "enemyArmor", "speedups", "players", "anchors", "foes", "credit", "actors", "sides", "networks", "commands"}) do
         local ok, err = pcall(Tests[name])
         if not ok then
             table.insert(failed, name .. ": crashed: " .. tostring(err))

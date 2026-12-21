@@ -464,7 +464,14 @@ function Spell:shoot(caster, x, y, dirX, dirY, triggered, target)
         x, y = caster.body:getWorldCenter()
     end
     if dirX == nil or dirY == nil then
-        local mx, my = mouseToLove()
+        -- A player aims at the point its command aims at(see entities/playerInput), the mouse without one
+        local command = caster.command
+        local mx, my
+        if command ~= nil and command.aimX ~= nil then
+            mx, my = command.aimX, command.aimY
+        else
+            mx, my = mouseToLove()
+        end
         dirX, dirY = mx - x, my - y
     end
     local dirSize = math.sqrt(dirX^2 + dirY^2)

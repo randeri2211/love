@@ -17,6 +17,7 @@ local Structures = require "world_utils.structures"
 local Building = require "world_utils.building"
 local Spawner = require "world_utils.spawner"
 local PlayerCasting = require "magic.playerCasting"
+local PlayerInput = require "entities.playerInput"
 local Theme = require "ui.theme"
 local MenuBackdrop = require "ui.menuBackdrop"
 local DevLink = require "devLink"
@@ -27,7 +28,6 @@ local LeyLines = require "world_utils.leyLines"
 local Popups = require "world_utils.popups"
 local Humanoid = require "animations.humanoid"
 local Players = require "entities.players"
-local placeTimer = 0        -- Time until the held place button places the next block
 local worldCanvas = nil     -- The world is drawn here first so the light can be laid over it(see love.draw)
 local new_frame = false
 
@@ -93,51 +93,16 @@ function love.update(dt)
             manageHitbox()
             p_world:update(dt)
             
-            -- Movement update
-            if player_control then
-                player:update(dt)
-            end
-            -- A dead player waits for the respawn, it cant cast or build
-            if not player_control or player:isDead() then
-                PlayerCasting.update(player, {}, dt)    -- Every wind-up and held beam stops
-            end
-            if player_control and not player:isDead() then
-
-                -- The mouse acts on the world only when it isnt over a window
-                local overWindow = not Slab.IsVoidHovered()
-                local holdingStack = uihandler.characterScreen ~= nil and uihandler.characterScreen.held ~= nil
-
-                -- Holding the cast button builds a cast circle and casts when it is done, over and over(see magic/playerCasting)
-                -- (with a stack in the hand of the character screen the click throws it instead)
-                -- Every input that casts(see magic/playerCasting): the cast button with the selected spell, aimed as that spell
-                -- is set to, a Bound Scroll in the hotbar with the place button, and every quick-cast key with its spell
-                local book = player.spellbook
-                local selected = Spellbooks.selectedEntry(book)
-                local free = not overWindow and not holdingStack
-                local inputs = {{id = "cast", spell = selected and selected.spell, aim = selected and selected.aim or "mouse",
-                    pressed = love.mouse.isDown(CAST_BUTTON) and free}}
-                local scroll = Scrolls.held(player)
-                if scroll ~= nil then
-                    table.insert(inputs, {id = "scroll", spell = scroll, aim = "mouse", pressed = love.mouse.isDown(PLACE_BUTTON) and free})
+            -- Every player acts on its command: the local one's is read from the keyboard and mouse, none while the
+            -- controls are taken(a menu is open), every wind-up and held beam then stops(see entities/playerInput)
+            for i, each in ipairs(Players.all) do
+                local command = nil
+                if each == Players.localPlayer then
+                    command = player_control and PlayerInput.read(each) or nil
+                else
+                    command = each.remoteCommand     -- From across the network, later(see docs/multiplayer-step1.md)
                 end
-                local typing = Slab.IsAnyInputFocused() or uihandler.spellEditor ~= nil
-                for key, id in pairs(book.quick) do
-                    local entry = Spellbooks.find(book, id)
-                    if entry ~= nil then
-                        table.insert(inputs, {id = "key " .. key, spell = entry.spell, aim = entry.aim or "mouse",
-                            pressed = not typing and love.keyboard.isDown(key)})
-                    end
-                end
-                PlayerCasting.update(player, inputs, dt)
-
-                -- Holding the place button places the selected hotbar block under the mouse, a few a second
-                placeTimer = math.max(0, placeTimer - dt)
-                if love.mouse.isDown(PLACE_BUTTON) and not overWindow and placeTimer == 0 then
-                    local mx, my = mouseToLove()
-                    if Building.place(player, mx, my) then
-                        placeTimer = PLACE_INTERVAL
-                    end
-                end
+                PlayerInput.apply(each, command, dt)
             end
 
             ManaNetwork.update(dt)      -- A full player's regen fills the batteries around them(see world_utils/manaNetwork)

@@ -25,10 +25,12 @@ end
 
 
 function PlayerCasting.aim(caster, mode)
-    -- Direction a cast goes: to the mouse, or by the movement keys
+    -- Direction a cast goes: to the point it aims at(the mouse), or by the movement keys, both from its command
+    -- (see entities/playerInput)
+    local command = caster.command or {}
     if mode == "keys" then
-        local dx = (love.keyboard.isDown(RIGHT_KEY) and 1 or 0) - (love.keyboard.isDown(LEFT_KEY) and 1 or 0)
-        local dy = (love.keyboard.isDown(AIM_DOWN_KEY) and 1 or 0) - (love.keyboard.isDown(AIM_UP_KEY) and 1 or 0)
+        local dx = (command.right and 1 or 0) - (command.left and 1 or 0)
+        local dy = (command.aimDown and 1 or 0) - (command.aimUp and 1 or 0)
         local x, y = normalize(dx, dy)
         if x == nil then
             return caster.direction == "left" and -1 or 1, 0
@@ -36,8 +38,10 @@ function PlayerCasting.aim(caster, mode)
         return x, y
     end
     local x, y = caster.body:getWorldCenter()
-    local mx, my = mouseToLove()
-    local ax, ay = normalize(mx - x, my - y)
+    if command.aimX == nil then
+        return caster.direction == "left" and -1 or 1, 0
+    end
+    local ax, ay = normalize(command.aimX - x, command.aimY - y)
     if ax == nil then
         return 1, 0
     end
