@@ -1506,8 +1506,64 @@ function Tests.commands()
 end
 
 
+function Tests.smoothing()
+    section = "smoothing"
+    -- Drawing blends moving bodies between their last two steps, then puts them back(multiplayer step 10)
+    local Smoothing = require "world_utils.smoothing"
+    local Players = require "entities.players"
+    local keptAll, keptLocal = Players.all, Players.localPlayer
+    Players.reset()
+    local function body(kind, x, y)
+        local b = {kind = kind, x = x, y = y, awake = true, destroyed = false}
+        function b:getType() return self.kind end
+        function b:isAwake() return self.awake end
+        function b:isDestroyed() return self.destroyed end
+        function b:getPosition() return self.x, self.y end
+        function b:getWorldCenter() return self.x, self.y end
+        function b:setPosition(x, y) self.x, self.y = x, y end
+        return b
+    end
+    local moving, still, wall = body("dynamic", 0, 0), body("dynamic", 5, 5), body("static", 9, 9)
+    with({p_world = {getBodies = function() return {moving, still, wall} end}, map = {enemies = {enemies = {}}}}, function()
+        Smoothing.remember()
+        moving.x, moving.y = 10, 20       -- The step moves one body
+        Smoothing.apply(0.25)
+        check("a moved body is drawn part of the way", moving.x == 2.5 and moving.y == 5)
+        check("a body that didnt move stays", still.x == 5 and still.y == 5)
+        check("static bodies are left alone", wall.x == 9)
+        Smoothing.restore()
+        check("after drawing it is back where the game has it", moving.x == 10 and moving.y == 20)
+        Smoothing.apply(0.5)
+        Smoothing.apply(1)
+        check("blending twice blends from the real place", moving.x == 10 and moving.y == 20)
+        Smoothing.restore()
+        Smoothing.remember()
+        moving.x = 30
+        Smoothing.apply(0.5)
+        moving.destroyed = true
+        Smoothing.restore()
+        check("a body destroyed while drawn is skipped", moving.x == 20)
+        moving.destroyed = false
+        Smoothing.remember()
+        check("a new step remembers from the real places", moving.x == 20)
+        Smoothing.restore()
+        Smoothing.remember()
+        moving.x = 40
+        Smoothing.apply(0.5)
+        -- A new world releases every old body: touching one would be an error
+        function moving:isDestroyed() error("released") end
+        function moving:setPosition() error("released") end
+        p_world = {getBodies = function() return {} end}
+        Smoothing.restore()
+        Smoothing.apply(0.5)
+        check("a new physics world forgets the old bodies", true)
+    end)
+    Players.all, Players.localPlayer = keptAll, keptLocal
+end
+
+
 function Tests.run()
-    for _, name in ipairs({"registry", "chests", "drops", "sets", "accessories", "offHand", "rods", "events", "echo", "poses", "origins", "toolLook", "graph", "shiftClick", "enemyArmor", "speedups", "players", "anchors", "foes", "credit", "actors", "sides", "networks", "commands"}) do
+    for _, name in ipairs({"registry", "chests", "drops", "sets", "accessories", "offHand", "rods", "events", "echo", "poses", "origins", "toolLook", "graph", "shiftClick", "enemyArmor", "speedups", "players", "anchors", "foes", "credit", "actors", "sides", "networks", "commands", "smoothing"}) do
         local ok, err = pcall(Tests[name])
         if not ok then
             table.insert(failed, name .. ": crashed: " .. tostring(err))

@@ -18,6 +18,7 @@ local Building = require "world_utils.building"
 local Spawner = require "world_utils.spawner"
 local PlayerCasting = require "magic.playerCasting"
 local PlayerInput = require "entities.playerInput"
+local Smoothing = require "world_utils.smoothing"
 local Theme = require "ui.theme"
 local MenuBackdrop = require "ui.menuBackdrop"
 local DevLink = require "devLink"
@@ -30,6 +31,7 @@ local Humanoid = require "animations.humanoid"
 local Players = require "entities.players"
 local worldCanvas = nil     -- The world is drawn here first so the light can be laid over it(see love.draw)
 local new_frame = false
+local tickTime = 0      -- Seconds of game time not yet run as a step(see love.update)
 
 local function moveToOtherDisplay()
     -- Test, benchmark and report runs open on the last monitor, out of the way of the one being worked on
@@ -78,6 +80,35 @@ function love.load(args)
     end
 end
 
+local function gameStep(dt)
+    -- One fixed step of the game(see love.update)
+    -- Update physics
+    manageHitbox()
+    p_world:update(dt)
+
+    -- Every player acts on its command: the local one's is read from the keyboard and mouse, none while the
+    -- controls are taken(a menu is open), every wind-up and held beam then stops(see entities/playerInput)
+    for i, each in ipairs(Players.all) do
+        local command = nil
+        if each == Players.localPlayer then
+            command = player_control and PlayerInput.read(each) or nil
+        else
+            command = each.remoteCommand     -- From across the network, later(see docs/multiplayer-step1.md)
+        end
+        PlayerInput.apply(each, command, dt)
+    end
+
+    ManaNetwork.update(dt)      -- A full player's regen fills the batteries around them(see world_utils/manaNetwork)
+    Simulation.update(dt)       -- Network chunks keep running while the player is away(see world_utils/simulation)
+    map.enemies:update(dt)
+    Spawner.update(dt)      -- New enemies around the player, far spawned ones go(see world_utils/spawner)
+    map:update(dt)      -- Unloads chunks far from the player
+    WorldClock.update(dt)
+    spells:update(dt)
+    Popups.update(dt)
+end
+
+
 function love.update(dt)
     Slab.Update(dt)
     uihandler:update()
@@ -89,37 +120,23 @@ function love.update(dt)
                 each:updateAnimation()
             end
 
-            -- Update physics
-            manageHitbox()
-            p_world:update(dt)
-            
-            -- Every player acts on its command: the local one's is read from the keyboard and mouse, none while the
-            -- controls are taken(a menu is open), every wind-up and held beam then stops(see entities/playerInput)
-            for i, each in ipairs(Players.all) do
-                local command = nil
-                if each == Players.localPlayer then
-                    command = player_control and PlayerInput.read(each) or nil
-                else
-                    command = each.remoteCommand     -- From across the network, later(see docs/multiplayer-step1.md)
-                end
-                PlayerInput.apply(each, command, dt)
+            -- The game runs in fixed steps of TICK seconds(the same on every computer, what the network needs),
+            -- as many as the time since the last frame holds; drawing blends between the last two(see Smoothing)
+            -- Far behind(a slow frame, loading) it runs MAX_TICKS_PER_FRAME and drops the rest instead of falling further behind
+            Smoothing.restore()
+            tickTime = tickTime + dt
+            local steps = 0
+            while tickTime >= TICK and steps < MAX_TICKS_PER_FRAME do
+                Smoothing.remember()
+                gameStep(TICK)
+                tickTime = tickTime - TICK
+                steps = steps + 1
+            end
+            if tickTime >= TICK then
+                tickTime = 0
             end
 
-            ManaNetwork.update(dt)      -- A full player's regen fills the batteries around them(see world_utils/manaNetwork)
-            Simulation.update(dt)       -- Network chunks keep running while the player is away(see world_utils/simulation)
-            map.enemies:update(dt)
-            Spawner.update(dt)      -- New enemies around the player, far spawned ones go(see world_utils/spawner)
-            map:update(dt)      -- Unloads chunks far from the player
-            WorldClock.update(dt)
-            spells:update(dt)
-            Popups.update(dt)
-            
-            -- Setting the camera to the player position, on whole pixels: between two pixels the pixel art tiles
-            -- pick up a line of their neighbors on the tilesheet, which flickers at every tile edge while walking
-            local x,y = Players.localPlayer.body:getWorldCenter()
-            game_cam:lookAt(math.floor(x + 0.5), math.floor(y + 0.5))
-            
-            -- Animation update, for every player
+            -- Animation update, for every player, every frame so it stays smooth
             for i, each in ipairs(Players.all) do
                 if (each.anim.actor:GetTransformer():GetPower("player") > 0) then
                     local vars = each.anim.actor:GetTransformer():GetVariables("player")
@@ -151,6 +168,13 @@ function love.draw()
     elseif game_state == PICK_WORKD_STATE then
         DrawPickWorld()
     elseif game_state == IN_WORLD_STATE then
+        -- Moving bodies between their last two steps(see world_utils/smoothing), put back at the end of the frame
+        Smoothing.apply(paused and 1 or tickTime / TICK)
+        -- Setting the camera to the player position, on whole pixels: between two pixels the pixel art tiles
+        -- pick up a line of their neighbors on the tilesheet, which flickers at every tile edge while walking
+        local x, y = Players.localPlayer.body:getWorldCenter()
+        game_cam:lookAt(math.floor(x + 0.5), math.floor(y + 0.5))
+
         -- Sky and distant hills first, they move slower than the camera
         local camX, camY = game_cam:position()
         Background.drawSky(camX, camY)
@@ -212,6 +236,7 @@ function love.draw()
                 debugWorldDraw(p_world, px - SCREEN_X / 2, py - SCREEN_Y / 2, SCREEN_X, SCREEN_Y)
             end
         game_cam:detach()
+        Smoothing.restore()     -- The game has its bodies back before anything else reads them
 
         tooltipDraw()
         uihandler:draw()    -- HP and mana bars
