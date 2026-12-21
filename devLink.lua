@@ -1,3 +1,4 @@
+local Players = require "entities.players"
 local socket = require "socket"
 local Inventories = require "items.inventories"
 local Levels = require "components.stats.levels"
@@ -17,7 +18,7 @@ local statusTimer = 0
 
 
 local function inWorld()
-    return game_state == IN_WORLD_STATE and player ~= nil
+    return game_state == IN_WORLD_STATE and Players.localPlayer ~= nil
 end
 
 
@@ -58,7 +59,7 @@ function COMMANDS.give(args)
     assert(inWorld(), "not in a world")
     assert(ITEM_REGISTRY[args[1] or ""] ~= nil, "no item " .. tostring(args[1]))
     local count = tonumber(args[2]) or 1
-    local left = Inventories.add(player.inventory, args[1], count)
+    local left = Inventories.add(Players.localPlayer.inventory, args[1], count)
     return string.format("gave %d %s", count - left, args[1])
 end
 
@@ -75,14 +76,14 @@ end
 
 function COMMANDS.xp(args)
     assert(inWorld(), "not in a world")
-    Levels.gain(player, tonumber(args[1]) or 100)
-    return "level " .. player.level
+    Levels.gain(Players.localPlayer, tonumber(args[1]) or 100)
+    return "level " .. Players.localPlayer.level
 end
 
 function COMMANDS.heal()
     assert(inWorld(), "not in a world")
-    player.hpBar.currentHP = player.hpBar.maxHP
-    player.manaBar.currentMana = player.manaBar.maxMana
+    Players.localPlayer.hpBar.currentHP = Players.localPlayer.hpBar.maxHP
+    Players.localPlayer.manaBar.currentMana = Players.localPlayer.manaBar.maxMana
     return "healed"
 end
 
@@ -90,8 +91,8 @@ function COMMANDS.tp()
     -- The player to the mouse
     assert(inWorld(), "not in a world")
     local mx, my = mouseToLove()
-    player.body:setPosition(mx, my)
-    player.body:setLinearVelocity(0, 0)
+    Players.localPlayer.body:setPosition(mx, my)
+    Players.localPlayer.body:setLinearVelocity(0, 0)
     return "teleported"
 end
 
@@ -155,7 +156,7 @@ local function status()
     -- The status line: the game state and, in a world, where the player is and how it is doing
     local values = {"state=" .. (inWorld() and "world" or "menu"), "fps=" .. love.timer.getFPS()}
     if inWorld() then
-        local x, y = player.body:getWorldCenter()
+        local x, y = Players.localPlayer.body:getWorldCenter()
         local hours = WorldClock.phase() * 24
         local enemies = 0
         for _ in pairs(map.enemies.enemies) do
@@ -165,9 +166,9 @@ local function status()
         table.insert(values, "y=" .. -math.floor(y / TILE_SIZE))
         table.insert(values, "enemies=" .. enemies)
         table.insert(values, string.format("time=%02d:%02d", math.floor(hours), math.floor((hours % 1) * 60)))
-        table.insert(values, "level=" .. player.level)
-        table.insert(values, string.format("hp=%d/%d", player.hpBar.currentHP, player.hpBar.maxHP))
-        table.insert(values, string.format("mana=%d/%d", player.manaBar.currentMana, player.manaBar.maxMana))
+        table.insert(values, "level=" .. Players.localPlayer.level)
+        table.insert(values, string.format("hp=%d/%d", Players.localPlayer.hpBar.currentHP, Players.localPlayer.hpBar.maxHP))
+        table.insert(values, string.format("mana=%d/%d", Players.localPlayer.manaBar.currentMana, Players.localPlayer.manaBar.maxMana))
         table.insert(values, "bodies=" .. p_world:getBodyCount())
         table.insert(values, "god=" .. tostring(DEBUG_GOD))
     end

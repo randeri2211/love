@@ -163,14 +163,15 @@ function loadScene(worldName)
 
     -- The local player is the host: their own folder, or the world folder in a save from before player folders
     -- A player with no files there starts new in this world
-    local hostFolder = playerFolder(worldName, player)
+    local host = Players.localPlayer
+    local hostFolder = playerFolder(worldName, host)
     if love.filesystem.getInfo(hostFolder .. "/" .. PLAYER_FILENAME) == nil
         and love.filesystem.getInfo(folder .. "/" .. PLAYER_FILENAME) ~= nil then
         hostFolder = folder
     end
     local playerData = readData(hostFolder .. "/" .. PLAYER_FILENAME)
     if playerData ~= nil then
-        loadPlayer(playerData, player)
+        loadPlayer(playerData, host)
     end
 
     local mapData = readData(folder .. "/" .. MAP_FILENAME)
@@ -183,7 +184,7 @@ function loadScene(worldName)
         loadEntities(entityData)
     end
 
-    loadPlayerItems(hostFolder, player)
+    loadPlayerItems(hostFolder, host)
 end
 
 
@@ -234,7 +235,7 @@ end
 -- Helper Functions
 function savePlayer(who)
     -- Plain data of a player(the local one by default)
-    who = who or player
+    who = who or Players.localPlayer
     who:prepSave()
     return plainCopy(who)
 end
@@ -260,7 +261,7 @@ function saveMap()
 end
 
 function loadPlayer(playerData, who)
-    (who or player):load(playerData)
+    (who or Players.localPlayer):load(playerData)
 end
 
 function loadMap(mapData)

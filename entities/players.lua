@@ -1,7 +1,7 @@
 -- Every player in the world(see docs/multiplayer-step1.md)
--- The game is moving from one global player to this list: game logic asks it for the player it needs
+-- There is no one global player: game logic asks this list for the player it needs
 -- (the nearest, every living one), view code(the UI, camera, HUD) uses the local one
--- Until the move is done the global player is the local player(set in initVars, see system_utils)
+-- The local player is made in initVars(see system_utils), reading the old global player is an error(see main.lua)
 
 local Players = {}
 

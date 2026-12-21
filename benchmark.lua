@@ -1,3 +1,4 @@
+local Players = require "entities.players"
 local Generator = require "world_utils.generator"
 local Spellbooks = require "magic.spellbooks"
 local Scrolls = require "items.scrolls"
@@ -46,8 +47,8 @@ local function freshWorld()
     DEBUG_GOD = true
     uihandler.showMap = false
     local top = Generator.surfaceRow(0, map.seed, map.settings)
-    player.body:setPosition(TILE_SIZE / 2, top * TILE_SIZE - PLAYER_HEIGHT)
-    player.body:setLinearVelocity(0, 0)
+    Players.localPlayer.body:setPosition(TILE_SIZE / 2, top * TILE_SIZE - PLAYER_HEIGHT)
+    Players.localPlayer.body:setLinearVelocity(0, 0)
     return top
 end
 
@@ -59,7 +60,7 @@ local function arena(top, from, to)
             put(tx, ty, nil)
         end
     end
-    player.body:setPosition(TILE_SIZE / 2, top * TILE_SIZE - PLAYER_HEIGHT / 2)
+    Players.localPlayer.body:setPosition(TILE_SIZE / 2, top * TILE_SIZE - PLAYER_HEIGHT / 2)
 end
 
 local function enemy(name, tx, ty)
@@ -87,15 +88,15 @@ add("Underground cave", function()
         end
         put(tx, top + 1, "Stone")
     end
-    player.body:setPosition(TILE_SIZE / 2, top * TILE_SIZE - PLAYER_HEIGHT / 2)
+    Players.localPlayer.body:setPosition(TILE_SIZE / 2, top * TILE_SIZE - PLAYER_HEIGHT / 2)
 end)
 
 add("Walking, new chunks", function() freshWorld() end, function(dt)
     -- 20 tiles a second along the surface, new chunks are made as it goes
-    local x = player.body:getX() + 20 * TILE_SIZE * dt
+    local x = Players.localPlayer.body:getX() + 20 * TILE_SIZE * dt
     local top = Generator.surfaceRow(math.floor(x / TILE_SIZE), map.seed, map.settings)
-    player.body:setPosition(x, top * TILE_SIZE - PLAYER_HEIGHT)
-    player.body:setLinearVelocity(0, 0)
+    Players.localPlayer.body:setPosition(x, top * TILE_SIZE - PLAYER_HEIGHT)
+    Players.localPlayer.body:setLinearVelocity(0, 0)
 end)
 
 add("40 enemies", function()
@@ -112,12 +113,12 @@ add("Spell storm", function()
     arena(top, -30, 30)
 end, function(dt)
     -- The player's first spell cast five times a frame in every direction
-    local spell = Spellbooks.selectedSpell(player.spellbook)
+    local spell = Spellbooks.selectedSpell(Players.localPlayer.spellbook)
     for i = 1, 5 do
         local a = love.math.random() * math.pi * 2
         spell.cooldownEnd = nil
-        player.manaBar.currentMana = player.manaBar.maxMana
-        spell:shoot(player, nil, nil, math.cos(a), math.sin(a))
+        Players.localPlayer.manaBar.currentMana = Players.localPlayer.manaBar.maxMana
+        spell:shoot(Players.localPlayer, nil, nil, math.cos(a), math.sin(a))
     end
 end)
 
@@ -141,7 +142,7 @@ add("10 turrets, 20 enemies", function()
     local b = put(-2, top, "ManaBattery")
     b:placeParts()
     b.mana = MANA_BATTERY_CAPACITY
-    local entry = player.spellbook.spells[1]
+    local entry = Players.localPlayer.spellbook.spells[1]
     for i = 0, 9 do
         local t = put(-20 + i * 4 + (i >= 5 and 4 or 0), top, "IronArcaneTurret")
         t.scroll = Scrolls.bind(entry.name, entry.spell)

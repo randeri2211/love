@@ -46,7 +46,9 @@ end
 
 function Levels.forPosition(x, y)
     -- Enemy level at a love point: one more every LEVEL_DISTANCE tiles from spawn and every LEVEL_DEPTH tiles underground
-    local spawnX = player ~= nil and player.spawnX or 0
+    -- Spawn is the host's, the first player(every player starts there)
+    local host = Players.all[1]
+    local spawnX = host ~= nil and host.spawnX or 0
     local tx, ty = math.floor(x / TILE_SIZE), math.floor(y / TILE_SIZE)
     local away = math.abs(x - spawnX) / TILE_SIZE
     local depth = math.max(0, ty - Generator.surfaceRow(tx, map.seed, map.settings))

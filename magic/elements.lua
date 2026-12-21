@@ -113,9 +113,9 @@ end
 local function chain(form, hit, x, y)
     -- Lightning: part of the hit jumps to the nearest enemies around the one that was hit
     local values = form.elementParams
-    -- Every creature can be jumped to(the player too, from an enemy spell), never the caster or the one hit
+    -- Every creature can be jumped to(the players too, from an enemy spell), never the caster's side or the one hit
     local found = {}
-    local creatures = {player}
+    local creatures = Players.alive()
     for i, enemy in pairs(map.enemies.enemies) do
         table.insert(creatures, enemy)
     end

@@ -73,8 +73,9 @@ step renames it to `localPlayer`, and from then on any game logic reading it is 
     frame). Drawing stays every frame. Timers already use `dt`, so they keep working.
 11. **Saves per player.** (Done) `saves/<world>/players/<name>/` holds each player's player, spellbook,
     inventory and equipment files. Old saves load their single player as the host.
-12. **Rename and check.** The global `player` becomes `localPlayer`, and a grep shows it is only used
-    by view code and main.lua.
+12. **Rename and check.** (Done) There is no global `player` anymore: view code uses
+    `Players.localPlayer`, game logic the player acting. Reading the old global stops the game with a
+    message saying what to use (see main.lua), so nothing can quietly assume one player again.
 
 ## Testing without a network
 

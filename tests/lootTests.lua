@@ -36,7 +36,7 @@ local function with(globals, f)
     local Players = require "entities.players"
     local saved, savedLocal, savedAll = {}, Players.localPlayer, Players.all
     for k, v in pairs(globals) do
-        saved[k] = _G[k]
+        saved[k] = rawget(_G, k)     -- rawget: reading the old global player stops the game(see main.lua)
         _G[k] = v
     end
     if globals.player ~= nil then
@@ -1101,7 +1101,8 @@ function Tests.players()
     Players.reset()
     check("reset empties the list", #Players.all == 0 and Players.localPlayer == nil and Players.nearest(0, 0) == nil)
     Players.all, Players.localPlayer = keptAll, keptLocal
-    check("the game's player is the local player", keptLocal == nil or keptLocal == player)
+    check("there is no global player, only the players list", rawget(_G, "player") == nil)
+    check("reading the old global player says so", not pcall(function() return _G.player end))
 end
 
 
@@ -1573,6 +1574,8 @@ function Tests.saves()
     end
     initVars({biomeWidth = BIOME_SIZES[DEFAULT_BIOME_SIZE][2], dayLength = DAY_LENGTH, flora = FLORA_VERSION,
         structures = STRUCTURES_VERSION, caves = CAVES_VERSION})
+    local Players = require "entities.players"
+    local player = Players.localPlayer
     player.xp = 123
     player.inventory.slots[1] = {item = "Stone", count = 7}
     saveScene(world)
@@ -1585,6 +1588,7 @@ function Tests.saves()
         and love.filesystem.getInfo(root .. "/" .. ENTITIES_FILENAME) ~= nil)
 
     loadScene(world)
+    player = Players.localPlayer
     check("loading gives the player back", player.xp == 123)
     check("with their bag", player.inventory.slots[1] and player.inventory.slots[1].item == "Stone"
         and player.inventory.slots[1].count == 7)
@@ -1596,6 +1600,7 @@ function Tests.saves()
     end
     love.filesystem.remove(folder)
     loadScene(world)
+    player = Players.localPlayer
     check("an old save loads its player as the host", player.xp == 123 and player.inventory.slots[1]
         and player.inventory.slots[1].count == 7)
     saveScene(world)

@@ -33,6 +33,15 @@ local worldCanvas = nil     -- The world is drawn here first so the light can be
 local new_frame = false
 local tickTime = 0      -- Seconds of game time not yet run as a step(see love.update)
 
+-- The game has no one player anymore(see entities/players and docs/multiplayer-step1.md): code still reading the old
+-- global player is a mistake, it stops with a message saying what to use instead of going on with nil
+setmetatable(_G, {__index = function(t, key)
+    if key == "player" then
+        error("there is no global player: use Players.localPlayer for what this computer shows, or the player acting", 2)
+    end
+end})
+
+
 local function moveToOtherDisplay()
     -- Test, benchmark and report runs open on the last monitor, out of the way of the one being worked on
     local count = love.window.getDisplayCount()
