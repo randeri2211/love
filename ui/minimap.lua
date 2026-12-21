@@ -1,4 +1,5 @@
 local Slab = require "libraries.Slab"
+local Players = require "entities.players"
 local Map = require "world_utils.map"
 local Simulation = require "world_utils.simulation"
 
@@ -78,7 +79,7 @@ function Minimap:drawBlocks()
         self.image = love.graphics.newImage(self.data)
         self.image:setFilter("nearest", "nearest")
     end
-    local pmx, pmy = loveToMap(player.body:getWorldCenter())
+    local pmx, pmy = loveToMap(Players.localPlayer.body:getWorldCenter())
     self.x0, self.y0 = pmx - n / 2, pmy + n / 2       -- Map cell of the top left pixel(map y goes up)
     for px = 0, n - 1 do
         for py = 0, n - 1 do

@@ -32,15 +32,21 @@ end
 
 local function with(globals, f)
     -- Runs f with some globals swapped for stand-ins, puts them back even when f fails
-    local saved = {}
+    -- A stand-in player is also the local player of the list, like the game's player(see entities/players)
+    local Players = require "entities.players"
+    local saved, savedLocal = {}, Players.localPlayer
     for k, v in pairs(globals) do
         saved[k] = _G[k]
         _G[k] = v
+    end
+    if globals.player ~= nil then
+        Players.localPlayer = globals.player
     end
     local ok, err = pcall(f)
     for k in pairs(globals) do
         _G[k] = saved[k]
     end
+    Players.localPlayer = savedLocal
     if not ok then
         check("ran without an error", false, err)
     end

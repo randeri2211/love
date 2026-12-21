@@ -1,4 +1,5 @@
 local Items = require "items.items"
+local Players = require "entities.players"
 local Tools = require "items.tools"
 local Theme = require "ui.theme"
 local Sets = require "items.sets"
@@ -31,7 +32,7 @@ function ItemTooltip.lines(stack)
         -- Its set: every tier, lit when the player wears enough pieces of it
         local set = item.armor.set and ARMOR_SET_REGISTRY[item.armor.set]
         if set ~= nil then
-            local worn = player ~= nil and player.equipment and Sets.worn(player.equipment)[item.armor.set] or 0
+            local worn = Players.localPlayer ~= nil and Players.localPlayer.equipment and Sets.worn(Players.localPlayer.equipment)[item.armor.set] or 0
             table.insert(lines, {text = string.format("%s set (%d/%d)", set.title, worn, #ARMOR_SLOTS)})
             for need = 1, #ARMOR_SLOTS do
                 local tier = set.tiers[need]

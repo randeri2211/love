@@ -1,5 +1,6 @@
 require "ui.menu"
 local Minimap = require "ui.minimap"
+local Players = require "entities.players"
 local Slab = require "libraries.Slab"
 local SpellEditor = require "ui.spellEditor"
 local CharacterScreen = require "ui.characterScreen"
@@ -184,7 +185,7 @@ function UIHandler:toggleSpellEditor()
         return
     end
     if self.spellEditor == nil then
-        self.spellEditor = SpellEditor:new(player.spellbook)
+        self.spellEditor = SpellEditor:new(Players.localPlayer.spellbook)
         paused = true
     else
         self.spellEditor = nil
@@ -203,7 +204,7 @@ function UIHandler:toggleCharacterScreen()
     end
     if self.characterScreen == nil then
         self.grimoire = nil     -- One big screen at a time
-        self.characterScreen = CharacterScreen:new(player)
+        self.characterScreen = CharacterScreen:new(Players.localPlayer)
     else
         self.characterScreen:close()
         self.characterScreen = nil
@@ -217,7 +218,7 @@ function UIHandler:openStation(block)
         return
     end
     if self.characterScreen == nil then
-        self.characterScreen = CharacterScreen:new(player, block)
+        self.characterScreen = CharacterScreen:new(Players.localPlayer, block)
     else
         self.characterScreen.block = block
     end
@@ -233,7 +234,7 @@ function UIHandler:toggleGrimoire()
         if self.characterScreen ~= nil then
             self:toggleCharacterScreen()
         end
-        self.grimoire = Grimoire:new(player)
+        self.grimoire = Grimoire:new(Players.localPlayer)
     else
         self.grimoire = nil
     end
@@ -243,7 +244,7 @@ end
 function UIHandler:toggleItemBrowser()
     -- Debug: every item with a filter, its text box lets go of the keyboard when it closes
     if self.itemBrowser == nil then
-        self.itemBrowser = ItemBrowser:new(player)
+        self.itemBrowser = ItemBrowser:new(Players.localPlayer)
     else
         self.itemBrowser = nil
         Slab.SetInputFocus(nil)
@@ -288,7 +289,7 @@ function UIHandler:update()
         end
 
         if self.itemBrowser ~= nil then
-            if self.itemBrowser.owner ~= player then
+            if self.itemBrowser.owner ~= Players.localPlayer then
                 self.itemBrowser = nil
             else
                 self.itemBrowser:update()
@@ -296,7 +297,7 @@ function UIHandler:update()
         end
 
         if self.grimoire ~= nil then
-            if self.grimoire.owner ~= player then
+            if self.grimoire.owner ~= Players.localPlayer then
                 self.grimoire = nil
             else
                 self.grimoire:update()
@@ -305,7 +306,7 @@ function UIHandler:update()
 
         if self.characterScreen ~= nil then
             -- Loading a world makes a new player, the screen closes with the old one
-            if self.characterScreen.owner ~= player then
+            if self.characterScreen.owner ~= Players.localPlayer then
                 self.characterScreen = nil
             else
                 self.characterScreen:update()
@@ -352,17 +353,17 @@ function UIHandler:draw()
     -- In world screen space drawing, called from love.draw after the camera
     if game_state == IN_WORLD_STATE then
         -- Loading a world makes a new player, so the hud follows it
-        if self.hud == nil or self.hud.entity ~= player then
-            self.hud = Hud:new(player)
+        if self.hud == nil or self.hud.entity ~= Players.localPlayer then
+            self.hud = Hud:new(Players.localPlayer)
         end
         self.hud.inventoryOpen = self.characterScreen ~= nil
-        self.hud:draw(Spellbooks.selectedEntry(player.spellbook))
+        self.hud:draw(Spellbooks.selectedEntry(Players.localPlayer.spellbook))
         local boss = map.enemies:boss()
         if boss ~= nil then
             self.hud:drawBoss(boss)
         end
         self:drawToasts()
-        if player:isDead() then
+        if Players.localPlayer:isDead() then
             self:drawDeath()
         end
     end
@@ -377,7 +378,7 @@ function UIHandler:drawDeath()
     love.graphics.rectangle("fill", 0, 0, w, h)
     Theme.title("You died", w / 2, h / 2 - 90, 6)
     love.graphics.setColor(Theme.COLORS.text)
-    PixelFont.print("Back in " .. math.max(1, math.ceil(player.deathTimer)), w / 2, h / 2 + 10, 4, "center")
+    PixelFont.print("Back in " .. math.max(1, math.ceil(Players.localPlayer.deathTimer)), w / 2, h / 2 + 10, 4, "center")
     love.graphics.pop()
 end
 

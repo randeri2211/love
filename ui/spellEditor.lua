@@ -1,4 +1,5 @@
 local Slab = require "libraries.Slab"
+local Players = require "entities.players"
 local Knowledge = require "magic.knowledge"
 local Spell = require "magic.spell"
 
@@ -375,7 +376,7 @@ function SpellEditor:runeReference()
     if hovered ~= nil and Slab.IsMouseClicked(1) then
         if self.guide == hovered.name then
             self.guide = nil
-        elseif Knowledge.isTemplated(player.knowledge, hovered.name) then
+        elseif Knowledge.isTemplated(Players.localPlayer.knowledge, hovered.name) then
             self.guide = hovered.name
         else
             self.guide = nil
@@ -398,7 +399,7 @@ function SpellEditor:runeReference()
         love.graphics.circle("line", cx, cy, REF_ICON_RADIUS, 32)
         MagicCircle.drawGlyph(rune.glyph, cx, cy, REF_ICON_RADIUS * 0.6, 1.4)
         -- Runes without their template get a small open ring, they cant be traced
-        if not Knowledge.isTemplated(player.knowledge, rune.name) then
+        if not Knowledge.isTemplated(Players.localPlayer.knowledge, rune.name) then
             love.graphics.setColor(HINT_COLOR)
             love.graphics.setLineWidth(1.5)
             love.graphics.circle("line", cx + REF_ICON_RADIUS * 0.8, cy + REF_ICON_RADIUS * 0.8, 4, 12)
@@ -409,7 +410,7 @@ function SpellEditor:runeReference()
 
     if hovered ~= nil then
         Slab.Text(string.format("%s  (%s, %s mana)", hovered.name, hovered.kind, tostring(hovered.manaCost)), {Color = hovered.color})
-        if not Knowledge.isTemplated(player.knowledge, hovered.name) then
+        if not Knowledge.isTemplated(Players.localPlayer.knowledge, hovered.name) then
             Slab.Text("No template, draw it from memory", {Color = HINT_COLOR})
         end
     elseif self.guide ~= nil then
@@ -473,7 +474,7 @@ function SpellEditor:recognizeDrawing()
     local runeStrokes, markStrokes = Strokes.splitZones(self.strokes, 1)
     local name, quality = Strokes.recognize(runeStrokes, self:candidatesFor(self.target))
     -- A templated rune never counts as drawn worse than TEMPLATE_QUALITY
-    if name ~= nil and Knowledge.isTemplated(player.knowledge, name) then
+    if name ~= nil and Knowledge.isTemplated(Players.localPlayer.knowledge, name) then
         quality = math.max(quality, TEMPLATE_QUALITY)
     end
 
@@ -500,7 +501,7 @@ function SpellEditor:candidatesFor(target)
     -- Only the runes the player knows, an unknown rune drawn perfectly is still not recognized(see magic/knowledge)
     local known = {}
     for i, candidate in ipairs(self:allCandidates(target)) do
-        if Knowledge.knows(player.knowledge, candidate.name) then
+        if Knowledge.knows(Players.localPlayer.knowledge, candidate.name) then
             table.insert(known, candidate)
         end
     end
@@ -834,7 +835,7 @@ function SpellEditor:inks()
     local found = {}
     for name, item in pairs(ITEM_REGISTRY) do
         if item.ink ~= nil then
-            local count = Inventories.count(player.inventory, name)
+            local count = Inventories.count(Players.localPlayer.inventory, name)
             if count > 0 then
                 table.insert(found, {name = name, count = count, power = item.ink})
             end
@@ -848,7 +849,7 @@ end
 function SpellEditor:scribe(ink)
     -- Writes the draft into the spellbook: its new runes get the ink, which uses one of it
     -- A draft with no new runes(only runes taken out) is written for free, ink is nil then
-    if ink ~= nil and Inventories.remove(player.inventory, ink, 1) < 1 then
+    if ink ~= nil and Inventories.remove(Players.localPlayer.inventory, ink, 1) < 1 then
         return
     end
     self.spell:writeInk(ink)
@@ -893,7 +894,7 @@ function SpellEditor:info(x, y)
 
         if isMain then
             -- Complexity against the player limit, red when the spell is too complex to cast
-            local maxComplexity = self.spell:getMaxComplexity(player)
+            local maxComplexity = self.spell:getMaxComplexity(Players.localPlayer)
             local complexityOptions = nil
             if params.complexity > maxComplexity then
                 complexityOptions = {Color = MagicCircle.BLOCKED_COLOR}
@@ -902,7 +903,7 @@ function SpellEditor:info(x, y)
             if complexityOptions ~= nil then
                 Slab.Text("Too complex to cast", complexityOptions)
             end
-            Slab.Text(string.format("Cooldown: %.2fs", self.spell:getCooldown(player)))
+            Slab.Text(string.format("Cooldown: %.2fs", self.spell:getCooldown(Players.localPlayer)))
         else
             -- Child circles count toward the main circle complexity and skip cooldowns
             Slab.Text("Complexity: " .. params.complexity .. " (part of main)")
@@ -936,7 +937,7 @@ function SpellEditor:info(x, y)
             hidden[stat[2]] = true
         end
         -- What a cast by the player deals, with its stats and wand or staff(see Spell:getDamage)
-        local damage = inspected:getDamage(player)
+        local damage = inspected:getDamage(Players.localPlayer)
         if not hidden.damage then
             Slab.Text(string.format("Damage: %.1f", damage))
             Slab.Text(string.format("Terrain damage: %.1f (%.0f%%)", damage * params.terrainDamage, params.terrainDamage * 100))
@@ -996,9 +997,9 @@ function SpellEditor:info(x, y)
         end
 
         -- What the trinkets, the focus and the set bonuses do to this spell when it is cast(see Spell.applyMods)
-        local base = setmetatable({damage = inspected:getDamage(player)}, {__index = params})
+        local base = setmetatable({damage = inspected:getDamage(Players.localPlayer)}, {__index = params})
         local geared = setmetatable({damage = base.damage}, {__index = params})
-        Spell.applyMods(geared, inspected.core, player)
+        Spell.applyMods(geared, inspected.core, Players.localPlayer)
         local changes = {}
         for key, value in pairs(geared) do
             if type(value) == "number" and math.abs(value - base[key]) > 0.0001 then
@@ -1036,10 +1037,10 @@ end
 
 function SpellEditor:manaText(spell)
     -- Cast cost plus what each trigger costs when it happens, e.g. "9 (+15 onHit)", what the player pays with its wand or staff
-    local text = tostring(spell:getManaCost(player))
+    local text = tostring(spell:getManaCost(Players.localPlayer))
     for event, children in pairs(spell:getParams().triggers) do
         for i, childSpell in ipairs(children) do
-            text = text .. " (+" .. childSpell:getManaCost(player) .. " " .. event .. ")"
+            text = text .. " (+" .. childSpell:getManaCost(Players.localPlayer) .. " " .. event .. ")"
         end
     end
     return text

@@ -1,4 +1,5 @@
 local ManaShader = require "world_utils.manaShader"
+local Players = require "entities.players"
 
 -- Ley lines(see docs/game-design: Mana network): long lines of mana running through the world, rock and sky alike,
 -- seen only with the Ley Goggles. A mana network node on a line taps it and fills its network's batteries
@@ -212,8 +213,9 @@ end
 
 
 function LeyLines.seen()
-    -- True while the player wears Ley Goggles(a trinket with leySight, see items/trinkets)
-    local equipment = player ~= nil and player.equipment
+    -- True while this computer's player wears Ley Goggles(a trinket with leySight, see items/trinkets)
+    local viewer = Players.localPlayer
+    local equipment = viewer ~= nil and viewer.equipment
     for i, slot in ipairs({"trinket1", "trinket2"}) do
         local stack = equipment and equipment[slot]
         local item = stack and ITEM_REGISTRY[stack.item]

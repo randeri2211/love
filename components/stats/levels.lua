@@ -1,4 +1,5 @@
 local Generator = require "world_utils.generator"
+local Players = require "entities.players"
 
 -- Experience and levels(see docs/game-design: Early game): the player earns XP, a level up gives stat points to spend,
 -- enemies get the points a player of their level would have, spread by their build(fixed weights per enemy type)
@@ -24,7 +25,7 @@ function Levels.gain(entity, amount)
         entity.xp = entity.xp - Levels.xpToNext(entity.level)
         entity.level = entity.level + 1
         entity.statPoints = entity.statPoints + STAT_POINTS_PER_LEVEL
-        if entity == player and uihandler ~= nil then
+        if entity == Players.localPlayer and uihandler ~= nil then     -- Only this computer's player gets the message
             uihandler:toast(string.format("Level %d, %d stat points to spend", entity.level, entity.statPoints), LEVEL_COLOR)
         end
     end

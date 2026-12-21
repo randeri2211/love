@@ -1,4 +1,5 @@
 local Generator = require "world_utils.generator"
+local Players = require "entities.players"
 local WorldClock = require "world_utils.worldClock"
 
 -- Light over the world, tile by tile: every tile around the screen gets a colored light level, the world canvas is
@@ -154,10 +155,12 @@ function Lighting.update()
         end
     end
 
-    -- Then what moves: the player glow and the spells
-    if player ~= nil and not player:isDead() then
-        local px, py = player.body:getWorldCenter()
-        addLight(px, py, PLAYER_LIGHT, 1)
+    -- Then what moves: every player's glow and the spells
+    for i, each in ipairs(Players.all) do
+        if not each:isDead() then
+            local px, py = each.body:getWorldCenter()
+            addLight(px, py, PLAYER_LIGHT, 1)
+        end
     end
     for i, spell in pairs(spells.spells) do
         if spell.instance.light ~= nil then

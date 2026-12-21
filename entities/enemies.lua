@@ -1,4 +1,5 @@
 local Hud = require "ui.hud"
+local Players = require "entities.players"
 local EnemyCasting = require "magic.enemyCasting"
 local Lighting = require "world_utils.lighting"
 
@@ -52,10 +53,12 @@ end
 function Enemies:drawEcho()
     -- While the player wears the Echo Charm: a ring growing out of every enemy near it that stands in the dark,
     -- drawn after the light so the dark doesnt hide it, fainter further away
-    if player == nil or player:isDead() or not (player.combatStats and player.combatStats.echoSight) then
+    -- (only this computer's player sees its own echoes)
+    local viewer = Players.localPlayer
+    if viewer == nil or viewer:isDead() or not (viewer.combatStats and viewer.combatStats.echoSight) then
         return
     end
-    local px, py = player.body:getWorldCenter()
+    local px, py = viewer.body:getWorldCenter()
     local range = ECHO_RANGE * TILE_SIZE
     local t = love.timer.getTime()
     love.graphics.push("all")

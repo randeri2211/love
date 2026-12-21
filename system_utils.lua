@@ -209,7 +209,7 @@ end
 function printBiome()
     local Biomes = require "world_utils.biomes"
     local Generator = require "world_utils.generator"
-    local x, y = player.body:getWorldCenter()
+    local x, y = Players.localPlayer.body:getWorldCenter()
     local tx, ty = math.floor(x / TILE_SIZE), math.floor(y / TILE_SIZE)
     local biome = Biomes.at(tx, ty, map.seed, map.settings, Generator.surfaceRow(tx, map.seed, map.settings))
     love.graphics.print("biome: " .. biome.name, 0, order * love.graphics.getFont():getHeight())
@@ -217,39 +217,39 @@ function printBiome()
 end
 
 function printPosition()
-    local x, y = loveToMapSmooth(player.body:getWorldCenter())
+    local x, y = loveToMapSmooth(Players.localPlayer.body:getWorldCenter())
     love.graphics.print("pos:(" .. string.format("%.2f",tostring(x)) .. ","..string.format("%.2f",tostring(y)) .. ")",0,order * love.graphics.getFont():getHeight())
     order = order + 1
 end
 
 function printVelocity()
-    local x, y = loveToWorld(player.body:getLinearVelocity())
+    local x, y = loveToWorld(Players.localPlayer.body:getLinearVelocity())
     love.graphics.print("vel:(" .. string.format("%.2f",tostring(x)) .. ","..string.format("%.2f",tostring(y)) .. ")",0,order * love.graphics.getFont():getHeight())
     order = order + 1
 end
 
 function printAwake()
-    love.graphics.print("awake:" .. tostring(player.body:isAwake()),0,order * love.graphics.getFont():getHeight())
+    love.graphics.print("awake:" .. tostring(Players.localPlayer.body:isAwake()),0,order * love.graphics.getFont():getHeight())
     order = order + 1
 end
 
 function printGravity()
-    local gravity = loveToWorldSingle(player.body:getGravityScale() * GRAVITY)
+    local gravity = loveToWorldSingle(Players.localPlayer.body:getGravityScale() * GRAVITY)
     love.graphics.print("gravity:(" .. gravity .. ")",0,order * love.graphics.getFont():getHeight())
     order = order + 1
 end
 
 function printGrounded()
-    love.graphics.print("grounded:" .. tostring(player.grounded),0,order * love.graphics.getFont():getHeight())
+    love.graphics.print("grounded:" .. tostring(Players.localPlayer.grounded),0,order * love.graphics.getFont():getHeight())
     order = order + 1
 end
 
 function printUp()
-    love.graphics.print("up:" .. tostring(player.up),0,order * love.graphics.getFont():getHeight())
+    love.graphics.print("up:" .. tostring(Players.localPlayer.up),0,order * love.graphics.getFont():getHeight())
     order = order + 1
 end
 
 function printJumping()
-    love.graphics.print("jumping:" .. tostring(player.jumping),0,order * love.graphics.getFont():getHeight())
+    love.graphics.print("jumping:" .. tostring(Players.localPlayer.jumping),0,order * love.graphics.getFont():getHeight())
     order = order + 1
 end

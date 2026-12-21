@@ -26,6 +26,7 @@ local Scrolls = require "items.scrolls"
 local LeyLines = require "world_utils.leyLines"
 local Popups = require "world_utils.popups"
 local Humanoid = require "animations.humanoid"
+local Players = require "entities.players"
 local placeTimer = 0        -- Time until the held place button places the next block
 local worldCanvas = nil     -- The world is drawn here first so the light can be laid over it(see love.draw)
 local new_frame = false
@@ -84,7 +85,9 @@ function love.update(dt)
 
     if game_state == IN_WORLD_STATE then
         if not paused then
-            player:updateAnimation()
+            for i, each in ipairs(Players.all) do
+                each:updateAnimation()
+            end
 
             -- Update physics
             manageHitbox()
@@ -148,16 +151,18 @@ function love.update(dt)
             
             -- Setting the camera to the player position, on whole pixels: between two pixels the pixel art tiles
             -- pick up a line of their neighbors on the tilesheet, which flickers at every tile edge while walking
-            local x,y = player.body:getWorldCenter()
+            local x,y = Players.localPlayer.body:getWorldCenter()
             game_cam:lookAt(math.floor(x + 0.5), math.floor(y + 0.5))
             
-            -- Animation update
-            if (player.anim.actor:GetTransformer():GetPower("player") > 0) then
-                local vars = player.anim.actor:GetTransformer():GetVariables("player")
-                vars.time = vars.time + dt;
+            -- Animation update, for every player
+            for i, each in ipairs(Players.all) do
+                if (each.anim.actor:GetTransformer():GetPower("player") > 0) then
+                    local vars = each.anim.actor:GetTransformer():GetVariables("player")
+                    vars.time = vars.time + dt;
+                end
+                each.anim.actor:Update(dt);
+                Humanoid.updateHeld(each.anim, love.timer.getTime())     -- What the hands hold follows the arms
             end
-            player.anim.actor:Update(dt);
-            Humanoid.updateHeld(player.anim, love.timer.getTime())     -- What the hands hold follows the arms
         end
     else
         new_frame = false
@@ -198,8 +203,10 @@ function love.draw()
             Structures.drawBackWalls(camX, camY)    -- The walls inside buildings(see world_utils/structures)
             -- Map draws entities aswell
             map:draw()
-            if not player:isDead() then
-                player.anim.actor:Draw()
+            for i, each in ipairs(Players.all) do
+                if not each:isDead() then
+                    each.anim.actor:Draw()
+                end
             end
             Lighting.update()
             Lighting.draw()
@@ -222,11 +229,13 @@ function love.draw()
             spells:draw()
             map.enemies:drawCasting()
             map.enemies:drawEcho()     -- Only while the Echo Charm is worn(see Enemies:drawEcho)
-            PlayerCasting.draw(player)
+            for i, each in ipairs(Players.all) do
+                PlayerCasting.draw(each)
+            end
             Popups.draw()       -- Words over the world, a shield's "Blocked"(see world_utils/popups)
             if not paused and Slab.IsVoidHovered() then
                 local mx, my = mouseToLove()
-                Building.drawPreview(player, mx, my)
+                Building.drawPreview(Players.localPlayer, mx, my)
             end
             if not new_frame then
                 new_frame = true
@@ -234,7 +243,7 @@ function love.draw()
             if DEBUG then
                 -- player:debugDraw()
                 -- Physics shapes around the player(the world is infinite sideways)
-                local px, py = player.body:getWorldCenter()
+                local px, py = Players.localPlayer.body:getWorldCenter()
                 debugWorldDraw(p_world, px - SCREEN_X / 2, py - SCREEN_Y / 2, SCREEN_X, SCREEN_Y)
             end
         game_cam:detach()
@@ -253,6 +262,7 @@ function love.draw()
 end
 
 function love.wheelmoved(x, y)
+    local localPlayer = Players.localPlayer     -- The wheel and keys act for this computer's player
     -- The mouse wheel moves the hotbar selection, with shift held it moves through the spells instead
     -- Nothing while a window is open(Slab uses the wheel to scroll)
     -- Over the debug item list the wheel scrolls it
@@ -262,9 +272,9 @@ function love.wheelmoved(x, y)
     if game_state == IN_WORLD_STATE and not paused and uihandler.characterScreen == nil and uihandler.spellEditor == nil and y ~= 0 then
         local step = y > 0 and -1 or 1
         if love.keyboard.isDown("lshift", "rshift") then
-            Spellbooks.selectStep(player.spellbook, step)
+            Spellbooks.selectStep(localPlayer.spellbook, step)
         else
-            player.hotbarSlot = (player.hotbarSlot - 1 + step) % HOTBAR_SIZE + 1
+            localPlayer.hotbarSlot = (localPlayer.hotbarSlot - 1 + step) % HOTBAR_SIZE + 1
         end
     elseif game_state == IN_WORLD_STATE and uihandler.characterScreen ~= nil then
         uihandler.characterScreen:wheel(y)
@@ -274,6 +284,7 @@ function love.wheelmoved(x, y)
 end
 
 function love.keypressed(key)
+    local localPlayer = Players.localPlayer     -- The wheel and keys act for this computer's player
     -- Escape closes the top open menu, or asks to quit when nothing is open
     if key == EXIT_KEY then
         uihandler:escape()
@@ -325,20 +336,20 @@ function love.keypressed(key)
             end
         elseif not paused then
             if key == INTERACT_KEY then
-                player:interact()
+                localPlayer:interact()
             elseif key == DEBUG_SLOWER_KEY then
-                player:addStat("swiftness", -10)
+                localPlayer:addStat("swiftness", -10)
             elseif key == DEBUG_FASTER_KEY then
-                player:addStat("swiftness", 10)
+                localPlayer:addStat("swiftness", 10)
             elseif key == SPAWN_ZOMBIE_KEY then
                 local mx, my = mouseToLove()
                 map.enemies:addEnemy(ENTITY_REGISTRY.Zombie:new(mx, my))
             -- Number keys pick a hotbar slot(0 is the tenth), with shift held they pick the spell bound to them
             elseif key:match("^%d$") then
                 if love.keyboard.isDown("lshift", "rshift") then
-                    Spellbooks.selectByKey(player.spellbook, key)
+                    Spellbooks.selectByKey(localPlayer.spellbook, key)
                 else
-                    player.hotbarSlot = key == "0" and 10 or tonumber(key)
+                    localPlayer.hotbarSlot = key == "0" and 10 or tonumber(key)
                 end
             elseif key == DEBUG_CASTER_KEY then
                 -- A test caster at the mouse(see entities/debugCaster)
@@ -349,7 +360,7 @@ function love.keypressed(key)
                 local Knowledge = require "magic.knowledge"
                 local names = {}
                 for name in pairs(RUNE_REGISTRY) do
-                    if not Knowledge.knows(player.knowledge, name) then
+                    if not Knowledge.knows(localPlayer.knowledge, name) then
                         table.insert(names, name)
                     end
                 end
@@ -364,14 +375,14 @@ function love.keypressed(key)
                 map:set(mx, my, wall)
             elseif key == DEBUG_FORGET_KEY then
                 -- Back to only the starting runes, so glyph walls have something to teach
-                require("magic.knowledge").forget(player.knowledge)
+                require("magic.knowledge").forget(localPlayer.knowledge)
                 uihandler:toast("Forgot every rune but " .. table.concat(STARTING_RUNES, ", "))
             elseif key == DEBUG_GIVE_KEY then
                 -- Every armor piece and every wand part, to test equipment
                 local Inventories = require "items.inventories"
                 for name, item in pairs(ITEM_REGISTRY) do
                     if item.armor ~= nil or item.part ~= nil then
-                        Inventories.add(player.inventory, name, 1)
+                        Inventories.add(localPlayer.inventory, name, 1)
                     end
                 end
             else
