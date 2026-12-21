@@ -1629,6 +1629,21 @@ function Tests.network()
     check("a near position is believed", PlayerSync.trusted(0, 0, TILE_SIZE * 2, 0))
     check("a far position isnt", not PlayerSync.trusted(0, 0, TILE_SIZE * (TRUSTED_MOVE + 1), 0))
 
+    -- A block as the network sends it, the way a save keeps it(see Map.blockEntry)
+    local Map = require "world_utils.map"
+    initVars()
+    local fresh = map:newBlock("Stone", 7, 3)
+    local entry = Map.blockEntry(fresh)
+    check("a fresh block is sent by name", entry.name == "Stone" and entry.data == nil)
+    check("air is sent as nothing", Map.blockEntry(nil) == nil)
+    map:set(7, 3, fresh)
+    fresh.hpBar.currentHP = fresh.hpBar.maxHP - 1
+    entry = Map.blockEntry(fresh)
+    local rebuilt = map:blockOfEntry(entry, 7, 3)
+    check("a damaged block keeps its damage", entry.data ~= nil and rebuilt ~= nil and rebuilt.name == "Stone"
+        and rebuilt.hpBar.currentHP == fresh.hpBar.maxHP - 1)
+    check("an unknown block is air", map:blockOfEntry({name = "NoSuchBlock"}, 7, 3) == nil)
+
     -- A real host and a plain enet client on this computer, in a throwaway world
     local Players = require "entities.players"
     local savedWorld = currentWorld
@@ -1710,6 +1725,33 @@ function Tests.network()
     end
     check("the host sends where every player is", snapshot ~= nil and #snapshot.list == 2
         and snapshot.list[2].name == "Bo" and snapshot.list[2].c.cast == nil)
+
+    -- Blocks(see network/blockSync): a cell changed twice in a step is sent once, as it is at the end of the step
+    local BlockSync = require "network.blockSync"
+    local Map = require "world_utils.map"
+    map:set(4, 3, map:newBlock("Dirt", 4, 3))
+    map:set(4, 3, map:newBlock("Stone", 4, 3))
+    map:set(5, 3, map:newBlock("Stone", 5, 3))
+    map:set(5, 3, nil)
+    check("changed cells wait for the end of the step", BlockSync.pending() == 2)
+    BlockSync.hostStep()
+    check("the step sends them", BlockSync.pending() == 0)
+    local blocks = nil
+    deadline = love.timer.getTime() + 2
+    while love.timer.getTime() < deadline and blocks == nil do
+        Net.update()
+        local event = client:service(10)
+        if event ~= nil and event.type == "receive" then
+            local message = binser.deserialize(event.data)[1]
+            blocks = message.type == "blocks" and message or nil
+        end
+    end
+    local byCell = {}
+    for i, cell in ipairs(blocks and blocks.list or {}) do
+        byCell[cell.x .. "," .. cell.y] = cell
+    end
+    check("a placed block is sent as it ended", byCell["4,3"] ~= nil and byCell["4,3"].block.name == "Stone")
+    check("a removed block is sent as air", byCell["5,3"] ~= nil and byCell["5,3"].block == nil)
     peer:disconnect_now()
     client:destroy()
     deadline = love.timer.getTime() + 2

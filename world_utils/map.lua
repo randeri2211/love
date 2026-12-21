@@ -416,11 +416,50 @@ function Map:castRay(x1, y1, x2, y2, skip)
 end
 
 
+-- Told about every block placed, removed or damaged: fn(map, x, y), the host sends them on(see network/blockSync)
+Map.onChange = nil
+
+
+function Map:blockChanged(x, y)
+    -- A block at x, y changed without being replaced(damaged), see Map.onChange
+    if Map.onChange ~= nil then
+        Map.onChange(self, x, y)
+    end
+end
+
+
+function Map.blockEntry(block)
+    -- A block as plain data, the way a save keeps it: nil for air, the name alone for a fresh block of its type,
+    -- and its full data when it differs(see encodeChunk)
+    if block == nil then
+        return nil
+    end
+    local entry = {name = block.name}
+    if block:hasOwnState() then
+        entry.data = block.saveData ~= nil and block:saveData() or plainCopy(block)
+    end
+    return entry
+end
+
+
+function Map:blockOfEntry(entry, x, y)
+    -- The block a blockEntry describes, at map cell x, y, nil for air or a block type this game doesnt have
+    if type(entry) ~= "table" or type(entry.name) ~= "string" then
+        return nil
+    end
+    if type(entry.data) == "table" then
+        return Map.blockFromData(entry.data)
+    end
+    return self:newBlock(entry.name, x, y)
+end
+
+
 function Map:set(x, y, block)
     -- Places a block or removes it(nil), the chunk is saved as it is so nothing else needs to remember it
     if y < 1 or y > self.height then
         return
     end
+    self:blockChanged(x, y)
     local key, cx, cy, index = chunkOf(x, y)
     local chunk = self:getChunk(key, cx, cy)
     if chunk[index] ~= nil and chunk[index] ~= block then

@@ -33,6 +33,7 @@ local Players = require "entities.players"
 local Net = require "network.net"
 require "network.worldSync"       -- Joining a hosted world(registers its messages)
 local PlayerSync = require "network.playerSync"
+local BlockSync = require "network.blockSync"
 local PixelFont = require "ui.pixelFont"
 local worldCanvas = nil     -- The world is drawn here first so the light can be laid over it(see love.draw)
 local new_frame = false
@@ -195,6 +196,7 @@ local function gameStep(dt)
     Popups.update(dt)
     if Net.role == "host" then
         PlayerSync.hostStep(dt)     -- Where every player is, to every joined computer
+        BlockSync.hostStep()        -- The blocks that changed this step
     end
 end
 

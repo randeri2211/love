@@ -101,6 +101,7 @@ function Block:damage(dmg, power, source)
             dmg = dmg / above.rootScale
         end
         self.hpBar.currentHP = self.hpBar.currentHP - dmg
+        map:blockChanged(self.mx, self.my)      -- Its cracks show on every computer(see network/blockSync)
         if self.hpBar.currentHP <= 0 then
             self:breakApart()
         end

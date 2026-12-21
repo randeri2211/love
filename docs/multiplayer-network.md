@@ -97,7 +97,9 @@ Each step is committed on its own, with tests, and the game plays as today offli
    other players, and the list on `PLAYER_LIST_KEY` (O, Tab is the character screen). Other players don't show their
    gear yet (step 7).
 4. **Blocks.** Digging and placing go to the host as commands, block changes come back as events. Done when one digs
-   and the other sees the hole.
+   and the other sees the hole. **Done** (network/blockSync.lua): `Map.onChange` notes every cell placed, removed or
+   damaged on the host, and at the end of the step each changed cell goes out once, as a save keeps it
+   (`Map.blockEntry`), so damage cracks show too. A cell in a chunk unloaded that step is read back to be sent.
 5. **Enemies and drops.** Spawn and remove events, replicas, snapshots of what is near each player. Done when both
    fight the same zombie and see the same drops, and the drop goes to whoever reaches it first.
 6. **Spells.** Cast events, cosmetic forms, hit events and popups, arrows. Done when both see each other's spells and
