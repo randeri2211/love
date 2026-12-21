@@ -213,7 +213,7 @@ function Player:interact()
         local block = map:get(mx, my)
         -- Check if the block implements the interact function
         if block ~= nil and type(block.interact) == "function" then
-            block:interact()
+            block:interact(self)    -- Blocks can tell which player used them
         end
     end
 end

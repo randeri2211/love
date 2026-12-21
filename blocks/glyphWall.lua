@@ -1,4 +1,5 @@
 local Block = require "blocks.block"
+local Players = require "entities.players"
 local HPBar = require "components.hpBar"
 local MagicCircle = require "magic.magicCircle"
 local Knowledge = require "magic.knowledge"
@@ -73,19 +74,25 @@ function GlyphWall:isSealed()
 end
 
 
-function GlyphWall:interact()
-    -- Reading the wall, the grimoire remembers where the rune was found
+function GlyphWall:interact(who)
+    -- Reading the wall, the reader's grimoire remembers where the rune was found, and only the reader learns it
+    who = who or Players.localPlayer
+    local shown = who == Players.localPlayer    -- Messages only on the reader's own screen
     if self:isSealed() then
-        uihandler:toast("The glyph is sealed until the lair's guardian is beaten")
+        if shown then
+            uihandler:toast("The glyph is sealed until the lair's guardian is beaten")
+        end
         return
     end
     local rune = self.rune
     local biome = Biomes.surface(math.floor(self.x / TILE_SIZE), map.seed, map.settings)
     local where = "A glyph wall in the " .. biome.name
-    if Knowledge.discover(player.knowledge, rune, where) then
-        uihandler:toast("You learned the " .. rune .. " rune", RUNE_REGISTRY[rune].color)
-        Levels.gain(player, RUNE_XP)
-    else
+    if Knowledge.discover(who.knowledge, rune, where) then
+        if shown then
+            uihandler:toast("You learned the " .. rune .. " rune", RUNE_REGISTRY[rune].color)
+        end
+        Levels.gain(who, RUNE_XP)
+    elseif shown then
         uihandler:toast("You already know " .. rune)
     end
 end

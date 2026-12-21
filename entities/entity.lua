@@ -1,4 +1,5 @@
 local Movement = require "components.movement"
+local Players = require "entities.players"
 local HPBar = require "components.hpBar"
 local Stats = require "components.stats.stats"
 local CombatStats = require "components.stats.combatStats"
@@ -86,10 +87,24 @@ function Entity:regen(dt)
     end
 end
 
-local function playersKill(source)
-    -- Whether a death counts as the player's: its own hit or its turret's, or one with no known source(a burn, poison
-    -- or a lightning chain, almost always the player's). Not when another enemy's spell killed it
-    return source == nil or source == player or source.alliedWithPlayer == true
+function Entity:killer(source)
+    -- The player a death counts for: the one whose hit killed it, or for a hit with no known source(a burn, poison or
+    -- lightning chain) and a turret's the last player that hit it(see lastHitBy), else the nearest
+    -- Nobody when another enemy's spell killed it
+    if Players.isPlayer(source) then
+        return source
+    end
+    if source == nil or source.alliedWithPlayer == true then
+        if self.lastHitBy ~= nil and Players.isPlayer(self.lastHitBy) then
+            return self.lastHitBy
+        end
+        local x, y = 0, 0
+        if self.body ~= nil then
+            x, y = self.body:getWorldCenter()
+        end
+        return Players.nearest(x, y) or Players.all[1]
+    end
+    return nil
 end
 
 function Entity:damage(damage, power, kind, source)
@@ -99,6 +114,9 @@ function Entity:damage(damage, power, kind, source)
     if self.dying then
         return
     end
+    if Players.isPlayer(source) then
+        self.lastHitBy = source     -- Who gets the kill if a burn or poison finishes it(see killer)
+    end
     self.hpBar.currentHP = self.hpBar.currentHP - damage * (1 - self:damageReduction(kind))
     self:selfHit()
     if self.hpBar.currentHP <= 0 then
@@ -106,15 +124,17 @@ function Entity:damage(damage, power, kind, source)
             self:dropLoot()
         end
         Statuses.died(self)     -- A wildfire burn passes on
-        -- Enemies that give experience give it to the player, more the higher their level, and count as its kill
-        -- for its gear(see magic/gearEvents)
-        if self.xpReward ~= nil and playersKill(source) then
-            Levels.gain(player, self.xpReward * (self.level or 1))
-            GearEvents.fire(player, "kill", {target = self})
+        -- Enemies that give experience give it only to the player that killed them, more the higher their level,
+        -- and count as its kill for its gear(see magic/gearEvents)
+        local killer = self:killer(source)
+        self.killedBy = killer      -- A boss tells its lair who beat it(see Unicorn:die)
+        if self.xpReward ~= nil and killer ~= nil then
+            Levels.gain(killer, self.xpReward * (self.level or 1))
+            GearEvents.fire(killer, "kill", {target = self})
         end
-        -- A structure's guard counts toward clearing it
+        -- A structure's guard counts toward clearing it, the one who kills the last guard clears it
         if self.structureId ~= nil then
-            require("world_utils.structures").guardDied(self)
+            require("world_utils.structures").guardDied(self, killer)
         end
         self:die()
     end

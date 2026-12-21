@@ -1,12 +1,13 @@
 -- Gear events: what worn gear does when something happens, the "on" part of an effect(see items/sets for the rest)
 --   on = {hit = {entry...}, kill = {entry...}, hurt = {entry...}}
 --   hit: a spell of the wearer hit a creature(see Form:hit), ctx.damage is the hit before armor, ctx.target what it hit
---   kill: an enemy died(see Entity:damage, the same deaths that give the player XP), ctx.target the one that died
+--   kill: an enemy died(see Entity:damage, the same deaths that give the killer XP), ctx.target the one that died
 --   hurt: the wearer took damage(see Player:damage), ctx.damage what it lost, ctx.source who did it when known
 -- An entry is {chance = 1, cooldown = seconds(none by default), and what it does}:
 --   heal = HP back, mana = mana back, leech = part of ctx.damage as HP back,
 --   thorns = part of ctx.damage dealt back to ctx.source(plain damage, hurt only)
 -- Say what it does in the effect's text like any other effect
+local Players = require "entities.players"
 local GearEvents = {}
 
 GearEvents.EVENTS = {"hit", "kill", "hurt"}
@@ -66,6 +67,9 @@ function GearEvents.fire(entity, name, ctx)
             local source = ctx.source
             if (entry.thorns or 0) > 0 and source ~= nil and source ~= entity and source.damage ~= nil and not source.dying
                     and (ctx.damage or 0) > 0 then
+                if Players.isPlayer(entity) then
+                    source.lastHitBy = entity     -- Thorns that kill count for the wearer(see Entity:killer)
+                end
                 source:damage(ctx.damage * entry.thorns)
             end
         end

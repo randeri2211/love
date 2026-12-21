@@ -172,11 +172,11 @@ function BlockPart:dropItem()
 end
 
 
-function BlockPart:interact()
+function BlockPart:interact(who)
     -- Interacting with any cell of a big block interacts with the block
     local owner = self:owner()
     if owner ~= nil and type(owner.interact) == "function" then
-        owner:interact()
+        owner:interact(who)
     end
 end
 

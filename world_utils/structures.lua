@@ -1,4 +1,5 @@
 local Generator = require "world_utils.generator"
+local Players = require "entities.players"
 local Biomes = require "world_utils.biomes"
 local Levels = require "components.stats.levels"
 local Inventories = require "items.inventories"
@@ -451,8 +452,17 @@ function Structures.state(id, found)
 end
 
 
-function Structures.guardDied(enemy)
-    -- One of its guards is dead, the last one clears it: a message and experience for the player
+local function clearedBy(who, x, y)
+    -- The player that finished a structure, the nearest one when no player did(another enemy killed the last guard)
+    if who ~= nil then
+        return who
+    end
+    return Players.nearest(x, y) or Players.all[1]
+end
+
+
+function Structures.guardDied(enemy, killer)
+    -- One of its guards is dead, the last one clears it: experience only for the player who killed it, and a message
     local state = Structures.state(enemy.structureId)
     if state == nil or state.cleared then
         return
@@ -460,8 +470,15 @@ function Structures.guardDied(enemy)
     state.killed = state.killed + 1
     if state.killed >= state.guards then
         state.cleared = true
-        Levels.gain(player, STRUCTURE_XP * (state.level or 1))
-        if uihandler ~= nil then
+        local x, y = 0, 0
+        if enemy.body ~= nil then
+            x, y = enemy.body:getWorldCenter()
+        end
+        local who = clearedBy(killer, x, y)
+        if who ~= nil then
+            Levels.gain(who, STRUCTURE_XP * (state.level or 1))
+        end
+        if uihandler ~= nil and who == Players.localPlayer then
             uihandler:toast(string.format("Cleared the %s, +%d XP", state.title or "structure", STRUCTURE_XP * (state.level or 1)), LEVEL_COLOR)
         end
     end
@@ -475,16 +492,20 @@ function Structures.isCleared(id)
 end
 
 
-function Structures.bossDefeated(id)
+function Structures.bossDefeated(id, killer, x, y)
     -- A lair's boss is dead: the lair is cleared and its glyph walls open, experience the first time
+    -- for the player who beat it(x, y where it fell, for the nearest player when no player did)
     local state = map.structures[id]
     if state == nil then
         return
     end
     if not state.cleared then
         state.cleared = true
-        Levels.gain(player, STRUCTURE_XP * (state.level or 1))
-        if uihandler ~= nil then
+        local who = clearedBy(killer, x or 0, y or 0)
+        if who ~= nil then
+            Levels.gain(who, STRUCTURE_XP * (state.level or 1))
+        end
+        if uihandler ~= nil and who == Players.localPlayer then
             uihandler:toast(string.format("The %s is open, +%d XP", state.title or "lair", STRUCTURE_XP * (state.level or 1)), LEVEL_COLOR)
         end
     end

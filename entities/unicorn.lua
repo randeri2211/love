@@ -348,7 +348,8 @@ function Unicorn:die()
     self.casting = nil
     self:releaseBeam()
     if self.lairId ~= nil then
-        Structures.bossDefeated(self.lairId)
+        local x, y = self.body:getWorldCenter()
+        Structures.bossDefeated(self.lairId, self.killedBy, x, y)
     end
     if uihandler ~= nil then
         uihandler:toast("The Unicorn is beaten", BOSS_COLOR)

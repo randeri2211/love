@@ -1,4 +1,5 @@
 local ElementFx = require "magic.elementFx"
+local Players = require "entities.players"
 local Statuses = require "magic.statuses"
 local Crit = require "magic.crit"
 
@@ -134,6 +135,9 @@ local function chain(form, hit, x, y)
         local target = found[i]
         ElementFx.bolt(x, y, target.x, target.y)
         local amount = Crit.roll(form, form.damage * values.chainDamage * Statuses.shatterFactor(target.enemy), target.x, target.y)
+        if Players.isPlayer(form.player) then
+            target.enemy.lastHitBy = form.player     -- A chain that kills counts for the player who cast it(see Entity:killer)
+        end
         target.enemy:damage(amount, nil, "Lightning")
     end
 end

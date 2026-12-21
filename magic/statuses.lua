@@ -1,4 +1,5 @@
 local ElementFx = require "magic.elementFx"
+local Players = require "entities.players"
 local Crit = require "magic.crit"
 
 -- What element hits leave on a creature: burning, frozen(slowed) and poisoned
@@ -13,6 +14,7 @@ function Statuses.apply(entity, values, source)
     local statuses = entity.statuses or {}
     entity.statuses = statuses
     local critChance = source and source.critChance or 0
+    local byPlayer = source ~= nil and Players.isPlayer(source.player) and source.player or nil    -- Who its ticks count for
     local critMultiplier = source and source.critMultiplier or CRIT_MULTIPLIER
     if values.burnDps > 0 then
         -- A new burn refreshes the time and keeps the stronger flame, it doesnt stack
@@ -25,6 +27,7 @@ function Statuses.apply(entity, values, source)
         burn.spread = math.max(burn.spread or 0, values.burnSpread or 0)
         burn.fromPlayer = source ~= nil and source.player == player     -- Wildfire from the player never comes back to them
         burn.critChance, burn.critMultiplier = critChance, critMultiplier
+        burn.byPlayer = byPlayer or burn.byPlayer
         statuses.burn = burn
     end
     if values.poisonDps > 0 then
@@ -36,6 +39,7 @@ function Statuses.apply(entity, values, source)
         poison.stacks = math.min(poison.max, poison.stacks + 1)
         poison.time = math.max(poison.time or 0, values.poisonTime)
         poison.critChance, poison.critMultiplier = critChance, critMultiplier
+        poison.byPlayer = byPlayer or poison.byPlayer
         statuses.poison = poison
     end
     if values.frostSlow > 0 then
@@ -71,6 +75,9 @@ local function hurt(entity, status, dt, amount, kind)
     if status.tick >= STATUS_TICK then
         status.tick = status.tick - STATUS_TICK
         local x, y = entity.body:getWorldCenter()
+        if status.byPlayer ~= nil then
+            entity.lastHitBy = status.byPlayer     -- A tick that kills counts for the player who set it(see Entity:killer)
+        end
         entity:damage(Crit.roll(status, amount * STATUS_TICK, x, y), nil, kind)
     end
 end

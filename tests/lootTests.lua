@@ -32,21 +32,22 @@ end
 
 local function with(globals, f)
     -- Runs f with some globals swapped for stand-ins, puts them back even when f fails
-    -- A stand-in player is also the local player of the list, like the game's player(see entities/players)
+    -- A stand-in player is also the only player of the list and the local one, like the game's player(see entities/players)
     local Players = require "entities.players"
-    local saved, savedLocal = {}, Players.localPlayer
+    local saved, savedLocal, savedAll = {}, Players.localPlayer, Players.all
     for k, v in pairs(globals) do
         saved[k] = _G[k]
         _G[k] = v
     end
     if globals.player ~= nil then
         Players.localPlayer = globals.player
+        Players.all = {globals.player}
     end
     local ok, err = pcall(f)
     for k in pairs(globals) do
         _G[k] = saved[k]
     end
-    Players.localPlayer = savedLocal
+    Players.localPlayer, Players.all = savedLocal, savedAll
     if not ok then
         check("ran without an error", false, err)
     end
@@ -581,6 +582,7 @@ function Tests.events()
     local function wearer(item, hp)
         return setmetatable({combatStats = {gearEvents = Equipments.casting(equipment({trinket1 = item})).events},
             hpBar = {currentHP = hp or 50, maxHP = 100}, manaBar = {currentMana = 10, maxMana = 100},
+            body = {getWorldCenter = function() return 0, 0 end},   -- Kills with no known source go to the nearest player
             damageReduction = function() return 0 end, selfHit = function() end}, {__index = Player})
     end
 
@@ -1199,8 +1201,84 @@ function Tests.foes()
 end
 
 
+function Tests.credit()
+    section = "credit"
+    -- Kill and clear experience goes only to the player who earned it(multiplayer step 5), with stand-in players
+    local Players = require "entities.players"
+    local Entity = require "entities.entity"
+    local Levels = require "components.stats.levels"
+    local Structures = require "world_utils.structures"
+    local keptAll, keptLocal = Players.all, Players.localPlayer
+    local function at(x)
+        return {body = {getWorldCenter = function() return x, 0 end}, isDead = function() return false end}
+    end
+    local a, b = at(0), at(100)
+    Players.reset()
+    Players.add(a)
+    Players.add(b)
+    local gained = {}
+    local realGain = Levels.gain
+    Levels.gain = function(who, amount) gained[who] = (gained[who] or 0) + amount end
+    local function victim(x)
+        return setmetatable({hpBar = {currentHP = 3, maxHP = 3}, xpReward = 2, level = 1,
+            body = {getWorldCenter = function() return x or 0, 0 end},
+            damageReduction = function() return 0 end, selfHit = function() end, die = function() end}, {__index = Entity})
+    end
+    local ok, err = pcall(function()
+        victim():damage(10, nil, nil, b)
+        check("only the killer gets the kill's XP", gained[b] == 2 and gained[a] == nil)
+        gained = {}
+        local burning = victim(0)
+        burning.lastHitBy = b
+        burning:damage(10)
+        check("a burn that kills counts for the player who last hit it", gained[b] == 2 and gained[a] == nil)
+        gained = {}
+        local turretKill = victim(0)
+        turretKill.lastHitBy = b
+        turretKill:damage(10, nil, nil, {alliedWithPlayer = true})
+        check("a turret's kill counts for the player who last hit it", gained[b] == 2 and gained[a] == nil)
+        gained = {}
+        victim(90):damage(10)
+        check("with nobody known the nearest player gets it", gained[b] == 2 and gained[a] == nil)
+        gained = {}
+        victim():damage(10, nil, nil, {})
+        check("another enemy's kill gives nobody XP", next(gained) == nil)
+        local hit = victim()
+        hit.hpBar.currentHP = 100
+        hit:damage(1, nil, nil, a)
+        check("a player's hit is remembered", hit.lastHitBy == a)
+
+        -- Structures: whoever finishes it
+        gained = {}
+        local toasts = 0
+        local ui = {toast = function() toasts = toasts + 1 end}
+        with({map = {structures = {camp = {guards = 2, killed = 0, cleared = false, level = 1},
+                lair = {guards = 1, killed = 0, cleared = false, level = 1}}}, uihandler = ui}, function()
+            Structures.guardDied({structureId = "camp"}, a)
+            check("a guard short of the last clears nothing", next(gained) == nil and not map.structures.camp.cleared)
+            Structures.guardDied({structureId = "camp"}, b)
+            check("the one who kills the last guard gets the clear", gained[b] == STRUCTURE_XP and gained[a] == nil
+                and map.structures.camp.cleared)
+            check("only that player's screen says so", toasts == 0)
+            gained = {}
+            Structures.bossDefeated("lair", a, 0, 0)
+            check("the one who beats the boss gets the lair", gained[a] == STRUCTURE_XP and gained[b] == nil)
+            check("this computer's player sees its message", toasts == 1)
+        end)
+    end)
+    if not ok then
+        check("ran without an error", false, err)
+    end
+    Levels.gain = realGain
+    local saved = plainCopy({lastHitBy = a, killedBy = b, statuses = {burn = {byPlayer = a, dps = 2}}})
+    check("who hit it isnt saved", saved.lastHitBy == nil and saved.killedBy == nil and saved.statuses.burn.byPlayer == nil
+        and saved.statuses.burn.dps == 2)
+    Players.all, Players.localPlayer = keptAll, keptLocal
+end
+
+
 function Tests.run()
-    for _, name in ipairs({"registry", "chests", "drops", "sets", "accessories", "offHand", "rods", "events", "echo", "poses", "origins", "toolLook", "graph", "shiftClick", "enemyArmor", "speedups", "players", "anchors", "foes"}) do
+    for _, name in ipairs({"registry", "chests", "drops", "sets", "accessories", "offHand", "rods", "events", "echo", "poses", "origins", "toolLook", "graph", "shiftClick", "enemyArmor", "speedups", "players", "anchors", "foes", "credit"}) do
         local ok, err = pcall(Tests[name])
         if not ok then
             table.insert(failed, name .. ": crashed: " .. tostring(err))
