@@ -19,6 +19,7 @@ local Spawner = require "world_utils.spawner"
 local PlayerCasting = require "magic.playerCasting"
 local PlayerInput = require "entities.playerInput"
 local Smoothing = require "world_utils.smoothing"
+local MultiplayerMenu = require "ui.multiplayerMenu"
 local Theme = require "ui.theme"
 local MenuBackdrop = require "ui.menuBackdrop"
 local DevLink = require "devLink"
@@ -176,6 +177,8 @@ function love.draw()
         DrawMenu()
     elseif game_state == PICK_WORKD_STATE then
         DrawPickWorld()
+    elseif game_state == MULTIPLAYER_STATE then
+        MultiplayerMenu.draw()
     elseif game_state == IN_WORLD_STATE then
         -- Moving bodies between their last two steps(see world_utils/smoothing), put back at the end of the frame
         Smoothing.apply(paused and 1 or tickTime / TICK)

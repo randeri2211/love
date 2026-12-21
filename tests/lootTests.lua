@@ -1563,6 +1563,38 @@ function Tests.smoothing()
 end
 
 
+function Tests.multiplayerMenu()
+    section = "multiplayer menu"
+    -- The multiplayer screen's form: what it lets through and what it asks for(not connected to a network yet)
+    local MultiplayerMenu = require "ui.multiplayerMenu"
+    local worlds = {"World 1", "World 2"}
+    local host = {name = "Ada", mode = "host", world = "World 2", hostPort = "22122", maxPlayers = 3}
+    local join = {name = "Bo", mode = "join", address = "192.168.1.5", joinPort = "22122"}
+    check("a filled host form is fine", MultiplayerMenu.problem(host, worlds) == nil)
+    check("a filled join form is fine", MultiplayerMenu.problem(join, worlds) == nil)
+    local function with(f, key, value)
+        local copy = {}
+        for k, v in pairs(f) do copy[k] = v end
+        copy[key] = value
+        return MultiplayerMenu.problem(copy, worlds)
+    end
+    check("a name is needed", with(host, "name", "  ") ~= nil)
+    check("a name isnt too long", with(host, "name", string.rep("a", 17)) ~= nil)
+    check("a name is safe for a folder", with(host, "name", "a/b") ~= nil)
+    check("a host picks one of their worlds", with(host, "world", "Nowhere") ~= nil)
+    check("a port is a number", with(host, "hostPort", "abc") ~= nil)
+    check("a port is in range", with(join, "joinPort", "80") ~= nil and with(join, "joinPort", "70000") ~= nil)
+    check("a whole port", with(join, "joinPort", "2212.5") ~= nil)
+    check("an address is needed", with(join, "address", "") ~= nil)
+    check("an address has no spaces", with(join, "address", "a b") ~= nil)
+    local r = MultiplayerMenu.requestOf(host)
+    check("hosting asks for the world, port and players", r.mode == "host" and r.world == "World 2" and r.port == 22122
+        and r.maxPlayers == 3 and r.name == "Ada")
+    r = MultiplayerMenu.requestOf(join)
+    check("joining asks for the address and port", r.mode == "join" and r.address == "192.168.1.5" and r.port == 22122)
+end
+
+
 function Tests.saves()
     section = "saves"
     -- Each player has their own folder in a world(multiplayer step 11), old saves load their player as the host
@@ -1617,7 +1649,7 @@ end
 
 
 function Tests.run()
-    for _, name in ipairs({"registry", "chests", "drops", "sets", "accessories", "offHand", "rods", "events", "echo", "poses", "origins", "toolLook", "graph", "shiftClick", "enemyArmor", "speedups", "players", "anchors", "foes", "credit", "actors", "sides", "networks", "commands", "smoothing", "saves"}) do
+    for _, name in ipairs({"registry", "chests", "drops", "sets", "accessories", "offHand", "rods", "events", "echo", "poses", "origins", "toolLook", "graph", "shiftClick", "enemyArmor", "speedups", "players", "anchors", "foes", "credit", "actors", "sides", "networks", "commands", "smoothing", "multiplayerMenu", "saves"}) do
         local ok, err = pcall(Tests[name])
         if not ok then
             table.insert(failed, name .. ": crashed: " .. tostring(err))

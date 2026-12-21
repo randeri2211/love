@@ -3,6 +3,7 @@ local Slab = require "libraries.Slab"
 local Theme = require "ui.theme"
 local PixelFont = require "ui.pixelFont"
 local MenuBackdrop = require "ui.menuBackdrop"
+local MultiplayerMenu = require "ui.multiplayerMenu"
 
 -- The main menu and the world list are drawn by hand over the menu backdrop(see DrawMenu and DrawPickWorld),
 -- Menu and PickWorld run in the Slab frame: they handle the clicks and open the Slab dialogs on top
@@ -158,12 +159,15 @@ end
 
 local function menuButtons()
     -- The buttons of the main menu under the title
+    -- Four buttons, moved up on a short window so the last one still fits
     local w, h = love.graphics.getDimensions()
-    local x, y = w / 2 - MENU_BUTTON_W / 2, h * 0.55
+    local step = MENU_BUTTON_H + 16
+    local x, y = w / 2 - MENU_BUTTON_W / 2, math.min(h * 0.5, h - 4 * step - 20)
     return {
         play = {x = x, y = y, w = MENU_BUTTON_W, h = MENU_BUTTON_H, label = "Play"},
-        controls = {x = x, y = y + MENU_BUTTON_H + 16, w = MENU_BUTTON_W, h = MENU_BUTTON_H, label = "Controls"},
-        quit = {x = x, y = y + 2 * (MENU_BUTTON_H + 16), w = MENU_BUTTON_W, h = MENU_BUTTON_H, label = "Quit", danger = true},
+        multiplayer = {x = x, y = y + step, w = MENU_BUTTON_W, h = MENU_BUTTON_H, label = "Multiplayer"},
+        controls = {x = x, y = y + 2 * step, w = MENU_BUTTON_W, h = MENU_BUTTON_H, label = "Controls"},
+        quit = {x = x, y = y + 3 * step, w = MENU_BUTTON_W, h = MENU_BUTTON_H, label = "Quit", danger = true},
     }
 end
 
@@ -176,6 +180,8 @@ function Menu()
         worlds = nil
         scroll = 0
         game_state = PICK_WORKD_STATE
+    elseif Theme.clicked(buttons.multiplayer) then
+        MultiplayerMenu.open()
     elseif Theme.clicked(buttons.controls) then
         uihandler:toggleControls()
     elseif Theme.clicked(buttons.quit) then

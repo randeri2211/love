@@ -218,6 +218,10 @@ SPELLS_FILENAME = "spells"
 INVENTORY_FILENAME = "inventory"
 EQUIPMENT_FILENAME = "equipment"
 SAVE_FOLDER = "saves"
+MULTIPLAYER_FILE = "multiplayer"    -- What the multiplayer screen was last filled with, next to the saves folder
+DEFAULT_PORT = 22122                -- The port a host listens on unless another is typed(see ui/multiplayerMenu)
+MAX_PLAYERS = 4                     -- Most players in one world, the host included
+DEFAULT_MAX_PLAYERS = 4
 PLAYERS_FOLDER = "players"       -- Inside a world folder, a folder for each player(see playerFolder in world_utils/scene)
 
 SPAWN_X = 0.5       -- Relative to world so on a scale of 0-1
@@ -590,3 +594,4 @@ ITEM_CATEGORY = 6       -- Dropped items, they only collide with blocks
 IN_WORLD_STATE = "IN_WORLD"
 PICK_WORKD_STATE = "PICK_WORLD"
 MENU_STATE = "MENU"
+MULTIPLAYER_STATE = "MULTIPLAYER"
