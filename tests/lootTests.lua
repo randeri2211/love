@@ -1595,6 +1595,66 @@ function Tests.multiplayerMenu()
 end
 
 
+function Tests.network()
+    section = "network"
+    -- Joining a host(see network/net.lua): who is turned away, then a real join over localhost
+    local Net = require "network.net"
+    local enet = require "enet"
+    local binser = require "libraries.binser.binser"
+    local ok = {name = "Bo", version = GAME_VERSION, mods = {}}
+    for i, mod in ipairs(MODS) do
+        table.insert(ok.mods, mod.name)
+    end
+    local function with(key, value)
+        local hello = {}
+        for k, v in pairs(ok) do hello[k] = v end
+        hello[key] = value
+        return hello
+    end
+    check("a matching player can join", Net.refusal(ok, {"Ada"}, 1, 4) == nil)
+    check("another version is turned away", Net.refusal(with("version", "old"), {"Ada"}, 1, 4) ~= nil)
+    check("other mods are turned away", Net.refusal(with("mods", {"SomeMod"}), {"Ada"}, 1, 4) ~= nil)
+    check("a full world turns away", Net.refusal(ok, {"Ada", "Cy"}, 2, 2) ~= nil)
+    check("a name already playing is turned away", Net.refusal(with("name", "ada"), {"Ada"}, 1, 4) ~= nil)
+    check("a name unsafe for a folder is turned away", Net.refusal(with("name", "a/b"), {"Ada"}, 1, 4) ~= nil)
+    check("garbage is turned away", Net.refusal(nil, {"Ada"}, 1, 4) ~= nil)
+
+    -- A real host and a plain enet client on this computer
+    local hosted = Net.host({name = "Ada", port = 22197, maxPlayers = 2})
+    check("the host listens", hosted and Net.role == "host")
+    if not hosted then
+        return
+    end
+    local client = enet.host_create(nil, 1, 2)
+    local peer = client:connect("localhost:22197", 2)
+    local got = {}
+    local deadline = love.timer.getTime() + 3
+    while love.timer.getTime() < deadline and got.roster == nil do
+        Net.update()
+        local event = client:service(10)
+        if event ~= nil and event.type == "connect" then
+            peer:send(binser.serialize({type = "hello", name = "Bo", version = GAME_VERSION, mods = ok.mods}), 0, "reliable")
+        elseif event ~= nil and event.type == "receive" then
+            local message = binser.deserialize(event.data)[1]
+            got[message.type] = message
+        end
+    end
+    check("the joiner is welcomed", got.welcome ~= nil and got.welcome.host == "Ada")
+    check("the joiner hears who is connected", got.roster ~= nil and got.roster.names[1] == "Ada" and got.roster.names[2] == "Bo")
+    check("the host knows the joiner", #Net.roster == 2 and Net.roster[2] == "Bo")
+    peer:disconnect_now()
+    client:destroy()
+    deadline = love.timer.getTime() + 2
+    while love.timer.getTime() < deadline and #Net.roster > 1 do
+        Net.update()
+        love.timer.sleep(0.01)
+    end
+    check("the host sees them leave", #Net.roster == 1)
+    Net.stop()
+    check("stopping goes offline", Net.role == "offline")
+end
+
+
 function Tests.saves()
     section = "saves"
     -- Each player has their own folder in a world(multiplayer step 11), old saves load their player as the host
@@ -1649,7 +1709,7 @@ end
 
 
 function Tests.run()
-    for _, name in ipairs({"registry", "chests", "drops", "sets", "accessories", "offHand", "rods", "events", "echo", "poses", "origins", "toolLook", "graph", "shiftClick", "enemyArmor", "speedups", "players", "anchors", "foes", "credit", "actors", "sides", "networks", "commands", "smoothing", "multiplayerMenu", "saves"}) do
+    for _, name in ipairs({"registry", "chests", "drops", "sets", "accessories", "offHand", "rods", "events", "echo", "poses", "origins", "toolLook", "graph", "shiftClick", "enemyArmor", "speedups", "players", "anchors", "foes", "credit", "actors", "sides", "networks", "commands", "smoothing", "multiplayerMenu", "network", "saves"}) do
         local ok, err = pcall(Tests[name])
         if not ok then
             table.insert(failed, name .. ": crashed: " .. tostring(err))

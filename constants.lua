@@ -24,11 +24,24 @@ BENCHMARK = false
 LOOT_GRAPH = false
 RUN_TESTS = false               -- --test runs tests/lootTests and quits
 BALANCE_REPORT = false          -- --balance prints tests/balanceReport and quits
-for _, a in ipairs(arg or {}) do
+-- Multiplayer without the menu(see network/net.lua): --host <world> plays that world and listens for players,
+-- --join <address> connects to a host, --name <name> and --port <number> go with either
+LAUNCH_HOST, LAUNCH_JOIN, LAUNCH_NAME, LAUNCH_PORT = nil, nil, nil, nil
+for i, a in ipairs(arg or {}) do
     BENCHMARK = BENCHMARK or a == "--bench"
     LOOT_GRAPH = LOOT_GRAPH or a == "--loot-graph"
     RUN_TESTS = RUN_TESTS or a == "--test"
     BALANCE_REPORT = BALANCE_REPORT or a == "--balance"
+    local value = (arg or {})[i + 1]
+    if a == "--host" then
+        LAUNCH_HOST = value
+    elseif a == "--join" then
+        LAUNCH_JOIN = value
+    elseif a == "--name" then
+        LAUNCH_NAME = value
+    elseif a == "--port" then
+        LAUNCH_PORT = tonumber(value)
+    end
 end
 -- A build for testers(see tools/build) has a release.lua next to main.lua, every development tool is off in it
 -- It returns the build's version: the day and commit it was built from, "+changes" when there were uncommitted changes

@@ -30,6 +30,8 @@ local LeyLines = require "world_utils.leyLines"
 local Popups = require "world_utils.popups"
 local Humanoid = require "animations.humanoid"
 local Players = require "entities.players"
+local Net = require "network.net"
+local PixelFont = require "ui.pixelFont"
 local worldCanvas = nil     -- The world is drawn here first so the light can be laid over it(see love.draw)
 local new_frame = false
 local tickTime = 0      -- Seconds of game time not yet run as a step(see love.update)
@@ -88,6 +90,55 @@ function love.load(args)
     if BENCHMARK then
         require("benchmark").start()    -- Runs the performance scenarios and quits(see benchmark.lua)
     end
+    launchMultiplayer()
+end
+
+
+function launchMultiplayer()
+    -- --host and --join(see constants), so two windows can be tried without the menu
+    local port = LAUNCH_PORT or DEFAULT_PORT
+    if LAUNCH_HOST ~= nil then
+        if not hasSave(LAUNCH_HOST) then
+            print("No world named " .. LAUNCH_HOST)
+            return
+        end
+        currentWorld = LAUNCH_HOST
+        loadScene(LAUNCH_HOST)
+        game_state = IN_WORLD_STATE
+        local ok, problem = Net.host({name = LAUNCH_NAME or "Host", port = port, maxPlayers = MAX_PLAYERS})
+        if not ok then
+            print(problem)
+        end
+    elseif LAUNCH_JOIN ~= nil then
+        local ok, problem = Net.join({name = LAUNCH_NAME or "Player", address = LAUNCH_JOIN, port = port})
+        if not ok then
+            print(problem)
+        end
+    end
+end
+
+
+local function drawNetStatus()
+    -- What the connection is doing and who is connected, top middle(see network/net.lua)
+    if Net.status == nil then
+        return
+    end
+    local w = love.graphics.getWidth()
+    local text = Net.status
+    if #Net.roster > 0 then
+        text = text .. "  -  " .. table.concat(Net.roster, ", ")
+    end
+    love.graphics.setColor(0, 0, 0, 0.6)
+    local tw = PixelFont.width(text, 2)
+    love.graphics.rectangle("fill", w / 2 - tw / 2 - 10, 6, tw + 20, PixelFont.height(2) + 10)
+    love.graphics.setColor(1, 0.85, 0.4, 1)
+    PixelFont.print(text, w / 2, 11, 2, "center")
+    love.graphics.setColor(1, 1, 1, 1)
+end
+
+
+function love.quit()
+    Net.stop()      -- Tells the others this computer left
 end
 
 local function gameStep(dt)
@@ -120,6 +171,7 @@ end
 
 
 function love.update(dt)
+    Net.update()        -- What arrived from the other computers, before the game uses it
     Slab.Update(dt)
     uihandler:update()
     DevLink.update(dt)      -- Commands from the Stream Deck plugin(see devLink)
@@ -261,6 +313,7 @@ function love.draw()
     if game_state == IN_WORLD_STATE then
         uihandler:drawTop()
     end
+    drawNetStatus()
 end
 
 function love.wheelmoved(x, y)

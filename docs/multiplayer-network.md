@@ -1,0 +1,144 @@
+# Multiplayer: the network layer
+
+The game is ready for more than one player (see docs/multiplayer-step1.md): there is no global player, every action
+names the player doing it, players act on commands, the game runs in fixed steps of 1/60 s and every player saves in
+their own folder. The multiplayer screen (ui/multiplayerMenu.lua) fills in what to host or join but connects nothing.
+This plan connects it.
+
+## Decisions
+
+- **The host runs the game, clients draw it.** Only the host runs the world: enemies, spells, damage, drops, blocks,
+  the mana network, the clock. A client sends its commands and draws what the host reports. Nothing can drift apart,
+  a player can join late, and the host is the only one who saves.
+- **Characters live in the host's world.** A joining player gets `saves/<world>/players/<name>`, a new character the
+  first time and the same one after (step 11 already saves them there).
+- **Connecting by address.** On a home network, or over the internet with a forwarded port or a VPN tool such as
+  Tailscale. No server of ours to run.
+- **Milestone 1 is move, fight, build.** Join, see each other, walk, cast, dig and place, enemies and drops in sync,
+  tried with launch options.
+- **Milestone 2 is the menu and a dedicated server.** The multiplayer screen hosts and joins for real, and a server
+  runs a world without a game window or a player of its own.
+- **Milestone 3 is screens for joiners:** inventory moves, chests, stations, the spell editor.
+
+## What we build on
+
+- **lua-enet**, built into LÖVE (`require "enet"`, checked: a localhost round trip works). It is UDP with reliable and
+  unreliable channels. Channel 0 is reliable and ordered (joins, block changes, events), channel 1 is unreliable
+  (snapshots, commands: only the newest one matters).
+- **binser**, the serializer saves already use (see writeData), for every message. `love.data.compress` for chunk data.
+- **PlayerInput** (entities/playerInput.lua): a command is already a plain table. The host already applies
+  `remoteCommand` to players that aren't local (see gameStep in main.lua).
+- **Smoothing** (world_utils/smoothing.lua): blending between two known positions is how a client shows a body
+  between snapshots.
+- **encodeChunk** (world_utils/map.lua): the compact chunk format saves use is also what a client is sent.
+
+## The shape of it
+
+`network/net.lua` holds the connection: `Net.role` is `"offline"` (today's game, unchanged), `"host"` or `"client"`.
+`Net.update()` runs once a frame before the game step and handles what arrived. Every message is `{type, ...}` and goes
+to a handler by type, so each part of the game adds its own messages (`Net.on(type, handler)`) rather than one file
+knowing them all, like the registries.
+
+**Net ids.** Everything a client draws (players, enemies, drops, arrows, spell forms) gets a number from the host,
+`entity.netId`, the same on every computer. Snapshots and events name things by it.
+
+**On the host**, nothing about the game changes: it runs gameStep as now. Around it:
+- commands from each client go into that player's `remoteCommand`;
+- 20 times a second each client gets a snapshot of what is near their player (players, enemies, drops, arrows: id,
+  position, velocity, facing, health, animation state);
+- events go out as they happen, reliable: a block set, something spawned or removed, a spell cast, a hit (popup),
+  a player's stats or inventory changed.
+
+**On a client**, the world isn't simulated:
+- the terrain is generated from the seed, the same as the host's, and chunks the host has changed are sent on request;
+- enemies, drops and arrows are *replicas*: the real entity, with its body, look and animations, but `remote = true`,
+  so its update doesn't think, move or deal damage. Snapshots set its position and Smoothing blends between them;
+- spells are cosmetic copies: a cast event carries the spell, the place, the aim and the caster, and the client runs
+  the same forms for their looks only. Damage, block breaking and statuses only happen on the host, which says so with
+  events;
+- the client's own player moves at once on its own computer (see "Own player" below).
+
+**Own player.** Waiting for the host to answer every key press feels like lag. In milestone 1 a client moves its own
+player itself and sends the position with each command; the host takes it if it is close enough to where that player
+could be. That is trusting friends, fine for co-op, and much simpler than replaying commands. Everything else the
+player does (casting, digging, placing, picking up) is decided by the host.
+
+**Joining.**
+1. The client sends `hello {name, version, mods}`.
+2. The host answers `refused {reason}` (another version, other mods, full, that name is playing) or
+   `welcome {seed, settings, time, structures, netId}` and loads that player from their folder.
+3. The client builds the map from the seed, asks for the changed chunks near it, and starts drawing.
+4. Everyone else gets `joined {netId, name}`.
+
+**Leaving.** The host saves the leaving player's folder and removes them; everyone gets `left`. If the host leaves or
+stops answering, clients go back to the multiplayer screen with the reason.
+
+**Pausing.** A world with other players in it doesn't pause: Escape opens the pause menu over the running game.
+
+## Milestone 1 steps
+
+Each step is committed on its own, with tests, and the game plays as today offline.
+
+1. **Connect.** `network/net.lua`, hello, welcome and refused, launch options `--host <world>` and
+   `--join <address>` so two windows can be tested on one computer (the menu comes in milestone 2).
+   Done when two windows say who is connected. **Done:** `lovec . --host "World 1" --name Ada` and
+   `lovec . --join localhost --name Bo`, both show the connection and the names at the top of the screen.
+2. **Join the world.** The welcome builds the client's map from the seed, the host makes the client's player from
+   their folder, the client asks for changed chunks. Done when the client stands in the same world, alone.
+3. **Players move together.** Commands to the host, snapshots of players back, remote players drawn smoothly, own
+   player moving at once. A player list on Tab. Done when both see each other walk and jump.
+4. **Blocks.** Digging and placing go to the host as commands, block changes come back as events. Done when one digs
+   and the other sees the hole.
+5. **Enemies and drops.** Spawn and remove events, replicas, snapshots of what is near each player. Done when both
+   fight the same zombie and see the same drops, and the drop goes to whoever reaches it first.
+6. **Spells.** Cast events, cosmetic forms, hit events and popups, arrows. Done when both see each other's spells and
+   damage numbers.
+7. **Your own state.** Health, mana, XP, level, the hotbar, equipment and the inventory sent to their owner when they
+   change, death and respawn. Done when a client's HUD and screens show the truth.
+8. **Hardening.** Timeouts, the host leaving, a fake lag option for testing (delay and drop messages), bandwidth
+   numbers in the debug overlay, the benchmark with two players.
+
+## Milestone 2: the menu and a dedicated server
+
+1. **Host from the menu.** Host on the multiplayer screen sends `MultiplayerMenu.request` to the network layer: it
+   loads the world, starts listening on the port and plays it, with the name typed as the host's player name. The
+   pause menu says who is connected and on which port.
+2. **Join from the menu.** Join connects, and the screen shows what is happening ("Connecting to ...", "Loading the
+   world", or why it was refused or timed out) with a Cancel button. Once in, the joiner plays as the name typed.
+   Leaving goes back to the multiplayer screen.
+3. **A dedicated server.** The same game started as `--server`, with no window: it loads a world and runs it for the
+   players who join, saving on its own every few minutes and when it stops.
+   - The host side has no local player of its own. Code that reads the first player as "the world's" player (the
+     spawn point in Levels.forPosition, the spawner, chunk loading with nobody online) gets a world spawn point and
+     does nothing while the world is empty.
+   - No window means no `love.graphics`: conf.lua turns the window and graphics modules off for `--server`, and
+     everything the world loads on its own (images, sprite batches, fonts, canvases, rigs) is skipped or made on
+     first draw. A test starts the game with `--server` and runs a few minutes of world to prove nothing draws.
+     If that turns out too wide, the fallback is a hidden window, with the same "no local player" work.
+   - Settings come from `server.txt` next to the saves (world, port, max players, friendly fire for a new world) and
+     launch options override them. A missing world is made from the settings.
+   - The console prints joins, leaves and problems, and takes commands: `players`, `save`, `kick <name>`, `stop`.
+4. **Ship it.** The build adds `Magiam fac Server.bat` next to the game's exe, which starts the server in a console,
+   and the tester README says how to run it and forward the port.
+
+## Milestone 3: screens for joiners
+
+What a client changes through screens goes to the host as requests: moving items, chests and stations (who has a chest
+open, its contents), crafting, the spell editor and spellbook, turrets, the mana network screens. Chat.
+
+## Testing
+
+- Message handlers and the join rules get tests in `--test` (two enet hosts in one process can talk over localhost).
+- Each step is tried with two windows on one computer (`--host` and `--join localhost`), then on two computers.
+- A fake lag option shows what a real connection does to it before friends try.
+
+## Risks
+
+- **Code that assumes it runs the world.** On a client, the spawner, the Simulation, structures and the mana network
+  mustn't run; the step that makes something a replica also checks what its update does.
+- **Spells.** Forms do a lot (chains, triggers, block forms). Cosmetic copies must never change the world; a test
+  runs every form on a client and checks the map and the enemies are unchanged.
+- **Bandwidth.** About 40 things near a player, 20 snapshots a second, ~20 bytes each, is ~16 KB/s per client: fine
+  for a home connection. Snapshots only carry what is near the player, so the world's size doesn't matter.
+- **Player names.** Today every player is named "snaposaurus"; the name typed on the multiplayer screen becomes the
+  player's name, and two players with the same name can't be in one world.

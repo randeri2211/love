@@ -2,6 +2,7 @@ require "ui.menu"
 local Minimap = require "ui.minimap"
 local Players = require "entities.players"
 local MultiplayerMenu = require "ui.multiplayerMenu"
+local Net = require "network.net"
 local Slab = require "libraries.Slab"
 local SpellEditor = require "ui.spellEditor"
 local CharacterScreen = require "ui.characterScreen"
@@ -178,6 +179,9 @@ function UIHandler:leaveWorld(save)
     end
     -- A fresh empty world until the next one is picked, like when the game starts
     initVars()
+    if Net.role == "host" then
+        Net.stop()      -- The world the others were in is gone
+    end
     game_state = MENU_STATE
 end
 
