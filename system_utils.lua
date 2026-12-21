@@ -2,6 +2,7 @@ local camera = require "libraries.hump.camera"
 local Map = require "world_utils.map"
 local Spells = require "magic.spells"
 local Player = require "entities.player"
+local Players = require "entities.players"
 local Block = require "blocks.block"
 local Enemy = require "entities.enemy"
 local Enemy1 = require "entities.enemy1"
@@ -21,7 +22,9 @@ function initVars(settings)
     p_world = love.physics.newWorld(0, GRAVITY, true)
 
     -- Player init, standing on the ground of column 1
-    player = Player:new(TILE_SIZE, map:surfaceY(1) - PLAYER_HEIGHT - TILE_SIZE, "snaposaurus")
+    -- The global player is the local player of the list until game logic stops using it(see entities/players)
+    Players.reset()
+    player = Players.add(Player:new(TILE_SIZE, map:surfaceY(1) - PLAYER_HEIGHT - TILE_SIZE, "snaposaurus"), true)
 
     -- World collision callbacks
     p_world:setCallbacks(startCollisionCallback, finishCollisionCallback, preSolve, postSolve)

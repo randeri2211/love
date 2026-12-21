@@ -1,0 +1,81 @@
+-- Every player in the world(see docs/multiplayer-step1.md)
+-- The game is moving from one global player to this list: game logic asks it for the player it needs
+-- (the nearest, every living one), view code(the UI, camera, HUD) uses the local one
+-- Until the move is done the global player is the local player(set in initVars, see system_utils)
+
+local Players = {}
+
+Players.all = {}            -- Every player in the world, in the order they joined
+Players.localPlayer = nil   -- The one this computer controls and shows
+
+
+function Players.reset()
+    -- A new or loaded world starts with no players
+    Players.all = {}
+    Players.localPlayer = nil
+end
+
+
+function Players.add(player, isLocal)
+    -- The first player added is the local one unless one is named
+    table.insert(Players.all, player)
+    if isLocal or Players.localPlayer == nil then
+        Players.localPlayer = player
+    end
+    return player
+end
+
+
+function Players.remove(player)
+    for i, other in ipairs(Players.all) do
+        if other == player then
+            table.remove(Players.all, i)
+            break
+        end
+    end
+    if Players.localPlayer == player then
+        Players.localPlayer = Players.all[1]
+    end
+end
+
+
+function Players.isPlayer(entity)
+    for i, player in ipairs(Players.all) do
+        if player == entity then
+            return true
+        end
+    end
+    return false
+end
+
+
+function Players.alive()
+    -- The players that arent dead, a new list each call
+    local list = {}
+    for i, player in ipairs(Players.all) do
+        if not player:isDead() then
+            table.insert(list, player)
+        end
+    end
+    return list
+end
+
+
+function Players.nearest(x, y, filter)
+    -- Closest living player to love coordinates x, y and its distance, nil when none is alive
+    -- filter(player, distance) can leave players out, like ones out of sight
+    local best, bestDistance = nil, math.huge
+    for i, player in ipairs(Players.all) do
+        if not player:isDead() then
+            local px, py = player.body:getWorldCenter()
+            local d = distance(x, y, px, py)
+            if d < bestDistance and (filter == nil or filter(player, d)) then
+                best, bestDistance = player, d
+            end
+        end
+    end
+    return best, best ~= nil and bestDistance or nil
+end
+
+
+return Players

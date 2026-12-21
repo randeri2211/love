@@ -1065,8 +1065,40 @@ function Tests.speedups()
 end
 
 
+function Tests.players()
+    section = "players"
+    -- The list of players(see entities/players), with stand-ins that only have a position and a death state
+    local Players = require "entities.players"
+    local keptAll, keptLocal = Players.all, Players.localPlayer
+    local function at(x, y, dead)
+        return {body = {getWorldCenter = function() return x, y end}, isDead = function() return dead == true end}
+    end
+    Players.reset()
+    local a, b, c = at(0, 0), at(100, 0), at(30, 0, true)
+    Players.add(a)
+    Players.add(b)
+    Players.add(c)
+    check("the first player added is local", Players.localPlayer == a)
+    check("all players are listed", #Players.all == 3)
+    check("isPlayer knows every player", Players.isPlayer(b) and not Players.isPlayer(at(0, 0)))
+    check("alive leaves out the dead", #Players.alive() == 2)
+    local near, d = Players.nearest(80, 0)
+    check("nearest finds the closest living player", near == b and d == 20, tostring(d))
+    check("nearest skips the dead", Players.nearest(31, 0) == a)
+    check("nearest takes a filter", Players.nearest(80, 0, function(p) return p ~= b end) == a)
+    Players.add(at(5, 5), true)
+    check("a player can be named local", Players.localPlayer == Players.all[4])
+    Players.remove(Players.all[4])
+    check("removing the local player picks another", Players.localPlayer == a and #Players.all == 3)
+    Players.reset()
+    check("reset empties the list", #Players.all == 0 and Players.localPlayer == nil and Players.nearest(0, 0) == nil)
+    Players.all, Players.localPlayer = keptAll, keptLocal
+    check("the game's player is the local player", keptLocal == nil or keptLocal == player)
+end
+
+
 function Tests.run()
-    for _, name in ipairs({"registry", "chests", "drops", "sets", "accessories", "offHand", "rods", "events", "echo", "poses", "origins", "toolLook", "graph", "shiftClick", "enemyArmor", "speedups"}) do
+    for _, name in ipairs({"registry", "chests", "drops", "sets", "accessories", "offHand", "rods", "events", "echo", "poses", "origins", "toolLook", "graph", "shiftClick", "enemyArmor", "speedups", "players"}) do
         local ok, err = pcall(Tests[name])
         if not ok then
             table.insert(failed, name .. ": crashed: " .. tostring(err))

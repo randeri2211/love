@@ -30,8 +30,23 @@ local placeTimer = 0        -- Time until the held place button places the next 
 local worldCanvas = nil     -- The world is drawn here first so the light can be laid over it(see love.draw)
 local new_frame = false
 
+local function moveToOtherDisplay()
+    -- Test, benchmark and report runs open on the last monitor, out of the way of the one being worked on
+    local count = love.window.getDisplayCount()
+    if count < 2 then
+        return
+    end
+    local w, h = love.window.getDesktopDimensions(count)
+    local ww, wh = love.graphics.getDimensions()
+    love.window.setPosition(math.max(0, math.floor((w - ww) / 2)), math.max(0, math.floor((h - wh) / 2)), count)
+end
+
+
 function love.load(args)
     love.graphics.setFont(GAME_FONT)    -- The pixel font for every text(see assets/assetLoader)
+    if BALANCE_REPORT or RUN_TESTS or LOOT_GRAPH or BENCHMARK then
+        moveToOtherDisplay()
+    end
     game_state = MENU_STATE
     Slab.Initialize(args)
     Theme.apply()       -- Every Slab window in the game colors
