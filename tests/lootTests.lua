@@ -1619,7 +1619,11 @@ function Tests.network()
     check("a name unsafe for a folder is turned away", Net.refusal(with("name", "a/b"), {"Ada"}, 1, 4) ~= nil)
     check("garbage is turned away", Net.refusal(nil, {"Ada"}, 1, 4) ~= nil)
 
-    -- A real host and a plain enet client on this computer
+    -- A real host and a plain enet client on this computer, in a throwaway world
+    local Players = require "entities.players"
+    local savedWorld = currentWorld
+    initVars()
+    currentWorld = "_networkTest"
     local hosted = Net.host({name = "Ada", port = 22197, maxPlayers = 2})
     check("the host listens", hosted and Net.role == "host")
     if not hosted then
@@ -1642,6 +1646,18 @@ function Tests.network()
     check("the joiner is welcomed", got.welcome ~= nil and got.welcome.host == "Ada")
     check("the joiner hears who is connected", got.roster ~= nil and got.roster.names[1] == "Ada" and got.roster.names[2] == "Bo")
     check("the host knows the joiner", #Net.roster == 2 and Net.roster[2] == "Bo")
+    check("the joiner's player is in the host's world", #Players.all == 2 and Players.all[2].name == "Bo"
+        and Players.localPlayer ~= Players.all[2])
+    local function unpacked(text)
+        local ok, results = pcall(function()
+            return binser.deserialize(love.data.decompress("string", "zlib", text))
+        end)
+        return ok and results[1] or nil
+    end
+    local world = got.welcome and unpacked(got.welcome.world)
+    local files = got.welcome and unpacked(got.welcome.player)
+    check("the welcome holds the world", type(world) == "table" and world.seed == map.seed)
+    check("the welcome holds their player", type(files) == "table" and files[PLAYER_FILENAME] ~= nil)
     peer:disconnect_now()
     client:destroy()
     deadline = love.timer.getTime() + 2
@@ -1650,8 +1666,14 @@ function Tests.network()
         love.timer.sleep(0.01)
     end
     check("the host sees them leave", #Net.roster == 1)
+    check("their player leaves the world", #Players.all == 1)
+    check("their player is saved in their folder",
+        love.filesystem.getInfo(SAVE_FOLDER .. "/_networkTest/" .. PLAYERS_FOLDER .. "/Bo/" .. PLAYER_FILENAME) ~= nil)
     Net.stop()
     check("stopping goes offline", Net.role == "offline")
+    deleteWorld("_networkTest")
+    currentWorld = savedWorld
+    initVars()
 end
 
 

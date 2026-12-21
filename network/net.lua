@@ -20,6 +20,9 @@ local enetHost = nil        -- This computer's enet host(a client has one too, i
 local server = nil          -- A client's connection to its host
 local clients = {}          -- The host's connected players: peer -> {name, joined}
 local handlers = {}         -- Message type -> list of handlers
+local joinHooks = {}        -- On the host, when a player is let in: fn(peer, name) returns fields for their welcome
+local leaveHooks = {}       -- On the host, when a player who joined leaves: fn(peer, name)
+local stopHooks = {}        -- When this computer stops hosting or leaves a host: fn(reason, role)
 local port = nil
 local maxPlayers = nil
 local connectingSince = nil
@@ -29,6 +32,27 @@ function Net.on(messageType, handler)
     -- handler(message, peer) runs for each message of that type(peer is who sent it, on the host)
     handlers[messageType] = handlers[messageType] or {}
     table.insert(handlers[messageType], handler)
+end
+
+
+function Net.onJoin(hook)
+    table.insert(joinHooks, hook)
+end
+
+
+function Net.onLeave(hook)
+    table.insert(leaveHooks, hook)
+end
+
+
+function Net.onStop(hook)
+    table.insert(stopHooks, hook)
+end
+
+
+-- Names taken besides those connected, the world's players(see network/worldSync), a joiner cant take one
+function Net.takenNames()
+    return {}
 end
 
 
@@ -181,9 +205,15 @@ function Net.stop(reason)
         enetHost:flush()
         enetHost:destroy()
     end
+    local role = Net.role
     enetHost, server, clients, port, maxPlayers, connectingSince = nil, nil, {}, nil, nil, nil
     Net.role, Net.name, Net.roster = "offline", nil, {}
     Net.status = reason
+    if role ~= "offline" then
+        for i, hook in ipairs(stopHooks) do
+            hook(reason, role)
+        end
+    end
 end
 
 
@@ -194,7 +224,11 @@ Net.on("hello", function(message, peer)
         return
     end
     local taken = roster()
-    local reason = Net.refusal(message, taken, #taken, maxPlayers)
+    local count = #taken
+    for i, name in ipairs(Net.takenNames()) do
+        table.insert(taken, name)
+    end
+    local reason = Net.refusal(message, taken, count, maxPlayers)
     if reason ~= nil then
         Net.send(peer, {type = "refused", reason = reason})
         peer:disconnect_later()
@@ -202,7 +236,13 @@ Net.on("hello", function(message, peer)
         return
     end
     client.name, client.joined = message.name, true
-    Net.send(peer, {type = "welcome", host = Net.name})
+    local welcome = {type = "welcome", host = Net.name}
+    for i, hook in ipairs(joinHooks) do
+        for key, value in pairs(hook(peer, message.name) or {}) do
+            welcome[key] = value
+        end
+    end
+    Net.send(peer, welcome)
     print(message.name .. " joined")
     sendRoster()
 end)
@@ -259,6 +299,9 @@ function Net.update()
                 clients[event.peer] = nil
                 if client ~= nil and client.joined then
                     print(client.name .. " left")
+                    for i, hook in ipairs(leaveHooks) do
+                        hook(event.peer, client.name)
+                    end
                     sendRoster()
                 end
             elseif event.peer == server then

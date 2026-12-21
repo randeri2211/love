@@ -112,18 +112,20 @@ function UIHandler:pauseMenu()
         Slab.BeginLayout("PauseMenuLayout", {
             AlignX = "center",
         })
-            Slab.Text(currentWorld)
+            Slab.Text(currentWorld or "Joined world")
             Slab.NewLine()
 
             if Slab.Button("Resume", {W = buttonW}) then
                 self:closePauseMenu()
             end
-            if Slab.Button("Save", {W = buttonW}) then
+            -- A joined world is saved by its host, and loading the last save would throw the other players out
+            if Slab.Button("Save", {W = buttonW, Disabled = currentWorld == nil}) then
                 saveScene(currentWorld)
                 self.pauseMessage = "Saved"
             end
             -- Load goes back to the last save, a world that was never saved has nothing to load
-            if Slab.Button("Load last save", {W = buttonW, Disabled = not hasSave(currentWorld)}) then
+            if Slab.Button("Load last save", {W = buttonW, Disabled = currentWorld == nil or Net.role ~= "offline"
+                or not hasSave(currentWorld)}) then
                 loadScene(currentWorld)
                 self:closePauseMenu()
             end
@@ -174,15 +176,15 @@ function UIHandler:leaveWorld(save)
     self.spellEditor, self.grimoire, self.itemBrowser, self.showMap = nil, nil, nil, false
     self.toasts = {}
     Slab.SetInputFocus(nil)
-    if save then
+    if save and currentWorld ~= nil then       -- A joined world isnt this computer's to save(see network/worldSync)
         saveScene(currentWorld)
     end
     -- A fresh empty world until the next one is picked, like when the game starts
     initVars()
-    if Net.role == "host" then
-        Net.stop()      -- The world the others were in is gone
-    end
     game_state = MENU_STATE
+    if Net.role ~= "offline" then
+        Net.stop()      -- Hosting ends with the world, a joined player leaves the host
+    end
 end
 
 

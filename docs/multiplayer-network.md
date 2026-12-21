@@ -50,7 +50,9 @@ knowing them all, like the registries.
   a player's stats or inventory changed.
 
 **On a client**, the world isn't simulated:
-- the terrain is generated from the seed, the same as the host's, and chunks the host has changed are sent on request;
+- the world comes in the welcome, the way a save holds it (`map:toData`, compressed: the seed, the settings, every
+  changed chunk, the drops), so the terrain is the host's. A world's map save is under 100 KB before compression, so
+  sending it whole is simpler than asking for chunks; a much bigger world could ask for chunks later;
 - enemies, drops and arrows are *replicas*: the real entity, with its body, look and animations, but `remote = true`,
   so its update doesn't think, move or deal damage. Snapshots set its position and Smoothing blends between them;
 - spells are cosmetic copies: a cast event carries the spell, the place, the aim and the caster, and the client runs
@@ -67,7 +69,7 @@ player does (casting, digging, placing, picking up) is decided by the host.
 1. The client sends `hello {name, version, mods}`.
 2. The host answers `refused {reason}` (another version, other mods, full, that name is playing) or
    `welcome {seed, settings, time, structures, netId}` and loads that player from their folder.
-3. The client builds the map from the seed, asks for the changed chunks near it, and starts drawing.
+3. The client builds the map from what the welcome holds and starts drawing.
 4. Everyone else gets `joined {netId, name}`.
 
 **Leaving.** The host saves the leaving player's folder and removes them; everyone gets `left`. If the host leaves or
@@ -83,8 +85,10 @@ Each step is committed on its own, with tests, and the game plays as today offli
    `--join <address>` so two windows can be tested on one computer (the menu comes in milestone 2).
    Done when two windows say who is connected. **Done:** `lovec . --host "World 1" --name Ada` and
    `lovec . --join localhost --name Bo`, both show the connection and the names at the top of the screen.
-2. **Join the world.** The welcome builds the client's map from the seed, the host makes the client's player from
-   their folder, the client asks for changed chunks. Done when the client stands in the same world, alone.
+2. **Join the world.** The welcome holds the world and the joiner's player, the host makes that player from their
+   folder and saves it there when they leave. Done when the client stands in the same world, alone. **Done**
+   (network/worldSync.lua): a client doesn't run enemies, the spawner, the simulation or the mana network, and can't
+   save; a host can't load the last save while players are connected.
 3. **Players move together.** Commands to the host, snapshots of players back, remote players drawn smoothly, own
    player moving at once. A player list on Tab. Done when both see each other walk and jump.
 4. **Blocks.** Digging and placing go to the host as commands, block changes come back as events. Done when one digs

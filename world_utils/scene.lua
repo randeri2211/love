@@ -98,12 +98,39 @@ end
 local PLAYER_FILES = {PLAYER_FILENAME, SPELLS_FILENAME, INVENTORY_FILENAME, EQUIPMENT_FILENAME}
 
 
+function playerFilesData(who)
+    -- Plain data of a player's files, by file name: what their folder holds, and what a host sends a joining player
+    return {
+        [PLAYER_FILENAME] = savePlayer(who),
+        [SPELLS_FILENAME] = Spellbooks.toData(who.spellbook),
+        [INVENTORY_FILENAME] = Inventories.toData(who.inventory),
+        [EQUIPMENT_FILENAME] = Equipments.toData(who.equipment),
+    }
+end
+
+
+function readPlayerFiles(folder)
+    -- A player's files in a folder, by file name, missing ones nil
+    local files = {}
+    for i, file in ipairs(PLAYER_FILES) do
+        files[file] = readData(folder .. "/" .. file)
+    end
+    return files
+end
+
+
 local function savePlayerFiles(folder, who)
     love.filesystem.createDirectory(folder)
-    writeData(folder .. "/" .. PLAYER_FILENAME, savePlayer(who))
-    writeData(folder .. "/" .. SPELLS_FILENAME, Spellbooks.toData(who.spellbook))
-    writeData(folder .. "/" .. INVENTORY_FILENAME, Inventories.toData(who.inventory))
-    writeData(folder .. "/" .. EQUIPMENT_FILENAME, Equipments.toData(who.equipment))
+    for file, data in pairs(playerFilesData(who)) do
+        writeData(folder .. "/" .. file, data)
+    end
+end
+
+
+function savePlayerTo(worldName, who)
+    -- Saves one player in their folder of a world, a player leaving a hosted world(see network/worldSync)
+    love.filesystem.createDirectory(SAVE_FOLDER .. "/" .. worldName .. "/" .. PLAYERS_FOLDER)
+    savePlayerFiles(playerFolder(worldName, who), who)
 end
 
 
@@ -128,20 +155,20 @@ function saveScene(worldName)
 end
 
 
-function loadPlayerItems(folder, who)
-    -- A player's spells, bag and gear from their folder
+function loadPlayerItems(files, who)
+    -- A player's spells, bag and gear from their files(see readPlayerFiles)
     -- Saves without a spells file keep the default spells the new player starts with
-    local spellData = readData(folder .. "/" .. SPELLS_FILENAME)
+    local spellData = files[SPELLS_FILENAME]
     if spellData ~= nil then
         who.spellbook = Spellbooks.fromData(spellData)
     end
 
     -- Saves made before items start with an empty inventory
-    local inventoryData = readData(folder .. "/" .. INVENTORY_FILENAME)
+    local inventoryData = files[INVENTORY_FILENAME]
     if inventoryData ~= nil then
         who.inventory = Inventories.fromData(inventoryData)
     end
-    local equipmentData = readData(folder .. "/" .. EQUIPMENT_FILENAME)
+    local equipmentData = files[EQUIPMENT_FILENAME]
     if equipmentData ~= nil then
         local leftover
         who.equipment, leftover = Equipments.fromData(equipmentData)
@@ -169,9 +196,9 @@ function loadScene(worldName)
         and love.filesystem.getInfo(folder .. "/" .. PLAYER_FILENAME) ~= nil then
         hostFolder = folder
     end
-    local playerData = readData(hostFolder .. "/" .. PLAYER_FILENAME)
-    if playerData ~= nil then
-        loadPlayer(playerData, host)
+    local hostFiles = readPlayerFiles(hostFolder)
+    if hostFiles[PLAYER_FILENAME] ~= nil then
+        loadPlayer(hostFiles[PLAYER_FILENAME], host)
     end
 
     local mapData = readData(folder .. "/" .. MAP_FILENAME)
@@ -184,7 +211,7 @@ function loadScene(worldName)
         loadEntities(entityData)
     end
 
-    loadPlayerItems(hostFolder, host)
+    loadPlayerItems(hostFiles, host)
 end
 
 

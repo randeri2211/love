@@ -31,6 +31,7 @@ local Popups = require "world_utils.popups"
 local Humanoid = require "animations.humanoid"
 local Players = require "entities.players"
 local Net = require "network.net"
+require "network.worldSync"       -- Joining a hosted world(registers its messages)
 local PixelFont = require "ui.pixelFont"
 local worldCanvas = nil     -- The world is drawn here first so the light can be laid over it(see love.draw)
 local new_frame = false
@@ -159,10 +160,13 @@ local function gameStep(dt)
         PlayerInput.apply(each, command, dt)
     end
 
-    ManaNetwork.update(dt)      -- A full player's regen fills the batteries around them(see world_utils/manaNetwork)
-    Simulation.update(dt)       -- Network chunks keep running while the player is away(see world_utils/simulation)
-    map.enemies:update(dt)
-    Spawner.update(dt)      -- New enemies around the player, far spawned ones go(see world_utils/spawner)
+    -- A joined computer doesnt run the world, the host does and says what happens(see docs/multiplayer-network.md)
+    if Net.role ~= "client" then
+        ManaNetwork.update(dt)      -- A full player's regen fills the batteries around them(see world_utils/manaNetwork)
+        Simulation.update(dt)       -- Network chunks keep running while the player is away(see world_utils/simulation)
+        map.enemies:update(dt)
+        Spawner.update(dt)      -- New enemies around the player, far spawned ones go(see world_utils/spawner)
+    end
     map:update(dt)      -- Unloads chunks far from the player
     WorldClock.update(dt)
     spells:update(dt)
@@ -383,10 +387,13 @@ function love.keypressed(key)
         elseif key == ITEM_LIST_KEY then
             uihandler:toggleItemBrowser()
         -- Save and load the open world, saving while paused is fine
+        -- A joined world is saved by its host, and loading would throw the other players out(see network/worldSync)
         elseif key == SAVE_KEY then
-            saveScene(currentWorld)
+            if currentWorld ~= nil then
+                saveScene(currentWorld)
+            end
         elseif key == LOAD_KEY then
-            if hasSave(currentWorld) then
+            if currentWorld ~= nil and Net.role == "offline" and hasSave(currentWorld) then
                 loadScene(currentWorld)
             end
         elseif not paused then
