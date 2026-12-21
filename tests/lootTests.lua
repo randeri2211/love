@@ -1562,8 +1562,57 @@ function Tests.smoothing()
 end
 
 
+function Tests.saves()
+    section = "saves"
+    -- Each player has their own folder in a world(multiplayer step 11), old saves load their player as the host
+    -- A real world is made, saved, loaded and deleted, so this runs last
+    local world = "__test_saves__"
+    deleteWorld(world)
+    if p_world ~= nil and not p_world:isDestroyed() then
+        p_world:destroy()
+    end
+    initVars({biomeWidth = BIOME_SIZES[DEFAULT_BIOME_SIZE][2], dayLength = DAY_LENGTH, flora = FLORA_VERSION,
+        structures = STRUCTURES_VERSION, caves = CAVES_VERSION})
+    player.xp = 123
+    player.inventory.slots[1] = {item = "Stone", count = 7}
+    saveScene(world)
+    local root = SAVE_FOLDER .. "/" .. world
+    local folder = playerFolder(world, player)
+    check("the player is saved in their own folder", love.filesystem.getInfo(folder .. "/" .. PLAYER_FILENAME) ~= nil
+        and love.filesystem.getInfo(folder .. "/" .. INVENTORY_FILENAME) ~= nil)
+    check("not at the world folder", love.filesystem.getInfo(root .. "/" .. PLAYER_FILENAME) == nil)
+    check("the world's own files stay at its folder", hasSave(world)
+        and love.filesystem.getInfo(root .. "/" .. ENTITIES_FILENAME) ~= nil)
+
+    loadScene(world)
+    check("loading gives the player back", player.xp == 123)
+    check("with their bag", player.inventory.slots[1] and player.inventory.slots[1].item == "Stone"
+        and player.inventory.slots[1].count == 7)
+
+    -- An old save: the player's files at the world folder
+    for i, file in ipairs({PLAYER_FILENAME, SPELLS_FILENAME, INVENTORY_FILENAME, EQUIPMENT_FILENAME}) do
+        love.filesystem.write(root .. "/" .. file, love.filesystem.read(folder .. "/" .. file))
+        love.filesystem.remove(folder .. "/" .. file)
+    end
+    love.filesystem.remove(folder)
+    loadScene(world)
+    check("an old save loads its player as the host", player.xp == 123 and player.inventory.slots[1]
+        and player.inventory.slots[1].count == 7)
+    saveScene(world)
+    check("saving moves them into the player's folder", love.filesystem.getInfo(folder .. "/" .. PLAYER_FILENAME) ~= nil
+        and love.filesystem.getInfo(root .. "/" .. PLAYER_FILENAME) == nil
+        and love.filesystem.getInfo(root .. "/" .. SPELLS_FILENAME) == nil)
+
+    -- A player whose name isnt a safe folder name
+    check("a name is made safe for a folder", playerFolder("w", {name = "a/b:c"}) == SAVE_FOLDER .. "/w/" .. PLAYERS_FOLDER .. "/a_b_c")
+    check("an empty name gets a folder too", playerFolder("w", {name = ""}):match("/player$") ~= nil)
+    deleteWorld(world)
+    check("the test world is gone", love.filesystem.getInfo(root) == nil)
+end
+
+
 function Tests.run()
-    for _, name in ipairs({"registry", "chests", "drops", "sets", "accessories", "offHand", "rods", "events", "echo", "poses", "origins", "toolLook", "graph", "shiftClick", "enemyArmor", "speedups", "players", "anchors", "foes", "credit", "actors", "sides", "networks", "commands", "smoothing"}) do
+    for _, name in ipairs({"registry", "chests", "drops", "sets", "accessories", "offHand", "rods", "events", "echo", "poses", "origins", "toolLook", "graph", "shiftClick", "enemyArmor", "speedups", "players", "anchors", "foes", "credit", "actors", "sides", "networks", "commands", "smoothing", "saves"}) do
         local ok, err = pcall(Tests[name])
         if not ok then
             table.insert(failed, name .. ": crashed: " .. tostring(err))

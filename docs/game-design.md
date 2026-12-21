@@ -536,7 +536,7 @@ Later: a **per-world death setting** chosen when making the world and saved with
 | Hardcore | Both the character and the world are lost |
 
 Worlds made before the setting exists count as Gentle.
-Today the character is saved inside its world (`saves/<world>/`), so Hardcore death deletes that world folder. If characters ever become separate from worlds, Hardcore deletes both.
+Today the character is saved inside its world (`saves/<world>/players/<name>/`, next to the world's own map and entities files), so Hardcore death deletes that world folder. If characters ever become separate from worlds, Hardcore deletes both.
 
 ### Mana network (Decided, base automation)
 Mana powers the base the way it powers spells: a battery stores it, conduits carry it, blocks around them use it.

@@ -1,3 +1,4 @@
+local Players = require "entities.players"
 local binser = require "libraries.binser.binser"
 local Spellbooks = require "magic.spellbooks"
 local Inventories = require "items.inventories"
@@ -28,7 +29,23 @@ function newWorldName()
 end
 
 function hasSave(worldName)
-    return love.filesystem.getInfo(SAVE_FOLDER .. "/" .. worldName .. "/" .. PLAYER_FILENAME) ~= nil
+    return love.filesystem.getInfo(SAVE_FOLDER .. "/" .. worldName .. "/" .. MAP_FILENAME) ~= nil
+end
+
+
+local function folderName(name)
+    -- A player's name made safe for a folder name: letters, numbers, spaces, - and _ only
+    local safe = tostring(name or ""):gsub("[^%w%-_ ]", "_")
+    if safe:match("^[%s_]*$") then
+        return "player"
+    end
+    return safe
+end
+
+
+function playerFolder(worldName, who)
+    -- Where a player's own files are kept in a world: saves/<world>/players/<name>
+    return SAVE_FOLDER .. "/" .. worldName .. "/" .. PLAYERS_FOLDER .. "/" .. folderName(who.name)
 end
 
 function worldNameProblem(name)
@@ -77,26 +94,83 @@ function deleteWorld(worldName)
     return true
 end
 
+-- A player's own files, the same in their folder(see playerFolder) as at the world folder of an old save
+local PLAYER_FILES = {PLAYER_FILENAME, SPELLS_FILENAME, INVENTORY_FILENAME, EQUIPMENT_FILENAME}
+
+
+local function savePlayerFiles(folder, who)
+    love.filesystem.createDirectory(folder)
+    writeData(folder .. "/" .. PLAYER_FILENAME, savePlayer(who))
+    writeData(folder .. "/" .. SPELLS_FILENAME, Spellbooks.toData(who.spellbook))
+    writeData(folder .. "/" .. INVENTORY_FILENAME, Inventories.toData(who.inventory))
+    writeData(folder .. "/" .. EQUIPMENT_FILENAME, Equipments.toData(who.equipment))
+end
+
+
 function saveScene(worldName)
     -- Creates the world folder too(saves/<world>), not only the saves folder
+    -- The world's own files at its folder, each player's in their own(see playerFolder)
     local folder = SAVE_FOLDER .. "/" .. worldName
     love.filesystem.createDirectory(folder)
 
-    writeData(folder .. "/" .. PLAYER_FILENAME, savePlayer())
     writeData(folder .. "/" .. ENTITIES_FILENAME, saveEntities())
     writeData(folder .. "/" .. MAP_FILENAME, saveMap())
-    writeData(folder .. "/" .. SPELLS_FILENAME, Spellbooks.toData(player.spellbook))
-    writeData(folder .. "/" .. INVENTORY_FILENAME, Inventories.toData(player.inventory))
-    writeData(folder .. "/" .. EQUIPMENT_FILENAME, Equipments.toData(player.equipment))
+    love.filesystem.createDirectory(folder .. "/" .. PLAYERS_FOLDER)
+    for i, each in ipairs(Players.all) do
+        savePlayerFiles(playerFolder(worldName, each), each)
+    end
+    -- A save from before players had folders had the player at the world folder, now in its own it goes
+    for i, file in ipairs(PLAYER_FILES) do
+        if love.filesystem.getInfo(folder .. "/" .. file) ~= nil then
+            love.filesystem.remove(folder .. "/" .. file)
+        end
+    end
 end
+
+
+function loadPlayerItems(folder, who)
+    -- A player's spells, bag and gear from their folder
+    -- Saves without a spells file keep the default spells the new player starts with
+    local spellData = readData(folder .. "/" .. SPELLS_FILENAME)
+    if spellData ~= nil then
+        who.spellbook = Spellbooks.fromData(spellData)
+    end
+
+    -- Saves made before items start with an empty inventory
+    local inventoryData = readData(folder .. "/" .. INVENTORY_FILENAME)
+    if inventoryData ~= nil then
+        who.inventory = Inventories.fromData(inventoryData)
+    end
+    local equipmentData = readData(folder .. "/" .. EQUIPMENT_FILENAME)
+    if equipmentData ~= nil then
+        local leftover
+        who.equipment, leftover = Equipments.fromData(equipmentData)
+        for i, stack in ipairs(leftover) do
+            -- A piece that doesnt fit its slot anymore, with its data(a wand's parts), at the feet when the bag is full
+            if Inventories.addStack(who.inventory, stack) > 0 and map ~= nil and map.drops ~= nil then
+                local x, y = who.body:getWorldCenter()
+                map.drops:spawn(stack.item, stack.count, x, y, false, nil, stack.data)
+            end
+        end
+        who.statsDirty = true    -- The armor adds to the stats
+    end
+end
+
 
 function loadScene(worldName)
     initVars()
     local folder = SAVE_FOLDER .. "/" .. worldName
 
-    local playerData = readData(folder .. "/" .. PLAYER_FILENAME)
+    -- The local player is the host: their own folder, or the world folder in a save from before player folders
+    -- A player with no files there starts new in this world
+    local hostFolder = playerFolder(worldName, player)
+    if love.filesystem.getInfo(hostFolder .. "/" .. PLAYER_FILENAME) == nil
+        and love.filesystem.getInfo(folder .. "/" .. PLAYER_FILENAME) ~= nil then
+        hostFolder = folder
+    end
+    local playerData = readData(hostFolder .. "/" .. PLAYER_FILENAME)
     if playerData ~= nil then
-        loadPlayer(playerData)
+        loadPlayer(playerData, player)
     end
 
     local mapData = readData(folder .. "/" .. MAP_FILENAME)
@@ -109,30 +183,7 @@ function loadScene(worldName)
         loadEntities(entityData)
     end
 
-    -- Worlds without a spells file keep the default spells the new player starts with
-    local spellData = readData(folder .. "/" .. SPELLS_FILENAME)
-    if spellData ~= nil then
-        player.spellbook = Spellbooks.fromData(spellData)
-    end
-
-    -- Worlds saved before items start with an empty inventory
-    local inventoryData = readData(folder .. "/" .. INVENTORY_FILENAME)
-    if inventoryData ~= nil then
-        player.inventory = Inventories.fromData(inventoryData)
-    end
-    local equipmentData = readData(folder .. "/" .. EQUIPMENT_FILENAME)
-    if equipmentData ~= nil then
-        local leftover
-        player.equipment, leftover = Equipments.fromData(equipmentData)
-        for i, stack in ipairs(leftover) do
-            -- A piece that doesnt fit its slot anymore, with its data(a wand's parts), at the feet when the bag is full
-            if Inventories.addStack(player.inventory, stack) > 0 and map ~= nil and map.drops ~= nil then
-                local x, y = player.body:getWorldCenter()
-                map.drops:spawn(stack.item, stack.count, x, y, false, nil, stack.data)
-            end
-        end
-        player.statsDirty = true    -- The armor adds to the stats
-    end
+    loadPlayerItems(hostFolder, player)
 end
 
 
@@ -181,10 +232,11 @@ end
 
 
 -- Helper Functions
-function savePlayer()
-    -- Plain data of the player
-    player:prepSave()
-    return plainCopy(player)
+function savePlayer(who)
+    -- Plain data of a player(the local one by default)
+    who = who or player
+    who:prepSave()
+    return plainCopy(who)
 end
 
 
@@ -207,8 +259,8 @@ function saveMap()
     return map:toData()
 end
 
-function loadPlayer(playerData)
-    player:load(playerData)
+function loadPlayer(playerData, who)
+    (who or player):load(playerData)
 end
 
 function loadMap(mapData)

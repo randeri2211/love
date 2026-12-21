@@ -249,11 +249,10 @@ local function readWorlds()
     -- Every valid world folder with its card details, the last played first
     local list = {}
     for i, name in ipairs(love.filesystem.getDirectoryItems(SAVE_FOLDER)) do
-        -- A valid world folder has the player, map and entities files
+        -- A valid world folder has the map and entities files(the players are in their own folders, see playerFolder)
         local folder = SAVE_FOLDER .. "/" .. name
-        local playerInfo = love.filesystem.getInfo(folder .. "/" .. PLAYER_FILENAME)
-        local valid = playerInfo ~= nil
-            and love.filesystem.getInfo(folder .. "/" .. MAP_FILENAME) ~= nil
+        local mapInfo = love.filesystem.getInfo(folder .. "/" .. MAP_FILENAME)
+        local valid = mapInfo ~= nil
             and love.filesystem.getInfo(folder .. "/" .. ENTITIES_FILENAME) ~= nil
         if valid then
             local mapData = readData(folder .. "/" .. MAP_FILENAME) or {}
@@ -262,7 +261,7 @@ local function readWorlds()
                 name = name,
                 biomes = biomeLabel(mapData.settings),
                 day = math.floor((mapData.time or 0) / dayLength) + 1,
-                played = playerInfo.modtime or 0,
+                played = mapInfo.modtime or 0,
             })
         end
     end

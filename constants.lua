@@ -218,6 +218,7 @@ SPELLS_FILENAME = "spells"
 INVENTORY_FILENAME = "inventory"
 EQUIPMENT_FILENAME = "equipment"
 SAVE_FOLDER = "saves"
+PLAYERS_FOLDER = "players"       -- Inside a world folder, a folder for each player(see playerFolder in world_utils/scene)
 
 SPAWN_X = 0.5       -- Relative to world so on a scale of 0-1
 SPAWN_Y = 0.1       -- Relative to world so on a scale of 0-1
