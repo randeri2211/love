@@ -2,6 +2,7 @@ local Boss = require "entities.boss"
 local Entity = require "entities.entity"
 local Movement = require "components.movement"
 local Spell = require "magic.spell"
+local SpellLook = require "magic.spellLook"
 
 -- The Unicorn, the first boss(see docs/game-design: Bosses): a ley beast summoned at the altar of its lair(see
 -- structures/unicornLair and blocks/summoningAltar). It holds the Laser rune and fights with three attacks, each with a
@@ -40,6 +41,7 @@ local STUN_TIME = 0.8               -- Dazed after a charge hits a wall
 local REAR_TIME = 0.75              -- Up on its hind legs before the stomp lands
 local BEAM_TIME = 1                 -- Seconds the beam is held
 local REST_TIME = {1.1, 1.9}        -- Seconds between attacks
+local LANCE = {color = UNICORN_LIGHT, prism = true, lookSeed = 2, look = {0, 0, 3, 0, 0, 0, 2}}     -- Around its horn in a charge(see SpellLook)
 
 
 local function beamSpell()
@@ -67,6 +69,8 @@ function Unicorn:new(x, y)
     unicorn.contactDamage = UNICORN_TOUCH
     unicorn.beam = beamSpell()
     unicorn.wave = waveSpell()
+    unicorn.wave.lookKind = "wave"      -- See SpellLook.projectile
+    unicorn.beam.prism, unicorn.wave.prism = true, true
     unicorn:setup(BODY_W, BODY_H)
     return unicorn
 end
@@ -314,6 +318,17 @@ function Unicorn:draw()
         love.graphics.draw(sheet, q, math.floor(x + 0.5), bottom, tilt, ART_SCREEN * self.side, ART_SCREEN, w / 2, h)
     end
     love.graphics.pop()
+end
+
+
+function Unicorn:drawTells()
+    -- After the light(see Enemies:drawCasting): light gathers on its horn while it scrapes, and leads the charge
+    if self.dying ~= nil or (self.state ~= "scrape" and self.state ~= "charge") then
+        return
+    end
+    local x, y = self:castOrigin(self.side, 0)
+    local ready = self.state == "charge" and 1 or 1 - math.max(0, math.min(1, self.clock / (SCRAPE_TIME * 2)))
+    SpellLook.orb(LANCE, x + self.side * 14 * ready, y, self.side, 0, 5 + 8 * ready, 0.4 + 0.5 * ready)
 end
 
 

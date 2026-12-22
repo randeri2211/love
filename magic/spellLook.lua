@@ -34,6 +34,7 @@ extern vec4 elements;       // Fire, Frost, Poison, Lightning, 0 or 1
 extern vec4 shapeA;         // stretch, heat, point, rings
 extern vec3 shapeB;         // weight, grit, push
 extern vec3 tint;           // The color of its runes
+extern number prism;        // 1: plain magic in every color, running through it(the Unicorn)
 const number PIXEL = ART_PIXEL;
 
 float hash(vec2 p) {
@@ -64,7 +65,17 @@ vec3 fireColor(float t) { return ramp(vec3(0.5, 0.06, 0.05), vec3(0.95, 0.3, 0.0
 vec3 frostColor(float t) { return ramp(vec3(0.13, 0.32, 0.68), vec3(0.33, 0.66, 0.98), vec3(0.7, 0.92, 1.0), vec3(1.0), t); }
 vec3 poisonColor(float t) { return ramp(vec3(0.07, 0.25, 0.09), vec3(0.22, 0.55, 0.12), vec3(0.56, 0.9, 0.26), vec3(0.93, 1.0, 0.68), t); }
 vec3 boltColor(float t) { return ramp(vec3(0.5, 0.38, 0.75), vec3(0.98, 0.78, 0.22), vec3(1.0, 0.95, 0.5), vec3(1.0), t); }
-vec3 plainColor(float t) { return ramp(tint * 0.5, tint, mix(tint, vec3(1.0), 0.45), vec3(1.0), t); }
+vec3 plainColor(float t, float at) {
+    // at is how far along the spell, the colors of a prism run down it
+    vec3 c = prism > 0.5 ? 0.62 + 0.38 * cos(6.28318 * (at - time * 0.9 + vec3(0.0, 0.33, 0.67))) : tint;
+    return ramp(c * 0.55, c, mix(c, vec3(1.0), 0.45), vec3(1.0), t);
+}
+
+vec3 elementColor(float t, float at) {
+    // The colors of its first element, for bodies that are the same shape whatever they are made of
+    return elements.x > 0.5 ? fireColor(t) : elements.y > 0.5 ? frostColor(t) : elements.z > 0.5 ? poisonColor(t)
+        : elements.w > 0.5 ? boltColor(t) : plainColor(t, at);
+}
 
 vec3 mainColor() {
     // The color of its light
@@ -109,7 +120,7 @@ vec4 effect(vec4 color, Image tex, vec2 uv, vec2 screen) {
         float wide = 1.0 - tail / 2.3;
         float n = noise(vec2(q.x * 1.6 + time * 7.0, q.y * 2.2) + seed);
         float v = wide <= 0.0 ? 0.0 : 1.0 - length(vec2(max(q.x, 0.0), q.y)) / wide - tail * 0.32 * n;
-        show(best, col, v, plainColor(0.2 + v * 0.95 + n * 0.12));
+        show(best, col, v, plainColor(0.2 + v * 0.95 + n * 0.12, q.x * 0.3));
     }
     if (elements.x > 0.5) {
         // A flame: its tail whips from side to side and tears off
@@ -203,6 +214,116 @@ vec4 effect(vec4 color, Image tex, vec2 uv, vec2 screen) {
 }
 ]]
 
+-- A wave running along the ground(a boss slamming it): steep and torn in front, trailing off behind. The floor is a
+-- little under its radius
+local WAVE = [[
+extern vec2 center;
+extern vec2 dir;
+extern number unit;
+extern number extent;
+
+vec4 effect(vec4 color, Image tex, vec2 uv, vec2 screen) {
+    vec2 p = (snap(center + (uv - 0.5) * 2.0 * extent * unit) - center) / unit;
+    float tall = 1.13 - p.y;            // Over the floor
+    if (tall < 0.0) return vec4(0.0);
+    float x = p.x * dir.x - 0.4 * tall;      // It curls over forward
+    float n = noise(vec2(x * 1.7 + time * 6.0, tall * 1.5 + time * 3.5 + seed)) * 0.65 + noise(vec2(x * 4.0 + time * 9.0, tall * 3.5 + time * 6.0)) * 0.35;
+    float top = x < 0.45 ? 2.25 * exp((x - 0.45) * 0.75) : 2.25 * (1.0 - (x - 0.45) / 0.55);
+    if (elements.y > 0.5) {
+        // Ice stands up in spikes
+        float k = floor(x * 2.4);
+        top *= (0.55 + 0.6 * hash(vec2(k, seed))) * (1.25 - abs(fract(x * 2.4) - 0.5) * 1.5);
+        n *= 0.3;
+    }
+    float v = (top - tall) / 1.25 - n * 0.75;
+    float body = step(0.001, v) * step(-3.2, x);
+    vec3 col = elementColor(0.12 + v * 1.0 + smoothstep(-0.6, 0.5, x) * 0.22, x * 0.22);
+    // Broken floor thrown up in front of it
+    for (int k = 0; k < 5; k++) {
+        float f = fract(time * 2.6 + float(k) * 0.37);
+        float r = hash(vec2(float(k), floor(time * 2.6 + float(k) * 0.37)));
+        vec2 c = abs(vec2(p.x * dir.x - 0.7 - f * (0.5 + r), tall - (0.2 + 4.0 * f * (1.0 - f) * (0.7 + r))));
+        float size = 0.17 * (1.2 - f);
+        if (max(c.x, c.y) < size) { body = 1.0; col = c.y < size * 0.4 ? vec3(0.5, 0.43, 0.42) : vec3(0.27, 0.22, 0.24); }
+    }
+    float halo = floor(pow(clamp(1.0 - length(vec2(x > 0.0 ? x : x * 0.45, tall * 0.7)) / 2.2, 0.0, 1.0), 1.5) * 7.0) / 7.0 * 0.45;
+    return vec4(col * body + (prism > 0.5 ? plainColor(0.5, x * 0.22) : mainColor()) * halo * (1.0 - body), body) * color.a;
+}
+]]
+
+-- A tumbling rock with its element glowing in the cracks and burning off behind it
+local ROCK = [[
+extern vec2 center;
+extern vec2 dir;
+extern number unit;
+extern number extent;
+
+vec4 effect(vec4 color, Image tex, vec2 uv, vec2 screen) {
+    vec2 p = (snap(center + (uv - 0.5) * 2.0 * extent * unit) - center) / unit;
+    vec2 q = vec2(dot(p, dir), dot(p, vec2(-dir.y, dir.x)));
+    float tail = max(0.0, -q.x);
+    float n = noise(vec2(q.x * 1.6 + time * 11.0, q.y * 2.2 + seed));
+    float wide = 1.45 * (1.0 - tail / 3.4);
+    float v = wide <= 0.0 ? 0.0 : 1.0 - length(vec2(max(q.x, 0.0), q.y + (noise(vec2(q.x + time * 7.0, seed)) - 0.5) * tail * 0.6)) / wide - n * (0.2 + tail * 0.3);
+    float body = step(0.001, v);
+    vec3 col = elementColor(0.12 + v * 1.1, 0.0);
+    // The rock turns as it flies
+    float turn = (dir.x < 0.0 ? -1.0 : 1.0) * time * 5.0 + seed;
+    vec2 r = vec2(p.x * cos(turn) + p.y * sin(turn), -p.x * sin(turn) + p.y * cos(turn));
+    float a = atan(r.y, r.x);
+    float edge = 1.12 + 0.13 * sin(a * 3.0 + seed) + 0.1 * sin(a * 5.0 + 2.0);
+    float d = length(r);
+    if (d < edge) {
+        body = 1.0;
+        float light = dot(p, vec2(-0.45, -0.7)) + noise(r * 2.6 + seed) * 0.8;
+        col = light > 0.75 ? vec3(0.45, 0.36, 0.36) : light > 0.25 ? vec3(0.29, 0.22, 0.24) : vec3(0.17, 0.12, 0.15);
+        if (d > edge - 0.14) col = vec3(0.1, 0.06, 0.09);
+        float crack = vein(r * 1.3 + seed);
+        if (crack > 0.86) col = elementColor(crack > 0.94 ? 0.85 : 0.5, 0.0);
+    }
+    float halo = floor(pow(clamp(1.0 - length(vec2(q.x > 0.0 ? q.x : q.x * 0.6, q.y)) / 2.7, 0.0, 1.0), 1.5) * 7.0) / 7.0 * 0.5;
+    return vec4(col * body + mainColor() * halo * (1.0 - body), body) * color.a;
+}
+]]
+
+-- Something rising from the ground: magma about to erupt, the spot lightning is about to hit
+local COLUMN = [[
+extern vec2 center;         // The middle of its foot
+extern vec2 box;            // Width and height in pixels
+extern number power;        // 0 to 1, how far it has come up
+
+vec4 effect(vec4 color, Image tex, vec2 uv, vec2 screen) {
+    vec2 p = snap(center + vec2((uv.x - 0.5) * box.x, (uv.y - 1.0) * box.y)) - center;
+    float x = p.x / (box.x * 0.5);      // -1 to 1
+    float tall = -p.y;
+    float up = tall / box.y;
+    float best = 0.0;
+    vec3 col = vec3(0.0);
+    float light = 0.0;
+    if (elements.w > 0.5) {
+        // Static: it closes in on the middle, and crackles along the floor
+        float jump = floor(time * 16.0) * 5.3 + seed;
+        float wide = 1.0 - 0.75 * power;
+        light = step(abs(x), wide) * (0.1 + 0.22 * power) * (1.0 - up);
+        light += step(abs(abs(x) - wide), PIXEL * 1.2 / box.x) * 0.7 * (1.0 - up);
+        float arc = (vein(vec2(p.x / 15.0, p.y / 24.0) + jump) - 0.9 + 0.05 * power) * 9.0 * step(abs(x), wide) * step(up, 0.4 + 0.55 * noise(vec2(p.x / 5.0, jump)));
+        show(best, col, arc * step(0.25, power), boltColor(0.4 + arc * 0.6));
+        float floor_ = 1.0 - abs(tall - 3.0 - noise(vec2(p.x / 7.0, jump)) * 9.0 * power) / 2.4;
+        show(best, col, floor_ * step(abs(x), 0.98), boltColor(0.45 + floor_ * 0.55));
+    } else {
+        // Tongues of it, higher the further it is
+        float n = noise(vec2(p.x / 9.0 + seed, tall / 13.0 - time * 5.5)) * 0.6 + noise(vec2(p.x / 4.5, tall / 7.0 - time * 9.0)) * 0.4;
+        float lick = 0.55 + 0.75 * noise(vec2(p.x / 10.0 + seed, time * 2.6));
+        float v = power * lick * (1.0 - x * x * 0.95) - up - n * 0.32 * min(1.0, up * 5.0);
+        show(best, col, v, elementColor(0.15 + v * 1.25, up));
+        light = (1.0 - up) * (1.0 - x * x) * power * 0.35;
+    }
+    float body = step(0.001, best);
+    light = floor(light * 9.0 + 0.5) / 9.0;
+    return vec4(col * body + mainColor() * light * (1.0 - body), body) * color.a;
+}
+]]
+
 -- A beam: u of the strip runs along it and v across it, both in pixels
 local BEAM = [[
 extern number halfWidth;    // Of the beam that hits, in pixels
@@ -227,7 +348,7 @@ vec4 effect(vec4 color, Image tex, vec2 uv, vec2 screen) {
     if (dot(elements, vec4(1.0)) < 0.5) {
         float n = noise(vec2(s / 11.0 - time * 14.0 * speed, w * 1.2 + seed));
         float v = 1.25 - a - n * 0.35;
-        show(best, col, v, plainColor(0.15 + v * 0.9));
+        show(best, col, v, plainColor(0.15 + v * 0.9, s / 150.0));
     }
     if (elements.x > 0.5) {
         float n = noise(vec2(s / 9.0 - time * 16.0 * speed, w * 0.9 + seed));
@@ -395,7 +516,7 @@ vec4 effect(vec4 color, Image tex, vec2 uv, vec2 screen) {
     if (dot(elements, vec4(1.0)) < 0.5) {
         float v = 1.0 - abs(d - grown * 0.75) / (0.16 * left + 0.02);
         if (age < 0.35) v = max(v, 1.0 - d / (0.4 * (1.0 - age * 2.5)));
-        show(best, col, v * step(0.25 * age, noise(vec2(around * 14.0, seed))), plainColor(0.3 + v * 0.6 * left));
+        show(best, col, v * step(0.25 * age, noise(vec2(around * 14.0, seed))), plainColor(0.3 + v * 0.6 * left, around));
     }
     if (elements.x > 0.5) {
         // A puff of flame that rises, burns out and leaves smoke
@@ -499,7 +620,7 @@ end
 
 local before = nil      -- The shader that was on, finish puts it back
 
-local function begin(source, elements, look, tint, seed)
+local function begin(source, elements, look, tint, seed, prism)
     -- Switches to a shader with what every one of them needs. The blend is premultiplied: bodies cover what is behind
     -- them and halos add light to it, in one draw
     local shader = shaders[source]
@@ -520,6 +641,7 @@ local function begin(source, elements, look, tint, seed)
     sendList(shader, "shapeA", look[1] or 0, look[2] or 0, look[3] or 0, look[4] or 0)
     sendList(shader, "shapeB", look[5] or 0, look[6] or 0, look[7] or 0)
     sendList(shader, "tint", tint[1], tint[2], tint[3])
+    send(shader, "prism", prism and 1 or 0)
     return shader
 end
 
@@ -544,11 +666,9 @@ function SpellLook.add(total, look)
 end
 
 
-function SpellLook.orb(form, x, y, dirX, dirY, radius, alpha)
-    -- A projectile of a form(its elements, look and color), flying toward dirX, dirY
-    local look = form.look or NO_LOOK
-    local extent = 3.7 * math.max(1, math.min(2.4, 1 + 0.35 * look[1]))
-    local shader = begin(ORB, form.elements, look, form.color, form.lookSeed)
+local function flying(source, form, x, y, dirX, dirY, radius, extent, alpha)
+    -- A square of extent radii around something flying toward dirX, dirY
+    local shader = begin(source, form.elements, form.look, form.color, form.lookSeed, form.prism)
     sendList(shader, "center", x, y)
     sendList(shader, "dir", dirX, dirY)
     send(shader, "unit", radius)
@@ -556,6 +676,44 @@ function SpellLook.orb(form, x, y, dirX, dirY, radius, alpha)
     love.graphics.setColor(1, 1, 1, alpha or 1)
     local half = extent * radius
     love.graphics.draw(pixel, x - half, y - half, 0, half * 2, half * 2)
+    finish()
+end
+
+
+function SpellLook.orb(form, x, y, dirX, dirY, radius, alpha)
+    -- A projectile of a form(its elements, look and color), flying toward dirX, dirY
+    local look = form.look or NO_LOOK
+    flying(ORB, form, x, y, dirX, dirY, radius, 3.7 * math.max(1, math.min(2.4, 1 + 0.35 * look[1])), alpha)
+end
+
+
+function SpellLook.wave(form, x, y, dirX, dirY, radius, alpha)
+    -- One running along the floor
+    flying(WAVE, form, x, y, dirX < 0 and -1 or 1, 0, radius, 3.6, alpha)
+end
+
+
+function SpellLook.rock(form, x, y, dirX, dirY, radius, alpha)
+    flying(ROCK, form, x, y, dirX, dirY, radius, 3.6, alpha)
+end
+
+
+-- A projectile whose spell has a lookKind(a boss's) is drawn as that
+local KINDS = {wave = SpellLook.wave, rock = SpellLook.rock}
+
+function SpellLook.projectile(form, x, y, dirX, dirY, radius)
+    (KINDS[form.lookKind] or SpellLook.orb)(form, x, y, dirX, dirY, radius)
+end
+
+
+function SpellLook.column(form, x, y, width, height, power, alpha)
+    -- Rises from x, y on the floor, power from 0 to 1 is how far it has come
+    local shader = begin(COLUMN, form.elements, nil, form.color, (x * 0.13) % 50)
+    sendList(shader, "center", x, y)
+    sendList(shader, "box", width, height)
+    send(shader, "power", power)
+    love.graphics.setColor(1, 1, 1, alpha or 1)
+    love.graphics.draw(pixel, x - width / 2, y - height, 0, width, height)
     finish()
 end
 
@@ -618,7 +776,7 @@ function SpellLook.beam(form, points, width, alpha)
     strip = strip or love.graphics.newMesh(MOST_POINTS, "strip", "stream")
     strip:setVertices(vertices)
     strip:setDrawRange(1, #vertices)
-    local shader = begin(BEAM, form.elements, form.look, form.color, 0)
+    local shader = begin(BEAM, form.elements, form.look, form.color, form.lookSeed or 0, form.prism)
     send(shader, "halfWidth", halfWidth)
     send(shader, "total", total)
     love.graphics.setColor(1, 1, 1, alpha)

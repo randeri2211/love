@@ -136,6 +136,9 @@ local function colorAt(colors, t)
 end
 
 
+local SpellLook = nil
+local BOLT = {elements = {"Lightning"}, color = {1, 0.9, 0.4}}
+
 function ElementFx.draw()
     love.graphics.push("all")
     love.graphics.setBlendMode("add")
@@ -155,14 +158,10 @@ function ElementFx.draw()
             love.graphics.rectangle("fill", math.floor(p.x - s / 2), math.floor(p.y - s / 2), s, s)
         end
     end
+    SpellLook = SpellLook or require "magic.spellLook"      -- It needs this file, so not before both are loaded
     for i, bolt in ipairs(bolts) do
         local fade = bolt.time / bolt.life
-        love.graphics.setColor(1, 0.9, 0.4, 0.5 * fade)
-        love.graphics.setLineWidth(6 * bolt.width)
-        love.graphics.line(bolt.points)
-        love.graphics.setColor(1, 1, 0.9, fade)
-        love.graphics.setLineWidth(2 * bolt.width)
-        love.graphics.line(bolt.points)
+        SpellLook.beam(BOLT, bolt.points, 4 * bolt.width, fade)
     end
     love.graphics.pop()
 end

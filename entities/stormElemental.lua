@@ -7,6 +7,7 @@ local Levels = require "components.stats.levels"
 local ElementFx = require "magic.elementFx"
 local Popups = require "world_utils.popups"
 local Spell = require "magic.spell"
+local SpellLook = require "magic.spellLook"
 local Weather = require "world_utils.weather"
 
 -- The Storm Elemental(see docs/game-design: Bosses): called in a thunderstorm by a Lightning Rod in its altar(see
@@ -48,6 +49,8 @@ local TRAIL_TIME = 2.2
 local TRAIL_REACH = 0.9 * TILE_SIZE
 local TRAIL_HIT_TIME = 0.5          -- Between two hits of the trail on a player
 local BOLT_FAN = math.rad(16)
+local SPARK = {elements = {"Lightning"}, color = {1, 0.9, 0.35}, lookSeed = 0}      -- What its lightning looks like(see SpellLook)
+local RUSH = {elements = {"Lightning"}, color = {1, 0.9, 0.35}, lookSeed = 7, look = {3, 0, 0, 0, 0, 0, 1}}     -- Around it in a dash
 
 
 function StormElemental:new(x, y)
@@ -193,6 +196,7 @@ function StormElemental:strike()
             ElementFx.bolt(rx, ry, self.body:getWorldCenter())
         else
             Weather.strike(mark.x, mark.y)
+            SpellLook.impact(SPARK.elements, SPARK.color, mark.x, mark.y - 6, STRIKE_WIDTH * 1.2)       -- Shows on every computer
             for j, player in ipairs(Players.alive()) do
                 local px, py = player.body:getWorldCenter()
                 local over = mark.y - (py + player.height / 2)
@@ -415,6 +419,9 @@ function StormElemental:draw()
     local q = quad(self:frame(), 1)
     local tilt = self.state == "stunned" and math.sin(love.timer.getTime() * 18) * 0.06 or 0
     love.graphics.push("all")
+    if self.state == "dash" and self.aimX ~= nil then
+        SpellLook.orb(RUSH, x, y, self.aimX, self.aimY, BODY_W * 0.5)
+    end
     love.graphics.setColor(1, 1, 1, alpha)
     love.graphics.draw(sheet, q, math.floor(x + 0.5), math.floor(y + 0.5), tilt, ART_SCREEN * self.side, ART_SCREEN, w / 2, h / 2)
     if (self.flashTime or 0) > 0 then
@@ -432,38 +439,22 @@ function StormElemental:drawTells()
     if self.dying ~= nil then
         return
     end
-    local time = love.timer.getTime()
-    love.graphics.push("all")
-    love.graphics.setBlendMode("add")
     local near = 1 - math.max(0, math.min(1, self.clock / STRIKE_TELL))
     for i, mark in ipairs(self.marks) do
-        love.graphics.setColor(1, 0.9, 0.35, 0.12 + 0.3 * near)
-        love.graphics.rectangle("fill", mark.x - STRIKE_WIDTH, mark.y - 6, STRIKE_WIDTH * 2, 6)
-        love.graphics.setColor(1, 0.95, 0.6, 0.05 + 0.13 * near)
-        love.graphics.rectangle("fill", mark.x - STRIKE_WIDTH * (1 - near * 0.7), mark.y - STRIKE_TALL * 1.5,
-            STRIKE_WIDTH * 2 * (1 - near * 0.7), STRIKE_TALL * 1.5)
+        SpellLook.column(SPARK, mark.x, mark.y, STRIKE_WIDTH * 2, STRIKE_TALL * 1.5, near)
     end
     local x, y = self.body:getWorldCenter()
     if self.state == "aim" and self.aimX ~= nil then
+        -- The line it will rush down, stronger the closer it is
         local reach = STORM_DASH_SPEED * DASH_TIME
-        love.graphics.setColor(1, 0.9, 0.4, 0.2 + 0.1 * math.sin(time * 30))
-        love.graphics.setLineWidth(BODY_W * 0.6)
-        love.graphics.line(x, y, x + self.aimX * reach, y + self.aimY * reach)
+        local ready = 1 - math.max(0, math.min(1, self.clock / AIM_TIME))
+        SpellLook.beam(SPARK, {x, y, x + self.aimX * reach, y + self.aimY * reach}, BODY_W * (0.12 + 0.2 * ready), 0.35 + 0.5 * ready)
     end
-    love.graphics.setLineWidth(2)
     for i, spark in ipairs(self.trail) do
-        local fade = math.min(1, spark.time / 0.5)
-        love.graphics.setColor(1, 0.9, 0.35, 0.2 * fade)
-        love.graphics.circle("fill", spark.x, spark.y, TRAIL_REACH * 0.8, 16)
-        love.graphics.setColor(1, 1, 0.8, 0.8 * fade)
-        local turn = time * 9 + i * 1.7
-        for k = 0, 2 do
-            local a = math.floor(turn * 2) * 1.3 + k * 2.1
-            love.graphics.line(spark.x, spark.y, spark.x + math.cos(a) * 9, spark.y + math.sin(a) * 9,
-                spark.x + math.cos(a + 0.6) * 20, spark.y + math.sin(a + 0.6) * 20)
-        end
+        SPARK.lookSeed = i * 1.7
+        SpellLook.orb(SPARK, spark.x, spark.y, 0, -1, TRAIL_REACH * 0.42, math.min(1, spark.time / 0.5))
     end
-    love.graphics.pop()
+    SPARK.lookSeed = 0
 end
 
 

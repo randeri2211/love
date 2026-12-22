@@ -2490,6 +2490,29 @@ function Tests.spellLook()
     end
     check("a joined computer is sent the shape", state ~= nil and state.look ~= nil and state.look[1] == 1 and state.lookSeed ~= nil)
 
+    -- Boss attacks: their own bodies, also on a joined computer, and every tell draws
+    local golem = ENTITY_REGISTRY.MagmaGolem:new(cx, cy)
+    golem.wave.cooldownEnd = nil
+    golem:fire(golem.wave, cx, cy - TILE_SIZE * 3, 1, 0)
+    local waved = false
+    for i, entry in ipairs(SpellSync.snapshotFor(caster)) do waved = waved or entry.state.lookKind == "wave" end
+    check("a joined computer is sent a boss's look", waved)
+    golem.vents = {{0, 0}, {TILE_SIZE, 0}, {TILE_SIZE * 2, 0}, {TILE_SIZE * 9, 0}}
+    local storm, unicorn = ENTITY_REGISTRY.StormElemental:new(cx, cy), ENTITY_REGISTRY.Unicorn:new(cx, cy)
+    storm.marks, storm.trail, storm.aimX, storm.aimY = {{x = 0, y = 0}}, {{x = 0, y = 0, time = 1}}, 1, 0
+    local drawn, why = pcall(function()
+        for i, set in ipairs({{golem, "erupt", "erupting", "throw", "cracked"}, {storm, "strikes", "aim", "dash"}, {unicorn, "scrape", "charge"}}) do
+            for k = 2, #set do
+                set[1].state, set[1].clock = set[k], 0.3
+                set[1]:draw() set[1]:drawTells()
+            end
+        end
+        spells:draw()
+    end)
+    check("boss tells draw", drawn, tostring(why))
+    check("drawing leaves the shader and blend as they were", love.graphics.getShader() == nil and love.graphics.getBlendMode() == "alpha")
+    golem:destroy() storm:destroy() unicorn:destroy()
+
     -- One spell's update removing several others
     local list = spells.spells
     spells.spells = {}

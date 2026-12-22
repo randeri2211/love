@@ -401,6 +401,10 @@ Tying elements to forms would remove a choice, a fire laser and a frost laser sh
   Focus a bit of both heat and length, Pierce a sharp tip, Rebound rings, Gravity a dark core, Dig turning chunks, Repel a wave in front.
 - **Every hit has a short impact (Done):** a puff of flame, flying shards, a splat, crawling arcs, a ring for plain spells.
   Looks only: hitboxes and damage dont depend on any of it. Joined computers see the same.
+- **Boss attacks have bodies of their own (Done)** in the same style: a wave curling along the floor, a tumbling molten rock
+  (`lookKind` on a boss's spell), a column rising from the ground, and the Unicorn's magic runs through every color (`prism`).
+  Warnings are drawn over the dark: magma climbing out of the pools, the rock growing over the golem's head, static closing in on
+  the spot of a strike, the line of a dash, light gathering on the horn before a charge. Every lightning bolt is a pixel zigzag.
 - **Done:** resistances per element, blocking `r / (r + 50)` of that element like defense blocks plain damage(below 0 is a weakness).
   Armor blocks plain damage, resistances block element damage(burn and poison ticks, lightning jumps, elemental touches).
   Armor pieces can carry `resist`, enemies `resistances`, an elemental touch(`contactElement`, `contactElements`) hurts and leaves statuses.

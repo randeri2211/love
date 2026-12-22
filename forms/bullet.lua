@@ -209,7 +209,7 @@ function Bullet:draw()
     -- The body of its elements shaped by its runes, or an orb in the spell color
     local x, y = self.body:getWorldCenter()
     local dx, dy = self:getDirection()
-    SpellLook.orb(self, x, y, dx, dy, self.radius)
+    SpellLook.projectile(self, x, y, dx, dy, self.radius)
 end
 
 

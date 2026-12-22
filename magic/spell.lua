@@ -613,6 +613,7 @@ function Spell:spawnVolley(caster, castParams, x, y, dirX, dirY)
             instance.elements = Elements.of(castParams)
             instance.elementParams = instance.elements and Elements.pick(castParams)
             instance.look, instance.lookSeed = castParams.look, love.math.random() * 100     -- See magic/spellLook
+            instance.lookKind, instance.prism = self.lookKind, self.prism      -- A boss's own looks
             instance.glow = castParams.glow     -- Light runes, how bright a light it is(see Form:light)
             -- Sent off by a mana block(its onHit or onExpire), it passes through that block(see Form:isCaster)
             instance.fromBlock = castParams.form.sourceBlock(castParams)

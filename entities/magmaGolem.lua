@@ -3,6 +3,7 @@ local Entity = require "entities.entity"
 local Players = require "entities.players"
 local Movement = require "components.movement"
 local Spell = require "magic.spell"
+local SpellLook = require "magic.spellLook"
 local Statuses = require "magic.statuses"
 local Structures = require "world_utils.structures"
 
@@ -40,6 +41,8 @@ local ERUPT_TIME = 0.6              -- Seconds the pools throw fire
 local ERUPT_VOLLEY = 0.15           -- Between two volleys of it
 local ROCK_SPREAD = 3 * TILE_SIZE   -- How far beside the player the outer two rocks are aimed
 local REST_TIME = {0.9, 1.6}        -- Seconds between attacks
+local THROW_GROW = 0.8              -- Seconds the rock over its head grows before it is thrown
+local MAGMA = {elements = {"Fire"}, color = {1, 0.45, 0.1}, lookSeed = 3}       -- What its fire looks like(see SpellLook)
 
 
 local function spell(form, runes)
@@ -65,6 +68,7 @@ function MagmaGolem:new(x, y)
     golem.wave = spell("Bullet", {"Size", "Size", "Fire", "Damage"})
     golem.rock = spell("Bullet", {"Fire", "Gravity", "Speed", {"OnHit", spell("Area", {"Fire", "Weaken"})}})
     golem.fountain = spell("Bullet", {"Fire", "Gravity"})
+    golem.wave.lookKind, golem.rock.lookKind, golem.fountain.lookKind = "wave", "rock", "rock"        -- See SpellLook.projectile
     golem:setup(BODY_W, BODY_H, 6)
     return golem
 end
@@ -155,6 +159,7 @@ function MagmaGolem:fireWave()
     local y = self:floorY() - self.wave:getParams().radius - 3
     for i, side in ipairs({-1, 1}) do
         self:fire(self.wave, x + side * BODY_W * 0.6, y, side, 0)
+        SpellLook.impact(MAGMA.elements, MAGMA.color, x + side * BODY_W * 0.5, self:floorY() - 8, TILE_SIZE * 1.6)     -- Shows on every computer
     end
 end
 
@@ -335,18 +340,8 @@ function MagmaGolem:draw()
     local alpha = self.dying ~= nil and math.max(0, 1 - self.dying / self.deathTime) or 1
     local q = quad(self:frame(), 1)
     love.graphics.push("all")
-    if self.state == "erupt" or self.state == "erupting" then
-        -- The magma about to throw fire, brighter the closer it is
-        local rising = self.state == "erupting" and 1 or 1 - math.max(0, math.min(1, self.clock / GOLEM_ERUPT_TELL))
-        love.graphics.setBlendMode("add")
-        for i, vent in ipairs(self:findVents()) do
-            for step = 1, 4 do
-                love.graphics.setColor(1, 0.45, 0.1, 0.3 * rising)
-                local tall = TILE_SIZE * 0.4 * step * rising
-                love.graphics.rectangle("fill", vent[1] - TILE_SIZE / 2, vent[2] - tall, TILE_SIZE, tall)
-            end
-        end
-        love.graphics.setBlendMode("alpha")
+    if self:isCracked() and self.dying == nil then
+        SpellLook.column(MAGMA, x, bottom, BODY_W * 1.25, BODY_H * 1.35, 0.8, 0.9)      -- Burning out of its cracks
     end
     love.graphics.setColor(1, 1, 1, alpha)
     love.graphics.draw(sheet, q, math.floor(x + 0.5), bottom, 0, ART_SCREEN * self.side, ART_SCREEN, w / 2, h)
@@ -361,6 +356,31 @@ function MagmaGolem:draw()
         love.graphics.draw(sheet, q, math.floor(x + 0.5), bottom, 0, ART_SCREEN * self.side, ART_SCREEN, w / 2, h)
     end
     love.graphics.pop()
+end
+
+
+function MagmaGolem:drawTells()
+    -- After the light(see Enemies:drawCasting): the magma about to throw fire, higher the closer it is, and the rock
+    -- growing over its head
+    if self.dying ~= nil then
+        return
+    end
+    if self.state == "erupt" or self.state == "erupting" then
+        local erupting = self.state == "erupting"
+        local rising = erupting and 1 or 1 - math.max(0, math.min(1, self.clock / GOLEM_ERUPT_TELL))
+        local vents = self:findVents()
+        for i = 1, #vents, 3 do         -- A pool is three wide
+            local left, right = vents[i], vents[math.min(#vents, i + 2)]
+            SpellLook.column(MAGMA, (left[1] + right[1]) / 2, left[2] + 4, right[1] - left[1] + TILE_SIZE,
+                TILE_SIZE * (erupting and 3.2 or 2), rising)
+        end
+    elseif self.state == "throw" then
+        local grown = 1 - math.max(0, math.min(1, self.clock / THROW_GROW))
+        local x, y = self:castOrigin()
+        if grown > 0.1 then
+            SpellLook.rock(MAGMA, x, y, self.side * 0.3, -0.95, self.rock:getParams().radius * 1.5 * grown)
+        end
+    end
 end
 
 
