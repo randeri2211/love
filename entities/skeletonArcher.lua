@@ -8,6 +8,7 @@ local Levels = require "components.stats.levels"
 -- In range and in sight they raise the bow at the player for SKELETON_AIM_TIME, then shoot an arrow aimed for its arc
 -- (see world_utils/projectiles), too close they back off, too far they walk in
 local SkeletonArcher = Zombie:new()
+SkeletonArcher.voice = "bone"
 registerEntity("SkeletonArcher", SkeletonArcher)
 SkeletonArcher.entityName = "SkeletonArcher"
 SkeletonArcher.skin = "skeleton"
@@ -89,7 +90,7 @@ function SkeletonArcher:update(dt)
     local side = dx > 0 and 1 or -1
     local far = math.abs(dx)
     local headY = y - self.height * 0.3
-    local sees = not foe:isDead() and distance(x, y, px, py) <= SKELETON_SIGHT and map:castRay(x, headY, px, py) == nil
+    local sees = not foe:isDead() and self:notices(dx, py - y) and map:castRay(x, headY, px, py) == nil
         and not Reactions.hides(x, headY, px, py)
     local walking = false
     vx = self.movement.pushX or 0
@@ -117,19 +118,13 @@ function SkeletonArcher:update(dt)
     else
         self.aimTime = nil
         -- Lost sight: walks at the player like a zombie if they are near
-        if far <= SKELETON_SIGHT and math.abs(py - y) <= SKELETON_SIGHT and far > self.width then
+        if (self:notices(dx, py - y) or self:alerted()) and far > self.width then
             self:face(side > 0 and "right" or "left")
             vx, walking = vx + side * self.movement.maxSpeed, true
         end
     end
-    -- A block in front at its feet with room above it gets stepped up with a hop
-    if walking and self.grounded then
-        local step = vx > 0 and 1 or -1
-        local frontX = x + step * (self.width / 2 + 4)
-        local feetY = y + self.height / 2 - 4
-        if map:solidAt(frontX, feetY) and not map:solidAt(frontX, feetY - TILE_SIZE * 2) then
-            vy = -self.movement.jumpHeight
-        end
+    if walking then
+        vy = self:stepUp(vx > 0 and 1 or -1) or vy      -- Jumps up what is in its way
     end
     self.body:setLinearVelocity(vx, vy)
     self:updateAnimation(dt, walking)

@@ -188,7 +188,7 @@ function Map:stampStructures(chunk, cx, cy)
                     elseif entry.guard and not state.cleared then
                         table.insert(self.pendingGuards, {entity = type(entry.guard) == "string" and entry.guard
                             or Structures.guardFor(found, cell.tx * 1000 + cell.ty),
-                            tx = cell.tx, ty = cell.ty, id = found.id, level = state.level})
+                            tx = cell.tx, ty = cell.ty, id = found.id, level = state.level, least = found.def.minLevel})
                     end
                 end
                 chunk[index] = block

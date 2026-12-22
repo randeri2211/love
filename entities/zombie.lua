@@ -18,10 +18,10 @@ Zombie.loot = {{item = "RottenFlesh", chance = 0.6}}     -- Every variant drops 
 -- Where it appears(see placeInBiomes in registry): biome, where("surface" or "cave"), weight against the others there,
 -- group size, and time("day" or "night", any time when left out). Read with rawget, the variants have their own
 Zombie.spawns = {
-    {biome = "Plains", where = "surface", weight = 10, group = {1, 2}},
-    {biome = "Desert", where = "surface", weight = 3, group = {1, 1}},
-    {biome = "Snow", where = "surface", weight = 3, group = {1, 2}},
-    {biome = "Marsh", where = "surface", weight = 3, group = {1, 2}},
+    {biome = "Plains", where = "surface", weight = 10, group = {2, 4}, time = "night"},
+    {biome = "Desert", where = "surface", weight = 3, group = {1, 3}, time = "night"},
+    {biome = "Snow", where = "surface", weight = 3, group = {1, 3}, time = "night"},
+    {biome = "Marsh", where = "surface", weight = 3, group = {1, 3}, time = "night"},
     {biome = "Caves", where = "cave", weight = 6, group = {1, 2}},
     {biome = "Deep", where = "cave", weight = 4, group = {2, 3}},
 }
@@ -81,7 +81,7 @@ function Zombie:new(x, y)
     zombie.hpBar.baseRegen = 0
     zombie.contactDamage = ZOMBIE_CONTACT_DAMAGE    -- Hurts the player by touching them(see Player:checkContactDamage)
     -- Stronger the further from spawn and the deeper it is, its points spread by its build(see components/stats/levels)
-    Levels.setLevel(zombie, Levels.forPosition(x, y), self.build)
+    Levels.setLevel(zombie, Levels.roll(Levels.forPosition(x, y)), self.build)
     zombie.direction = "right"
     zombie.walkTime = 0     -- Drives the arm sway
 
@@ -215,6 +215,7 @@ function Zombie:setBody()
         fixture:setCategory(ENEMY_CATEGORY)
         fixture:setGroupIndex(-ENEMY_CATEGORY)
         fixture:setRestitution(0)
+        fixture:setFriction(0)          -- Walking into a wall in the air would hold it there
         fixture:setUserData(self)       -- Contacts and queries find the zombie straight from its fixtures
         self.fixtures[i] = fixture
     end
@@ -398,7 +399,8 @@ function Zombie:update(dt)
     local side = dx > 0 and 1 or -1
 
     -- Shambles toward the player once it is close enough to notice them
-    local chasing = math.abs(dx) <= ZOMBIE_SIGHT and math.abs(py - y) <= ZOMBIE_SIGHT and math.abs(dx) > self.width / 2
+    local near = self:notices(dx, py - y)
+    local chasing = (near or self:alerted()) and math.abs(dx) > self.width / 2
     vx = self.movement.pushX or 0
     -- It stands still while it builds a cast circle, turned toward the player
     if self.casting ~= nil then
@@ -406,14 +408,7 @@ function Zombie:update(dt)
     elseif chasing then
         self:face(side > 0 and "right" or "left")
         vx = vx + side * self.movement.maxSpeed
-        -- A block in front at its feet with room above it gets stepped up with a hop
-        if self.grounded then
-            local frontX = x + side * (self.width / 2 + 4)
-            local feetY = y + self.height / 2 - 4
-            if map:solidAt(frontX, feetY) and not map:solidAt(frontX, feetY - TILE_SIZE * 2) then
-                vy = -self.movement.jumpHeight
-            end
-        end
+        vy = self:stepUp(side) or vy        -- Jumps up what is in its way
     end
     self.body:setLinearVelocity(vx, vy)
 
@@ -495,15 +490,15 @@ end
 -- and leave them weak to its opposite. drop is a shard of their element on top of the rotten flesh(the elemental
 -- charms are made from them, see items/trinkets)
 local VARIANTS = {
-    {name = "ScorchedZombie", skin = "zombie_scorched", hp = 36, element = "Fire", touch = {Fire = 0.75}, resistances = {Fire = 50, Frost = -50},
+    {name = "ScorchedZombie", skin = "zombie_scorched", hp = 50, element = "Fire", touch = {Fire = 0.75}, resistances = {Fire = 50, Frost = -50},
         drop = {item = "Cinder", chance = 0.35},
-        spawns = {{biome = "Desert", where = "surface", weight = 8, group = {1, 2}}, {biome = "Deep", where = "cave", weight = 4, group = {1, 2}}}},
-    {name = "FrostbittenZombie", skin = "zombie_frostbitten", hp = 36, element = "Frost", touch = {Frost = 1}, resistances = {Frost = 50, Fire = -50},
+        spawns = {{biome = "Desert", where = "surface", weight = 8, group = {2, 3}, time = "night"}, {biome = "Deep", where = "cave", weight = 4, group = {1, 2}}}},
+    {name = "FrostbittenZombie", skin = "zombie_frostbitten", hp = 50, element = "Frost", touch = {Frost = 1}, resistances = {Frost = 50, Fire = -50},
         drop = {item = "RimeShard", chance = 0.35},
-        spawns = {{biome = "Snow", where = "surface", weight = 8, group = {1, 3}}, {biome = "Deep", where = "cave", weight = 4, group = {1, 2}}}},
-    {name = "RottingZombie", skin = "zombie_rotting", hp = 30, element = "Poison", touch = {Poison = 1}, resistances = {Poison = 50, Fire = -25},
+        spawns = {{biome = "Snow", where = "surface", weight = 8, group = {2, 3}, time = "night"}, {biome = "Deep", where = "cave", weight = 4, group = {1, 2}}}},
+    {name = "RottingZombie", skin = "zombie_rotting", hp = 42, element = "Poison", touch = {Poison = 1}, resistances = {Poison = 50, Fire = -25},
         drop = {item = "BlightShard", chance = 0.35},
-        spawns = {{biome = "Marsh", where = "surface", weight = 7, group = {1, 2}}, {biome = "Caves", where = "cave", weight = 8, group = {1, 2}}, {biome = "Deep", where = "cave", weight = 6, group = {2, 3}}}},
+        spawns = {{biome = "Marsh", where = "surface", weight = 7, group = {2, 3}, time = "night"}, {biome = "Caves", where = "cave", weight = 8, group = {1, 2}}, {biome = "Deep", where = "cave", weight = 6, group = {2, 3}}}},
 }
 for i, variant in ipairs(VARIANTS) do
     local class = Zombie:new()

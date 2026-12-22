@@ -1,6 +1,7 @@
 local Form = require "forms.form"
 local SpellLook = require "magic.spellLook"
 local ManaNetwork = require "world_utils.manaNetwork"
+local Sound = require "world_utils.sound"
 
 local Laser = Form:new()
 
@@ -297,6 +298,7 @@ function Laser:draw()
     if self.points == nil or #self.points < 4 then
         return
     end
+    Sound.loop("laser", Sound.heard(self.points[1], self.points[2]))
     SpellLook.beam(self, self.points, self.width, math.max(0, self.lifetime / self.duration))
 end
 

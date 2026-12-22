@@ -13,7 +13,7 @@ function SandstoneBlock:new(x, y, width, height)
     block.name = "Sandstone"
     block.tile = "sandstone"
     block.damageThreshold = 8
-    block.hpBar = HPBar(8, 8, 0)
+    block.hpBar = HPBar(20, 20, 0)
 
     return block
 end

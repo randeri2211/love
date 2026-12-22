@@ -3,11 +3,13 @@ local Entity = require "entities.entity"
 local Movement = require "components.movement"
 local Biomes = require "world_utils.biomes"
 local Levels = require "components.stats.levels"
+local Sound = require "world_utils.sound"
 
 -- Slimes: blobs that sit, then hop at the player, hurting them by touch. Big ones split into two medium ones when
 -- they die, medium into two small ones(SLIME_SIZES), so a group of them is what Area spells and Split shots are for
 -- Their color comes from the biome they appear in(green, sand in the desert, pale in the snow)
 local Slime = Enemy:new()
+Slime.voice = "slime"
 Slime.loot = {}         -- By size below(see Slime.LOOT)
 
 -- What each size drops: gel, and rarely a Slime Core(see items/wandParts), a big slime splits into two medium ones
@@ -63,7 +65,7 @@ function Slime:new(x, y)
     local biome = Biomes.surface(math.floor(x / TILE_SIZE), map.seed, map.settings)
     slime.color = COLORS[biome.name] or COLORS.default
     slime.row = ROWS[biome.name] or ROWS.default     -- Its row on the slime sheet
-    Levels.setLevel(slime, Levels.forPosition(x, y), self.build)
+    Levels.setLevel(slime, Levels.roll(Levels.forPosition(x, y)), self.build)
 
     slime.body:setFixedRotation(true)
     slime.body:setSleepingAllowed(false)
@@ -106,7 +108,7 @@ function Slime:update(dt)
         -- Sits still between hops, then squashes and jumps at the player when it can see them
         vx = self.movement.pushX or 0
         self.hopWait = self.hopWait - dt
-        local near = math.abs(px - x) <= SLIME_SIGHT and math.abs(py - y) <= SLIME_SIGHT
+        local near = self:notices(px - x, py - y) or self:alerted()
         if self.hopWait <= SQUASH_TIME and near then
             self.squash = math.min(1, 1 - self.hopWait / SQUASH_TIME)
         end
@@ -117,6 +119,7 @@ function Slime:update(dt)
                 local side = px > x and 1 or -1
                 vx = side * self.movement.maxSpeed
                 vy = -self.movement.jumpHeight
+                Sound.at("slimeHop", x, y)
             end
         end
         self.body:setLinearVelocity(vx, vy)
@@ -157,7 +160,7 @@ function Slime:updateDying(dt)
                 Levels.setLevel(child, self.level, child.build)
                 child.color = self.color
                 child.row = self.row
-                child.spawned = self.spawned
+                child.spawned, child.hours = self.spawned, self.hours
                 child.body:setLinearVelocity(side * SPLIT_PUSH, -SPLIT_PUSH)
                 child.lastHitTime = spells.time     -- Awake right away
                 map.enemies:addEnemy(child)
@@ -225,22 +228,22 @@ end
 -- groups, big ones rarely
 Slime.SPAWNS = {
     small = {
-        {biome = "Plains", where = "surface", weight = 4, group = {2, 3}},
-        {biome = "Desert", where = "surface", weight = 3, group = {2, 3}},
-        {biome = "Snow", where = "surface", weight = 3, group = {2, 3}},
-        {biome = "Marsh", where = "surface", weight = 5, group = {2, 3}},
+        {biome = "Plains", where = "surface", weight = 4, group = {2, 3}, time = "day"},
+        {biome = "Desert", where = "surface", weight = 3, group = {2, 3}, time = "day"},
+        {biome = "Snow", where = "surface", weight = 3, group = {2, 3}, time = "day"},
+        {biome = "Marsh", where = "surface", weight = 5, group = {2, 3}, time = "day"},
     },
     medium = {
-        {biome = "Plains", where = "surface", weight = 5, group = {1, 2}},
-        {biome = "Desert", where = "surface", weight = 4, group = {1, 2}},
-        {biome = "Snow", where = "surface", weight = 3, group = {1, 2}},
-        {biome = "Marsh", where = "surface", weight = 5, group = {1, 2}},
+        {biome = "Plains", where = "surface", weight = 5, group = {1, 2}, time = "day"},
+        {biome = "Desert", where = "surface", weight = 4, group = {1, 2}, time = "day"},
+        {biome = "Snow", where = "surface", weight = 3, group = {1, 2}, time = "day"},
+        {biome = "Marsh", where = "surface", weight = 5, group = {1, 2}, time = "day"},
     },
     big = {
-        {biome = "Plains", where = "surface", weight = 2, group = {1, 1}},
-        {biome = "Desert", where = "surface", weight = 2, group = {1, 1}},
-        {biome = "Snow", where = "surface", weight = 1, group = {1, 1}},
-        {biome = "Marsh", where = "surface", weight = 3, group = {1, 1}},
+        {biome = "Plains", where = "surface", weight = 2, group = {1, 1}, time = "day"},
+        {biome = "Desert", where = "surface", weight = 2, group = {1, 1}, time = "day"},
+        {biome = "Snow", where = "surface", weight = 1, group = {1, 1}, time = "day"},
+        {biome = "Marsh", where = "surface", weight = 3, group = {1, 1}, time = "day"},
     },
 }
 Slime.NAMES = {big = "BigSlime", medium = "Slime", small = "SmallSlime"}

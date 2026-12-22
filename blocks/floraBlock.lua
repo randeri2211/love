@@ -8,6 +8,7 @@ local WorldClock = require "world_utils.worldClock"
 -- Trees and plants(see world_utils/flora): scenery you walk through, spells and dropped items pass through them too
 -- They cant be hit, they come down when the ground block they grow on breaks, every part dropping its item
 local FloraBlock = Block:new()
+FloraBlock.sound = "Wood"
 FloraBlock.solid = false
 FloraBlock.noItem = true    -- Not placeable, they drop materials instead(see items/materials)
 

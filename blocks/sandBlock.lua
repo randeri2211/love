@@ -2,6 +2,7 @@ local Block = require "blocks.block"
 local HPBar = require "components.hpBar"
 
 local SandBlock = Block:new()
+SandBlock.sound = "Dirt"
 registerBlock("Sand", SandBlock)
 
 function SandBlock:new(x, y, width, height)
@@ -13,7 +14,7 @@ function SandBlock:new(x, y, width, height)
     block.name = "Sand"
     block.tile = "sand"
     block.damageThreshold = 1
-    block.hpBar = HPBar(4, 4, 0)
+    block.hpBar = HPBar(10, 10, 0)
 
     return block
 end

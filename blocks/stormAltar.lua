@@ -6,6 +6,7 @@ local HPBar = require "components.hpBar"
 local ElementFx = require "magic.elementFx"
 local Popups = require "world_utils.popups"
 local Weather = require "world_utils.weather"
+local Sound = require "world_utils.sound"
 
 -- What calls the Storm Elemental(see entities/stormElemental): a Lightning Rod standing on an Arcanite Stone, with one
 -- on each side of its foot and one under each of those(the rod is 3 tiles high):
@@ -35,7 +36,7 @@ function ArcaniteStone:new(x, y, width, height)
     block.name = "ArcaniteStone"
     block.tile = "stone" .. block:variant(3)     -- Stone, with light in its cracks(see drawGlow)
     block.damageThreshold = 30      -- A Gold Core takes it back
-    block.hpBar = HPBar(14, 14, 0)
+    block.hpBar = HPBar(35, 35, 0)
     return block
 end
 
@@ -146,6 +147,7 @@ function LightningRod:update(dt)
         local boss = ENTITY_REGISTRY.StormElemental:new(x, y - 7 * TILE_SIZE)
         boss.altarX, boss.altarY = x, self.y + self.height
         map.enemies:addEnemy(boss)
+        Sound.at("bossWake", x, y, {reach = 2})
     end
 end
 

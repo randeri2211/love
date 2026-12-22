@@ -1,6 +1,7 @@
 local Items = require "items.items"
 local Players = require "entities.players"
 local Inventories = require "items.inventories"
+local Sound = require "world_utils.sound"
 
 -- Items lying in the world: they pop out of broken blocks, fall and rest on the ground,
 -- fly to the nearest player that has room when one comes near and go into its inventory on touch(whoever reaches it first)
@@ -87,6 +88,9 @@ function Drops:collect(drop, who)
     who = who or Players.localPlayer
     local left = Inventories.addStack(who.inventory, drop)
     local taken = drop.count - left
+    if taken > 0 then
+        Sound.to(who, "pickup")
+    end
     if taken > 0 and who == Players.localPlayer then
         -- Pickups of the same item close together show as one line
         local last = self.pickups[#self.pickups]

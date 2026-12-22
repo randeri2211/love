@@ -6,6 +6,7 @@ local Knowledge = require "magic.knowledge"
 local Levels = require "components.stats.levels"
 local Biomes = require "world_utils.biomes"
 local Popups = require "world_utils.popups"
+local Sound = require "world_utils.sound"
 
 -- A wall with a rune carved into it: reading it(the interact key) adds the rune to the grimoire(see magic/knowledge)
 -- A boss lair's teaches that boss's rune. A mage tower's(towerId) teaches every reader one rune they dont know yet, once,
@@ -111,6 +112,7 @@ function GlyphWall:interact(who)
             who.knowledge.read[self.towerId] = rune
         end
         local x, y = who.body:getWorldCenter()
+        Sound.to(who, "learn")
         Popups.add("Learned " .. rune, x, y - PLAYER_HEIGHT, RUNE_REGISTRY[rune].color)     -- Shows on every computer
         if shown then
             uihandler:toast("You learned the " .. rune .. " rune", RUNE_REGISTRY[rune].color)

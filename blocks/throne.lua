@@ -2,6 +2,7 @@ local Block = require "blocks.block"
 local HPBar = require "components.hpBar"
 local Players = require "entities.players"
 local Structures = require "world_utils.structures"
+local Sound = require "world_utils.sound"
 
 -- The throne of a boss that waits in its lair instead of being summoned(the Knight Lord, see structures/knightCastle):
 -- the boss sits on it until every guard is dead and a player comes within LORD_WAKE tiles, then it stands up and the way in is
@@ -90,6 +91,7 @@ function Throne:wake()
     local state = map.structures[self.lairId]
     boss.guardLevel = state and state.level
     map.enemies:addEnemy(boss)
+    Sound.at("bossWake", self.x, self.y, {reach = 2})
     boss:update(0)
     if uihandler ~= nil then
         uihandler:toast("The " .. (class.displayName or self.boss) .. " stands up", BOSS_COLOR)

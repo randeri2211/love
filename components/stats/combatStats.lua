@@ -61,6 +61,10 @@ local function combatStats(entity)
     entity.movement.baseMaxSpeed = entity.movement.baseMaxSpeed or BASE_MOVE_SPEED
     entity.movement.baseJumpHeight = entity.movement.baseJumpHeight or BASE_JUMP_HEIGHT
 
+    -- A creature with a level is tougher and hits harder with every one(see Enemy.scales)
+    local past = entity.scales and (entity.level or 1) - 1 or 0
+    combatStats.touchScale = combatStats.touchScale * (1 + ENEMY_LEVEL_HIT * past)
+
     -- Remember hp and mana percentages so changing the max keeps the same ratio
     local hpPercent = entity.hpBar.currentHP / entity.hpBar.maxHP
     local manaPercent = entity.manaBar.currentMana / entity.manaBar.maxMana
@@ -101,6 +105,7 @@ local function combatStats(entity)
     -- Constitution
     local constitutionMaxHPModifier = CONSTITUTION_HP
     entity.hpBar.maxHP = entity.hpBar.baseMaxHP + constitutionMaxHPModifier * stats.constitution + (bonus.hp or 0)
+    entity.hpBar.maxHP = entity.hpBar.maxHP * (1 + ENEMY_LEVEL_HP * past)
     entity.hpBar.regen = entity.hpBar.baseRegen + CONSTITUTION_HP_REGEN * stats.constitution + (bonus.hpRegen or 0)
 
     -- Shields(see items/offHands): a chance to block a whole hit, and a tome's mana shield(see Player:updateShield)
@@ -132,6 +137,7 @@ local function combatStats(entity)
     combatStats.maxComplexity = combatStats.maxComplexity + casting.complexity
     entity.manaBar.manaRegen = math.max(0, entity.manaBar.manaRegen + casting.manaRegen)  -- Gear can lower it(Siphon Focus), never below 0
     combatStats.spellDamage = combatStats.magicDamage * combatStats.tool.damage
+        * (entity.scales and ENEMY_SPELL_DAMAGE * (1 + ENEMY_LEVEL_SPELL * past) or 1)
     combatStats.spellCooldown = (1 - combatStats.cooldownReduction) * combatStats.tool.cooldown * casting.cooldown
     combatStats.spellManaCost = combatStats.tool.manaCost * casting.manaCost
 

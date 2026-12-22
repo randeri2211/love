@@ -21,7 +21,7 @@ function ScribesDesk:new(x, y, width, height)
 
     block.name = "ScribesDesk"
     block.damageThreshold = 1
-    block.hpBar = HPBar(6, 6, 0)
+    block.hpBar = HPBar(15, 15, 0)
     block.slot = false      -- The Blank Scrolls in it
     if image == nil then
         image = artImage(ART_FOLDER .. "machines/scribesDesk.png")

@@ -1,5 +1,6 @@
 local Generator = require "world_utils.generator"
 local Players = require "entities.players"
+local Sound = require "world_utils.sound"
 
 -- Experience and levels(see docs/game-design: Early game): the player earns XP, a level up gives stat points to spend,
 -- enemies get the points a player of their level would have, spread by their build(fixed weights per enemy type)
@@ -28,6 +29,7 @@ function Levels.gain(entity, amount)
         entity.xp = entity.xp - Levels.xpToNext(entity.level)
         entity.level = entity.level + 1
         entity.statPoints = entity.statPoints + STAT_POINTS_PER_LEVEL
+        Sound.to(entity, "levelUp")
         if entity == Players.localPlayer and uihandler ~= nil then     -- Only this computer's player gets the message
             uihandler:toast(string.format("Level %d, %d stat points to spend", entity.level, entity.statPoints), LEVEL_COLOR)
         end
@@ -60,6 +62,31 @@ function Levels.forPosition(x, y)
 end
 
 
+function Levels.range(level, least)
+    -- The lowest and highest level of an enemy where the level is this one, never under least(a structure's minLevel)
+    local spread = math.max(1, math.floor(level * LEVEL_SPREAD + 0.5))
+    return math.max(least or 1, level - spread), math.min(MAX_LEVEL, level + spread)
+end
+
+
+function Levels.roll(level, least)
+    -- A new enemy's own level, any in the range as likely
+    return love.math.random(Levels.range(level, least))
+end
+
+
+function Levels.place(enemy, level, least)
+    -- An enemy put somewhere with a level of its own(a structure, the night): one in the range, and gear for it
+    if enemy.build == nil then
+        return
+    end
+    Levels.setLevel(enemy, Levels.roll(level, least), enemy.build)
+    if enemy.rollGear ~= nil then
+        enemy:rollGear()        -- Gear for that level, not the one of where it stands
+    end
+end
+
+
 function Levels.setLevel(entity, level, build)
     -- Gives an enemy its level and the points of that level, spread by build({stat = weight}) like a player would
     -- Whole points go by the weights, the ones left over to the stats with the biggest remainders
@@ -69,9 +96,10 @@ function Levels.setLevel(entity, level, build)
     for i, stat in ipairs(Levels.STATS) do
         total = total + (build[stat] or 0)
     end
-    if total <= 0 or points <= 0 then
+    if total <= 0 then
         return
     end
+    -- Level 1 has none, an enemy that rolled a higher one when it was made gives them back
     local given, rest = 0, {}
     for i, stat in ipairs(Levels.STATS) do
         local share = points * (build[stat] or 0) / total

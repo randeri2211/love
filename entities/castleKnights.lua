@@ -5,6 +5,7 @@ local Humanoid = require "animations.humanoid"
 local Players = require "entities.players"
 local Popups = require "world_utils.popups"
 local Lance = require "animations.lance"
+local Sound = require "world_utils.sound"
 
 -- The zombie knights of a castle(see structures/knightCastle), in full iron armor and fighting in pairs:
 --   ShieldKnight: walks in front behind a raised shield that stops most of a hit coming at it(see shielded). It turns
@@ -18,6 +19,7 @@ local ARM_BONES = {"right_hand", "left_hand", "right_forearm", "left_forearm"}
 local Knight = Zombie:new()
 Knight.xpReward = KNIGHT_XP
 Knight.loot = {{item = "RottenFlesh", chance = 0.5}, {item = "IronBar", chance = 0.25}}
+Knight.climb = 1            -- Too heavy for more in all that iron
 Knight.spawns = nil         -- Only where a structure puts them
 Knight.wears = {set = "Iron", chance = 1, drop = KNIGHT_ARMOR_DROP}
 Knight.build = {constitution = 4, strength = 4, swiftness = 1}
@@ -111,7 +113,7 @@ function Knight:update(dt)
     local px, py = foe.body:getWorldCenter()
     local vx, vy = self.body:getLinearVelocity()
     local headY = y - self.height * 0.3
-    local sees = not foe:isDead() and distance(x, y, px, py) <= KNIGHT_SIGHT and map:castRay(x, headY, px, py) == nil
+    local sees = not foe:isDead() and self:notices(px - x, py - y) and map:castRay(x, headY, px, py) == nil
     local hurt = self.lastHitTime ~= nil and spells.time - self.lastHitTime < 0.5
     self.alert = (sees or hurt) and KNIGHT_ALERT or math.max(0, self.alert - dt)
     self.clock = math.max(0, self.clock - dt)
@@ -123,13 +125,8 @@ function Knight:update(dt)
     else
         move = self:fight(foe, px - x, py - y, sees, dt)
     end
-    -- A block in front at its feet with room above it gets stepped up with a hop
-    if move ~= 0 and self.grounded then
-        local frontX = x + (move > 0 and 1 or -1) * (self.width / 2 + 4)
-        local feetY = y + self.height / 2 - 4
-        if map:solidAt(frontX, feetY) and not map:solidAt(frontX, feetY - TILE_SIZE * 2) then
-            vy = -self.movement.jumpHeight
-        end
+    if move ~= 0 then
+        vy = self:stepUp(move > 0 and 1 or -1) or vy        -- Jumps up what is in its way
     end
     self.body:setLinearVelocity((self.movement.pushX or 0) + move * self.movement.maxSpeed, vy)
     self:updateAnimation(dt, move ~= 0)
@@ -182,6 +179,7 @@ function ShieldKnight:fight(foe, dx, dy, sees, dt)
             -- Its touch is the bash while it lunges(see Player:checkContactDamage)
             self.contactDamage = KNIGHT_BASH_DAMAGE
             self:setState("bash", KNIGHT_BASH_TIME)
+            Sound.at("swing", self.body:getX(), self.body:getY())
         end
         return 0
     elseif self.state == "bash" then
@@ -211,6 +209,7 @@ function ShieldKnight:damage(damage, power, kind, source, wayX, wayY)
         if spells.time >= (self.blockedAt or -1) + 0.5 then      -- Not for every hit of a held laser
             self.blockedAt = spells.time
             local x, y = self.body:getWorldCenter()
+            Sound.at("block", x, y)
             Popups.add("Blocked", x, y - self.height * 0.6, BLOCK_COLOR)
         end
     end
@@ -352,6 +351,7 @@ function LanceKnight:fight(foe, dx, dy, sees, dt)
         elseif self.clock <= 0 then
             self.struck = {}
             self:setState("thrust", LANCE_TIME + LANCE_HOLD)
+            Sound.at("swing", self.body:getX(), self.body:getY())
         end
         return 0
     elseif self.state == "thrust" then

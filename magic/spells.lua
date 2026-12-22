@@ -2,6 +2,7 @@ local MagicCircle = require "magic.magicCircle"
 local ElementFx = require "magic.elementFx"
 local Reactions = require "magic.reactions"
 local SpellLook = require "magic.spellLook"
+local Sound = require "world_utils.sound"
 
 local Spells = {}
 
@@ -94,6 +95,8 @@ function Spells:addCircle(spell, x, y, dirX, dirY, built, caster)
     if self.onCircle ~= nil then
         self.onCircle(spell, x, y, dirX, dirY, built, caster)
     end
+    local core = "cast" .. tostring(spell.core)
+    Sound.near(Sound.path(core) and core or "castBullet", x, y)
     for i, circle in ipairs(self.circles) do
         if circle.spell == spell then
             circle.x = x + dirX * CAST_CIRCLE_OFFSET

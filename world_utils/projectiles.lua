@@ -2,6 +2,7 @@
 -- They are moved by hand instead of by physics: every frame an arrow falls a little and checks the path it covered
 -- for a solid block(it sticks in it for a while, a mana block takes the hit and fires back) or a player(plain damage)
 local Players = require "entities.players"
+local Sound = require "world_utils.sound"
 local Projectiles = {}
 
 
@@ -17,6 +18,7 @@ end
 function Projectiles:shoot(owner, x, y, vx, vy, damage)
     -- An arrow from owner(who it doesnt hit), flying at vx, vy
     table.insert(self.list, {owner = owner, x = x, y = y, vx = vx, vy = vy, damage = damage, life = 6})
+    Sound.at("bow", x, y)
 end
 
 

@@ -1,9 +1,11 @@
 local HPBar = require "components.hpBar"
 local Flora = require "world_utils.flora"
+local Sound = require "world_utils.sound"
 local Block = {}
 registerBlock("Block",Block)
 Block.abstract = true   -- The base of every block, not a block of its own(read with rawget so block types dont inherit it)
 Block.solid = true      -- Trees and plants are not(see blocks/floraBlock), the map treats them as air for hitboxes and rays
+Block.sound = "Stone"   -- What it sounds like when dug and broken: break<sound>(see world_utils/sound)
 
 function Block:new(x, y, width, height)
     -- Block Variables
@@ -102,6 +104,9 @@ function Block:damage(dmg, power, source)
         end
         self.hpBar.currentHP = self.hpBar.currentHP - dmg
         map:blockChanged(self.mx, self.my)      -- Its cracks show on every computer(see network/blockSync)
+        if self.hpBar.currentHP > 0 then
+            Sound.at("break" .. self.sound, self.x, self.y, {volume = 0.35, pitch = 1.5})
+        end
         if self.hpBar.currentHP <= 0 then
             self:breakApart()
         end
@@ -120,6 +125,7 @@ end
 
 function Block:breakApart()
     -- Broken by damage: the block goes and its item pops out of where it was
+    Sound.at("break" .. self.sound, self.x, self.y)
     local item = self:dropItem()
     if item ~= nil then
         map.drops:spawn(item, 1, self.x + self.width / 2, self.y + self.height / 2)

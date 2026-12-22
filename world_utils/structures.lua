@@ -4,6 +4,7 @@ local Biomes = require "world_utils.biomes"
 local Levels = require "components.stats.levels"
 local Inventories = require "items.inventories"
 local Popups = require "world_utils.popups"
+local Sound = require "world_utils.sound"
 
 -- Structures placed by world generation(see docs/game-design: Early game), from the structures folder(registerStructure)
 -- Every type has its own grid of cells along the world: the seed decides if a cell has one and where in the cell,
@@ -358,6 +359,7 @@ function Structures.sealDoors(id)
             local seal = map:newBlock("LairSeal", x, y)
             seal.lairId = id
             map:set(x, y, seal)
+            Sound.at("gate", seal.x, seal.y)
         end
     end
 end
@@ -606,6 +608,7 @@ function Structures.guardDied(enemy, killer)
         -- The boss is still up there, its guards only open the gate to it
         if state.killed == state.guards and enemy.body ~= nil then
             local x, y = enemy.body:getWorldCenter()
+            Sound.at("gate", x, y)
             Popups.add("The gate opens", x, y - PLAYER_HEIGHT, BOSS_COLOR)      -- Shows on every computer
         end
         return
@@ -688,7 +691,7 @@ end
 
 function Structures.spawnGuards()
     -- Guards queued while chunks were made(bodies cant be made inside a physics step), spawned at their spot
-    -- They keep the structure's level and are saved like any enemy, never despawned
+    -- Each has a level of its own around the structure's(see Levels.roll) and is saved like any enemy, never despawned
     local queue = map.pendingGuards
     map.pendingGuards = {}
     for i, guard in ipairs(queue) do
@@ -697,12 +700,7 @@ function Structures.spawnGuards()
             local x = (guard.tx + 0.5) * TILE_SIZE
             local y = (guard.ty + 1) * TILE_SIZE - PLAYER_HEIGHT / 2 - 2
             local enemy = class:new(x, y)
-            if enemy.build ~= nil then
-                Levels.setLevel(enemy, guard.level, enemy.build)
-                if enemy.rollGear ~= nil then
-                    enemy:rollGear()        -- Gear for that level, not the one of where it stands
-                end
-            end
+            Levels.place(enemy, guard.level, guard.least)
             enemy.structureId = guard.id
             map.enemies:addEnemy(enemy)
             enemy:update(0)     -- Its animation is set up before it is first drawn(enemies already updated this frame)

@@ -14,6 +14,8 @@ local Controls = require "ui.controls"
 local PixelFont = require "ui.pixelFont"
 local Spellbooks = require "magic.spellbooks"
 local Chat = require "ui.chat"
+local Sound = require "world_utils.sound"
+local Volume = require "ui.volume"
 
 local UIHandler = {}
 
@@ -95,7 +97,7 @@ end
 function UIHandler:pauseMenu()
     -- Escape menu in a world: resume, save, load the last save or quit
     local w, h = love.graphics.getDimensions()
-    local ww, wh = 260, 300
+    local ww, wh = 260, 340
     local buttonW = ww - 40
 
     Slab.BeginWindow("PauseMenu", {
@@ -133,6 +135,8 @@ function UIHandler:pauseMenu()
             if Slab.Button("Controls", {W = buttonW}) then
                 self:toggleControls()
             end
+            Volume.row()
+            Volume.backgroundRow()
             if Slab.Button("Main menu", {W = buttonW}) then
                 self:openQuitConfirm(true)
             end
@@ -233,6 +237,7 @@ function UIHandler:openStation(block)
     if self.showQuitConfirm or self.showPauseMenu or self.spellEditor ~= nil then
         return
     end
+    Sound.ui("open")
     if self.characterScreen == nil then
         self.characterScreen = CharacterScreen:new(Players.localPlayer, block)
     else

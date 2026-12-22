@@ -23,6 +23,7 @@ mods/myMod/
   structures/   registerStructure(...)
   items/        registerItem(...), registerArmorSet(...)
   art/          pictures, laid out like the game's art (assets/art32)
+  sounds/       sound effects, by name (see Sounds)
 ```
 
 - **Load order:** kind by kind. All the game's blocks load, then every mod's blocks, then the game's entities, then every
@@ -74,6 +75,15 @@ the game's `assets/art32`. So a mod can restyle anything the game draws:
   A name the game already has is drawn over the game's picture. Any size is stretched to a tile.
 - `art/skins/`, `art/armor/<set>.png`, `art/creatures/`, `art/machines/`, `art/backgrounds/<folder>/`: by name, like
   the game's.
+
+## Sounds
+
+Sounds are `.wav` or `.ogg` files found by name, in the mods' `sounds/` folders first (the last mod to load wins), then
+in the game's `assets/sounds`. A file with a game sound's name replaces it. One channel files are heard from their side.
+
+- `sound = "Glass"` on a block plays `breakGlass` when it is dug and broken. `voice = "crab"` on an entity plays
+  `crabHurt` and `crabDie`. A spell form plays `cast<Rune>`, an element's impact `hit<Element>`.
+- `require("world_utils.sound").at(name, x, y)` plays one in the world for every player near it.
 
 ## When something goes wrong
 

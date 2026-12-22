@@ -17,7 +17,7 @@ function MossStone:new(x, y, width, height)
     block.name = "MossStone"
     block.tile = "mossStone"
     block.damageThreshold = 12      -- Like stone
-    block.hpBar = HPBar(8, 8, 0)
+    block.hpBar = HPBar(20, 20, 0)
 
     return block
 end

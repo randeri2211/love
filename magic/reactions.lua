@@ -2,6 +2,7 @@ local ElementFx = require "magic.elementFx"
 local SpellLook = require "magic.spellLook"
 local Players = require "entities.players"
 local Popups = require "world_utils.popups"
+local Sound = require "world_utils.sound"
 
 -- Element reactions(see docs/game-design: After the elementals): an element landing on a creature that still has another
 -- one's status uses that status up and sets something off. The element that lands is used up too, so the next reaction
@@ -202,6 +203,7 @@ end
 
 -- Steam
 function Reactions.cloud(x, y, r)
+    Sound.near("steam", x, y)
     table.insert(clouds, {x = x, y = y, r = r, time = STEAM_TIME, seed = love.math.random() * 100})
     if Reactions.onCloud ~= nil then
         Reactions.onCloud(x, y, r)

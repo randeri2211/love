@@ -533,6 +533,12 @@ structures placed by world generation.
 - **Enemy levels:** from the horizontal distance to spawn and the depth, like ores get better deeper down.
   An enemy follows the player's rules: its level gives it the stat points a player of that level would have,
   spread by a fixed **build** per enemy type, so its stats scale everything (HP, touch, speed, spell damage, mana, cast speed).
+- **A range, not one level:** where an area or structure is level 10, its enemies are 6 to 14, any as likely
+  (`Levels.roll`, `LEVEL_SPREAD`, at least one level either way). Never under a structure's `minLevel`. Loot and XP for
+  clearing still go by the structure's own level.
+- **On top of the stat points** (after a level 1 player cleared a level 10 fortress with bare hands) every level past 1
+  gives an enemy +12% health, +10% to touches, arrows and lances, +3% to spells (`ENEMY_LEVEL_*`, `Enemy.scales`). Bosses
+  keep their own numbers. An enemy that is hit comes after its player from any distance. `--balance` has a guards table.
 - **Done (phase 1)** (`components/stats/levels`): XP to the next level is `100 x level^2` (100, 400, 900, 1600..., was `level^1.5`: about 61 same-level zombie kills to
   level 5 felt too fast, now about 100),
   3 stat points a level, spent with the + on the character screen, an XP bar under mana, enemies show their level.
@@ -543,8 +549,18 @@ structures placed by world generation.
   each have a role, Intelligence damage per mana, Wisdom a bigger bar for each fight, Concentration refilling it.
 - **Done (phase 2)**, in the open world:
   - **Slimes** (`entities/slime`): big, medium and small, all three spawn; a big one splits into two medium, a medium into
-    two small (the halves keep its level). They sit, squash and hop at the player. Surface by day and night,
+    two small (the halves keep its level). They sit, squash and hop at the player. Surface by day,
     colored by the biome (green, sand in the desert, pale in the snow).
+  - **Beetles** (`entities/beetle`): the easy creature of the day. They wander, run at a player they notice, and a hit
+    throws them on their back for 1.2s, where they hurt nobody. 22 health, 5 damage, half drop a Plant Fiber.
+  - **Sight:** every regular enemy goes after a player on the same screen as it (`ENEMY_SIGHT`, `Enemy:notices`). Archers,
+    bats and castle knights also need a clear line to them.
+  - **Day and night on the surface:** slimes and beetles by day (no beetles in the marsh, its bog hides them), up to 6
+    around a player. Zombies (every kind) and skeleton archers only at night: a group every 20s, up to 10 at once, from a
+    level range at least one higher (`NIGHT_*`). They **hunt**: they come for the player from off the screen
+    (`enemy.hunts`), the first after about half a minute, and jump up walls to 3 blocks high (`ENEMY_CLIMB`). One that gets
+    no closer for 20s is replaced once it is off the screen. Whoever's half of the day is over leaves once it is off the
+    screen. Caves are the same at any hour.
   - **Cave bats** (`entities/bat`): fly at the player in a wavy line, bite, fly off for a moment and swoop again. Caves only.
   - **Skeleton archers** (`entities/skeletonArcher`): the zombie body with a skeleton skin, keep 5 to 11 tiles away,
     draw a bow and shoot arrows aimed for their arc. Surface at night and in caves. Each one wears every Bone armor
@@ -608,6 +624,8 @@ it, and small air pockets in the rock.
 - Biomes set it in `caves`: `startDepth`, `hubChance`, `hubSize`, `tunnelWidth`, `tendrils`, `entranceChance`, `pockets`.
   Surface biomes have hubs of 7.5 to 13 tiles (desert 6 to 10.5) and entrances (plains and snow 45%, desert 30% of the hubs
   within 80 tiles of the surface), the underground layer 9 to 16, the deep layer 12 to 21.
+- Trees and plants only grow on ground: a column where a cave opens to the surface stays bare (`isBare` in
+  `world_utils/generator`), like a pool.
 - Worlds made before the network (no `caves` setting, `CAVES_VERSION`) keep their noise caves, so explored and unexplored
   land still meet cleanly.
 
@@ -729,8 +747,9 @@ same code that applies the player's stats.
   its own, so enemies, drops, arrows and spells in it move and collide; **nothing spawns there** (the spawner stays
   around the player, and spawned enemies far from the player still despawn). Blocks with an `update` are ticked near the player
   or in a running chunk, which is how machines (a furnace) will keep working. The **minimap** (M, `ui/minimap`) shows the blocks
-  around the player, a pixel a tile in the average color of each tile's art (ores in their nugget color), only from
-  loaded chunks. Two options: the **chunk grid**, and the **anchor chunks** (the chunks kept running, with the anchors'
+  around the player, a pixel a tile in the average color of each tile's art (ores in their nugget color). It shows
+  **only what the player saw lit on the screen** (`world_utils/explored`), as it looked last, so digging in the dark or
+  standing over a vein gives nothing away. Saved for the world's owner, a joined player's lasts until they leave. Two options: the **chunk grid**, and the **anchor chunks** (the chunks kept running, with the anchors'
   mana a second), which also outlines them in the world.
 - **Done (step 4)** (`blocks/manaBlock`, `forms/blockForm`): a mana block within 5 tiles of a network node is a consumer.
   A timed one's timer is kept full while the network pays its upkeep, **about 0.067 mana a second** (the price of the time
@@ -772,7 +791,7 @@ A new player's first hours, walked through the code as it is (with the testing s
    snow, sandstone, not stone.
 2. **Wood:** trees for wood, 10 makes a Woodworking Station by hand, torches from wood.
 3. **First wand:** rod, Wooden Core, Wooden Mote and the Arcane Table, about 38 wood. Dig cap 15 opens stone and copper.
-4. **Night 1:** zombies, slimes, skeleton archers. Kills give only XP, death sends the player back to world spawn.
+4. **Night 1:** zombies and skeleton archers, more and stronger than anything by day. Kills give only XP, death sends the player back to world spawn.
 5. **Day 2:** 20 stone and 4 wood make a Forge, copper from 20 deep, smelted with wood. Copper armor, a Copper Core
    (cap 21) opens deepstone and iron.
 6. **Day 3+:** iron armor, the Iron Core (gold), and the whole mana network unlocks (the battery is 8 iron).
@@ -1086,6 +1105,19 @@ the daylight get darker, and lightning far away lights them up (`STORM_FLASH`, 0
 Development: key N or the Stream Deck's `weather` command changes it. The host's weather counts for everyone.
 
 ---
+
+### Sound effects (Done, placeholder sounds)
+- One file per sound in `assets/sounds`, found by name(`world_utils/sound.lua`), a mod's `sounds/` folder goes first.
+  They are made by `tools/soundart/makeSounds.py`, which never writes over a file that is there unless it is named.
+- Heard for: casts by form, impacts by element, digging and breaking by material(a block's `sound`), creatures and
+  players hurt and killed(their `voice`), jumps, arrows, blocked hits, bosses waking and casting, gates, thunder, rain,
+  pickups, crafting, placing, levels, learned glyphs, opening a chest or station, menu clicks.
+- Loud within 6 tiles, gone at 30, from the side it happens on. Rain fades with depth, snow is silent.
+- Multiplayer: `Sound.at` on the host reaches every player near it, `Sound.to` only one. What each computer already
+  shows by itself(impacts, circles, bolts) plays there with `Sound.near`, so nothing is heard twice.
+- The volume is in the pause menu and the controls screen, with "Mute in background"(on by default: silent while another
+  window is in front). Both are kept in `settings` next to the saves.
+- Not there yet: music, footsteps, and sounds of its own for each boss.
 
 ## Build order (proposed)
 

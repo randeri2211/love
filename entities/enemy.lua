@@ -11,6 +11,8 @@ Enemy.loot = {}
 Enemy.resistances = nil
 Enemy.contactElement = nil
 Enemy.contactElements = nil
+Enemy.climb = ENEMY_CLIMB   -- Blocks high it can jump up
+Enemy.scales = true         -- Its level makes it tougher and hit harder past its stat points(see CombatStats), not a boss
 
 function Enemy:new(x, y)
     -- Enemy Attributes
@@ -123,6 +125,42 @@ function Enemy:destroy()
     Entity.destroy(self)
     map:releaseHitboxes(self)
     map.enemies:removeEnemy(self)
+end
+
+
+function Enemy:stepUp(side)
+    -- The jump(an upward speed) to get on top of what is in front of its feet on that side(1 right, -1 left): stronger the
+    -- higher it is, up to climb blocks. nil with nothing in the way, a wall too high or no room for it on top
+    local x, y = self.body:getWorldCenter()
+    local frontX, feetY = x + side * (self.width / 2 + 4), y + self.height / 2 - 4
+    if not self.grounded or not map:solidAt(frontX, feetY) then
+        return nil
+    end
+    for high = 1, self.climb do
+        if not map:solidAt(frontX, feetY - TILE_SIZE * high) and not map:solidAt(frontX, feetY - TILE_SIZE * (high + 1)) then
+            if high == 1 then
+                return -self.movement.jumpHeight
+            end
+            -- Bog doesnt hold it back here, or it would never get out of a pool with a high bank
+            local rise = 2 * GRAVITY * math.max(0.1, self:gravityScale()) * (high + 0.6) * TILE_SIZE
+            return -math.max(self.movement.jumpHeight, math.sqrt(rise))
+        end
+    end
+    return nil
+end
+
+
+function Enemy:notices(dx, dy)
+    -- True when a player this far away is close enough to go after(on the screen with it, see ENEMY_SIGHT)
+    -- Walls dont matter here, the ones that need a clear line check it themselves
+    -- One of the night hunts: it knows where the player is from anywhere(see Spawner.tryAt)
+    return self.hunts == true or (math.abs(dx) <= ENEMY_SIGHT[1] and math.abs(dy) <= ENEMY_SIGHT[2])
+end
+
+
+function Enemy:alerted()
+    -- Hit a moment ago, so it goes after its player from any distance instead of standing there being shot
+    return self.lastHitTime ~= nil and spells.time - self.lastHitTime < ENEMY_AWAKE_TIME
 end
 
 

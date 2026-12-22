@@ -1,5 +1,6 @@
 local Inventories = require "items.inventories"
 local Items = require "items.items"
+local Sound = require "world_utils.sound"
 
 -- Crafting from the recipe list(RECIPE_REGISTRY, filled from the recipes written on the items, see addRecipes)
 -- A recipe is {output, count, inputs = {{item = name or group = name, count}...}, station, tier, category},
@@ -179,6 +180,7 @@ function Crafting.craft(player, recipe, times)
         local x, y = player.body:getWorldCenter()
         map.drops:spawn(recipe.output, left, x, y, false)
     end
+    Sound.to(player, "craft")
     return times
 end
 

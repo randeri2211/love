@@ -1,10 +1,11 @@
 local Slab = require "libraries.Slab"
+local Volume = require "ui.volume"
 
 -- The controls screen(CONTROLS_KEY, and a button on the main menu and the pause menu)
 -- Every key comes from keys.lua, so changing a key there changes this screen too
 local Controls = {}
 
-local WINDOW_W, WINDOW_H = 900, 700   -- Slab splits the columns evenly, so each description gets half
+local WINDOW_W, WINDOW_H = 900, 712   -- Slab splits the columns evenly, so each description gets half
 local SECTION_COLOR = {0.75, 0.65, 1, 1}
 local KEY_COLOR = {1, 0.9, 0.55, 1}
 local HINT_COLOR = {0.7, 0.7, 0.8, 1}
@@ -92,6 +93,10 @@ function Controls.window(onClose)
         Slab.NewLine()
         Slab.Text("Spells with the Dig rune break blocks, that is how you mine.", {Color = HINT_COLOR})
         Slab.NewLine()
+        Volume.row()
+        Slab.SameLine({Pad = 24})
+        Volume.backgroundRow()
+        Slab.SameLine({Pad = 24})
         if Slab.Button("Close") then
             onClose()
         end

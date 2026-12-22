@@ -9,6 +9,7 @@ local Popups = require "world_utils.popups"
 local Spell = require "magic.spell"
 local SpellLook = require "magic.spellLook"
 local Weather = require "world_utils.weather"
+local Sound = require "world_utils.sound"
 
 -- The Storm Elemental(see docs/game-design: Bosses): called in a thunderstorm by a Lightning Rod in its altar(see
 -- blocks/stormAltar), it has no lair, the rod's spot is the middle of its arena. It holds the storm until the fight ends
@@ -396,6 +397,7 @@ function StormElemental:die()
         if self.fighters[player.name] and Knowledge.discover(player.knowledge, self.teaches, "From the Storm Elemental") then
             Levels.gain(player, RUNE_XP)
             local x, y = player.body:getWorldCenter()
+            Sound.to(player, "learn")
             Popups.add("Learned " .. self.teaches, x, y - PLAYER_HEIGHT, color)      -- Shows on every computer
             if uihandler ~= nil and player == Players.localPlayer then
                 uihandler:toast("You learned the " .. self.teaches .. " rune", color)

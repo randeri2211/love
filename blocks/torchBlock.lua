@@ -7,6 +7,7 @@ local Inventories = require "items.inventories"
 -- Placed against a solid block like any block, it falls off when nothing holds it any more(see Block:breakApart)
 -- Spells pass through it, interacting picks it back up
 local TorchBlock = Block:new()
+TorchBlock.sound = "Wood"
 TorchBlock.solid = false
 TorchBlock.needsSupport = true
 TorchBlock.light = TORCH_LIGHT

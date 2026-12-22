@@ -101,7 +101,7 @@ local function hash(seed, i, salt)
 end
 
 
-local function treeSpot(cell, seed, settings, biomeAt, surfaceRow, isPool)
+local function treeSpot(cell, seed, settings, biomeAt, surfaceRow, isBare)
     -- The tree of a spot: {column, ground row, species, height, rand}, or false when nothing grows there
     if cacheSeed ~= seed or cacheSettings ~= settings or cacheSize > 4096 then
         cache, cacheSeed, cacheSettings, cacheSize = {}, seed, settings, 0
@@ -113,7 +113,7 @@ local function treeSpot(cell, seed, settings, biomeAt, surfaceRow, isPool)
     spot = false
     local column = cell * TREE_CELL + TREE_EDGE + math.floor(hash(seed, cell, 1) * (TREE_CELL - TREE_EDGE * 2))
     local flora = biomeAt(column).flora
-    if flora ~= nil and flora.tree ~= nil and hash(seed, cell, 2) < flora.treeChance and not isPool(column) then
+    if flora ~= nil and flora.tree ~= nil and hash(seed, cell, 2) < flora.treeChance and not isBare(column) then
         local species = Flora.SPECIES[flora.tree]
         local low, high = species.height[1], species.height[2]
         spot = {
@@ -130,14 +130,15 @@ local function treeSpot(cell, seed, settings, biomeAt, surfaceRow, isPool)
 end
 
 
-function Flora.tile(tx, ty, surface, seed, settings, biomeAt, surfaceRow, isPool)
+function Flora.tile(tx, ty, surface, seed, settings, biomeAt, surfaceRow, isBare)
     -- Block name of a tree or plant in an air tile above the ground, nil for none
-    -- surface is the ground row of this column, biomeAt, surfaceRow and isPool(nothing grows on a pool) come from the generator
+    -- surface is the ground row of this column, biomeAt, surfaceRow and isBare(no ground to grow on: a pool,
+    -- or a cave opening to the surface) come from the generator
     if surface - ty > MAX_REACH then
         return nil
     end
     for cell = math.floor((tx - TREE_EDGE) / TREE_CELL), math.floor((tx + TREE_EDGE) / TREE_CELL) do
-        local tree = treeSpot(cell, seed, settings, biomeAt, surfaceRow, isPool)
+        local tree = treeSpot(cell, seed, settings, biomeAt, surfaceRow, isBare)
         if tree then
             local dx = tx - tree.column
             local up = tree.ground - 1 - ty
@@ -153,7 +154,7 @@ function Flora.tile(tx, ty, surface, seed, settings, biomeAt, surfaceRow, isPool
     -- Small plants sit right on the ground
     if ty == surface - 1 then
         local flora = biomeAt(tx).flora
-        if flora ~= nil and flora.plant ~= nil and hash(seed, tx, 5) < flora.plantChance and not isPool(tx) then
+        if flora ~= nil and flora.plant ~= nil and hash(seed, tx, 5) < flora.plantChance and not isBare(tx) then
             local species = Flora.SPECIES[flora.plant]
             return species.rare ~= nil and hash(seed, tx, 6) < species.rareChance and species.rare or species.trunk
         end

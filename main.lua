@@ -14,6 +14,7 @@ local Background = require "world_utils.background"
 local WorldClock = require "world_utils.worldClock"
 local Weather = require "world_utils.weather"
 local Lighting = require "world_utils.lighting"
+local Explored = require "world_utils.explored"
 local Structures = require "world_utils.structures"
 local Building = require "world_utils.building"
 local Spawner = require "world_utils.spawner"
@@ -30,6 +31,7 @@ local Scrolls = require "items.scrolls"
 local LeyLines = require "world_utils.leyLines"
 local OreSight = require "world_utils.oreSight"
 local Popups = require "world_utils.popups"
+local Sound = require "world_utils.sound"
 local Humanoid = require "animations.humanoid"
 local Players = require "entities.players"
 local Net = require "network.net"
@@ -99,6 +101,7 @@ function love.load(args)
     initVars()
 
     fpsTimer = love.timer.getTime()
+    Sound.loadSettings()
 
     uihandler = UIHandler:new()
 
@@ -248,6 +251,7 @@ end
 
 
 function love.update(dt)
+    Sound.update(dt)
     Net.update()        -- What arrived from the other computers, before the game uses it
     PortForward.update()    -- Whether the router opened the host's port(see network/portForward)
     if SERVER then
@@ -350,6 +354,7 @@ function love.draw()
             Weather.draw(camX, camY, Lighting.skyFloor)     -- Rain and snow, dark at night like the rest
             Lighting.update()
             Lighting.draw()
+            Explored.update()      -- What is lit on the screen goes on the map(see world_utils/explored)
         game_cam:detach()
         love.graphics.setCanvas()
         love.graphics.push("all")

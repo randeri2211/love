@@ -9,6 +9,7 @@ local Reactions = require "magic.reactions"
 local Spell = require "magic.spell"
 local Spells = require "magic.spells"
 local binser = require "libraries.binser.binser"
+local Sound = require "world_utils.sound"
 
 -- Spells, cast circles and popups on every computer(see docs/multiplayer-network.md, step 6)
 -- Only the host runs spells: they hit, dig, burn and cast their children there. A few times a second it tells each
@@ -27,6 +28,8 @@ local popupQueue = {}       -- Host: popups shown this step
 local boltQueue = {}        -- Host: lightning bolts of this step
 local cloudQueue = {}       -- Host: steam of this step(see magic/reactions)
 local impactQueue = {}      -- Host: hits of this step, only their look
+local soundQueue = {}       -- Host: sounds of this step(see world_utils/sound)
+local MAX_SOUNDS = 16       -- Most of them sent in a step
 local MAX_IMPACTS = 24      -- Most of them sent in a step, more than that is a blur anyway
 local spellIds = setmetatable({}, {__mode = "k"})     -- Host: spell -> {id, data, version} so data goes once
 local sentSpells = {}       -- Host: peer -> {["id:version"] = true}
@@ -178,6 +181,21 @@ local function onImpact(elements, color, x, y, size)
 end
 
 
+local function onSound(name, x, y, options, who)
+    -- who is set for a sound only that player hears. The same sound twice in a step at one place is one
+    if Net.role ~= "host" or #soundQueue >= MAX_SOUNDS then
+        return
+    end
+    for i, each in ipairs(soundQueue) do
+        if each.n == name and each.who == who and (who ~= nil or distance(each.x, each.y, x, y) < 4 * TILE_SIZE) then
+            return
+        end
+    end
+    options = options or {}
+    table.insert(soundQueue, {n = name, x = x, y = y, v = options.volume, p = options.pitch, r = options.reach, who = who})
+end
+
+
 local function onCloud(x, y, r)
     if Net.role == "host" then
         table.insert(cloudQueue, {x, y, r})
@@ -188,7 +206,7 @@ end
 function SpellSync.hostStep(dt)
     -- The circles and popups of this step to whoever is near them, and a snapshot of the spells now and then
     local remotes = WorldSync.remotes()
-    if #castQueue > 0 or #popupQueue > 0 or #boltQueue > 0 or #cloudQueue > 0 or #impactQueue > 0 then
+    if #castQueue > 0 or #popupQueue > 0 or #boltQueue > 0 or #cloudQueue > 0 or #impactQueue > 0 or #soundQueue > 0 then
         for peer, viewer in pairs(remotes) do
             local sent = sentSpells[peer] or {}
             sentSpells[peer] = sent
@@ -222,6 +240,17 @@ function SpellSync.hostStep(dt)
                     table.insert(impacts, impact)
                 end
             end
+            local sounds = {}
+            for i, sound in ipairs(soundQueue) do
+                if sound.who == viewer then
+                    table.insert(sounds, {n = sound.n})
+                elseif sound.who == nil and near(sound.x, sound.y, viewer) then
+                    table.insert(sounds, {n = sound.n, x = math.floor(sound.x), y = math.floor(sound.y), v = sound.v, p = sound.p, r = sound.r})
+                end
+            end
+            if #sounds > 0 then
+                Net.send(peer, {type = "sounds", list = sounds}, true)      -- A lost one is no harm
+            end
             if #impacts > 0 then
                 Net.send(peer, {type = "impacts", list = impacts}, true)     -- Only a look, a lost one is no harm
             end
@@ -229,7 +258,7 @@ function SpellSync.hostStep(dt)
                 Net.send(peer, {type = "casts", casts = casts, popups = popups, bolts = bolts, clouds = clouds})      -- Reliable, an event
             end
         end
-        castQueue, popupQueue, boltQueue, cloudQueue, impactQueue = {}, {}, {}, {}, {}
+        castQueue, popupQueue, boltQueue, cloudQueue, impactQueue, soundQueue = {}, {}, {}, {}, {}, {}
     end
 
     sinceSnapshot = sinceSnapshot + dt
@@ -328,6 +357,27 @@ function SpellSync.applyImpacts(message)
 end
 
 
+function SpellSync.applySounds(message)
+    for i, sound in ipairs(type(message.list) == "table" and message.list or {}) do
+        -- Only a plain name, it becomes a file path
+        if type(sound.n) == "string" and sound.n:match("^%w+$") then
+            local x, y = tonumber(sound.x), tonumber(sound.y)
+            if x and y then
+                Sound.near(sound.n, x, y, {volume = tonumber(sound.v), pitch = tonumber(sound.p), reach = tonumber(sound.r)})
+            else
+                Sound.ui(sound.n)
+            end
+        end
+    end
+end
+
+
+Net.on("sounds", function(message)
+    if Net.role == "client" and game_state == IN_WORLD_STATE then
+        SpellSync.applySounds(message)
+    end
+end)
+
 Net.on("impacts", function(message)
     if Net.role == "client" and game_state == IN_WORLD_STATE then
         SpellSync.applyImpacts(message)
@@ -349,7 +399,7 @@ end)
 
 function SpellSync.reset()
     sinceSnapshot, snapshots, lastSnapshot = 0, 0, 0
-    castQueue, popupQueue, boltQueue, cloudQueue, impactQueue, sentSpells, knownSpells = {}, {}, {}, {}, {}, {}, {}
+    castQueue, popupQueue, boltQueue, cloudQueue, impactQueue, soundQueue, sentSpells, knownSpells = {}, {}, {}, {}, {}, {}, {}, {}
 end
 
 -- Every world's spells tell this about their circles, the popups about their words
@@ -357,6 +407,7 @@ Spells.onCircle = onCircle
 Popups.onAdd = onPopup
 ElementFx.onBolt = onBolt
 SpellLook.onImpact = onImpact
+Sound.onPlay = onSound
 Reactions.onCloud = onCloud
 
 Net.onStop(function() SpellSync.reset() end)

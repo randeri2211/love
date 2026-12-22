@@ -4,6 +4,7 @@
 -- A spell with several elements shows them all, whichever is strongest at a pixel. One with none has the color of its runes
 -- Forms call these from their draw, so a joined computer draws the same thing for its ghosts(see network/spellSync)
 local ElementFx = require "magic.elementFx"
+local Sound = require "world_utils.sound"
 
 local SpellLook = {}
 
@@ -808,6 +809,10 @@ function SpellLook.impact(elements, color, x, y, size)
     -- size is half the box it fills, in pixels
     if SpellLook.onImpact ~= nil then
         SpellLook.onImpact(elements, color, x, y, size)
+    end
+    Sound.near("hit" .. (elements and elements[1] or ""), x, y)
+    if size >= SLAM_SOUND_SIZE then
+        Sound.near("slam", x, y)
     end
     if #impacts >= MAX_IMPACTS then
         table.remove(impacts, 1)

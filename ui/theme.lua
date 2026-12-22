@@ -1,6 +1,7 @@
 local Slab = require "libraries.Slab"
 local SlabCursor = require "libraries.Slab.Internal.Core.Cursor"
 local PixelFont = require "ui.pixelFont"
+local Sound = require "world_utils.sound"
 
 -- The look of every menu and window: deep indigo panels with violet titles, cyan and gold for magic
 -- Theme.apply colors the Slab windows, Theme.panel and Theme.button draw the custom menu screens in the same colors
@@ -113,7 +114,11 @@ end
 
 
 function Theme.clicked(button)
-    return Theme.hovered(button) and Slab.IsMouseClicked(1)
+    if Theme.hovered(button) and Slab.IsMouseClicked(1) then
+        Sound.ui("click")
+        return true
+    end
+    return false
 end
 
 

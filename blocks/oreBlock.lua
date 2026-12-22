@@ -11,27 +11,27 @@ local OreBlock = Block:new()
 -- place in the biome's ores: the first wins where two would both be, and it seeds the ore's noise, so changing it
 -- moves the ore in saved worlds
 local ORES = {
-    {name = "CopperOre", color = {0.85, 0.5, 0.25, 1}, host = "stone", threshold = 14, hp = 12, generates = {
+    {name = "CopperOre", color = {0.85, 0.5, 0.25, 1}, host = "stone", threshold = 14, hp = 30, generates = {
         {biome = "Plains", order = 1, minDepth = ORE_START_DEPTH, threshold = ORE_THRESHOLD},
         {biome = "Desert", order = 1, minDepth = ORE_START_DEPTH, threshold = 0.77},
         {biome = "Snow", order = 2, minDepth = 25, threshold = 0.8},
         {biome = "Marsh", order = 2, minDepth = 20, threshold = 0.79},
         {biome = "Caves", order = 1, minDepth = 0, threshold = 0.74},
     }},
-    {name = "IronOre", color = {0.82, 0.74, 0.68, 1}, host = "stone", threshold = 20, hp = 14, generates = {
+    {name = "IronOre", color = {0.82, 0.74, 0.68, 1}, host = "stone", threshold = 20, hp = 35, generates = {
         {biome = "Plains", order = 2, minDepth = 28, threshold = 0.79},
         {biome = "Snow", order = 1, minDepth = ORE_START_DEPTH, threshold = ORE_THRESHOLD},
         {biome = "Marsh", order = 1, minDepth = ORE_START_DEPTH, threshold = 0.77},
         {biome = "Caves", order = 2, minDepth = 0, threshold = 0.77},
     }},
-    {name = "GoldOre", color = {1, 0.82, 0.25, 1}, host = "stone", threshold = 25, hp = 15, generates = {
+    {name = "GoldOre", color = {1, 0.82, 0.25, 1}, host = "stone", threshold = 25, hp = 38, generates = {
         {biome = "Desert", order = 2, minDepth = 30, threshold = 0.8},
         {biome = "Caves", order = 3, minDepth = 0, threshold = 0.83},
     }},
-    {name = "DeepGoldOre", color = {1, 0.82, 0.25, 1}, host = "deepstone", threshold = 30, hp = 18, generates = {
+    {name = "DeepGoldOre", color = {1, 0.82, 0.25, 1}, host = "deepstone", threshold = 30, hp = 45, generates = {
         {biome = "Deep", order = 1, minDepth = 0, threshold = 0.75},
     }},
-    {name = "ArcaniteOre", color = {0.4, 0.85, 1, 1}, host = "deepstone", threshold = 35, hp = 20, light = ARCANITE_LIGHT,
+    {name = "ArcaniteOre", color = {0.4, 0.85, 1, 1}, host = "deepstone", threshold = 35, hp = 50, light = ARCANITE_LIGHT,
         generates = {
             {biome = "Deep", order = 2, minDepth = 0, threshold = 0.8},
         }},

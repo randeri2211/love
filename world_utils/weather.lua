@@ -1,6 +1,8 @@
 local WorldClock = require "world_utils.worldClock"
 local Biomes = require "world_utils.biomes"
 local ElementFx = require "magic.elementFx"
+local Sound = require "world_utils.sound"
+local Players = require "entities.players"
 
 -- Rain, snowfall and thunderstorms over the open world
 -- The weather of a day comes from the world seed and the day(Weather.scheduled), so nothing about it is saved: two of
@@ -197,8 +199,26 @@ function Weather.starShade()
 end
 
 
+function Weather.rainSound()
+    -- As loud as the rain over the player is strong, quieter deeper underground. Snow falls without a sound
+    local listener = Players.localPlayer
+    if listener == nil or listener.body == nil then
+        return
+    end
+    local x, y = listener.body:getWorldCenter()
+    local tx, ty = math.floor(x / TILE_SIZE), math.floor(y / TILE_SIZE)
+    local kind, strength, biome = Weather.at(tx)
+    if kind == nil or biome == nil or (biome.precipitation or "rain") ~= "rain" then
+        return
+    end
+    local under = ty - require("world_utils.generator").surfaceRow(tx, map.seed, map.settings)
+    Sound.loop("rain", strength * math.max(0, 1 - math.max(0, under) / RAIN_SOUND_DEPTH))
+end
+
+
 function Weather.updateLook(dt)
-    -- Every computer: lightning far away lights the sky now and then in a storm
+    -- Every computer: the sound of rain, and lightning far away lights the sky now and then in a storm
+    Weather.rainSound()
     if ElementFx.skyFlash ~= nil then
         ElementFx.skyFlash = ElementFx.skyFlash > 0.01 and ElementFx.skyFlash * math.exp(-dt * 5) or nil
     end

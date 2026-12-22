@@ -14,6 +14,7 @@ local HOTBAR_CELL = 44
 local OVERHEAD_W = TILE_SIZE * 1.4  -- Hp bar over enemies
 local OVERHEAD_H = 5
 local OVERHEAD_GAP = 6              -- Pixels above the head
+local LEVEL_SCALE = 0.75            -- Of the level over an enemy, against the normal font
 
 -- Colors
 local BG_COLOR = {0.06, 0.07, 0.11, 0.85}
@@ -124,12 +125,16 @@ function Hud:drawOverhead(x, top)
         self:drawBar("hp", x - OVERHEAD_W / 2, y, nil, hpBar.currentHP, hpBar.maxHP, HP_COLOR, nil, OVERHEAD_W, OVERHEAD_H)
         y = y - OVERHEAD_H
     end
-    -- Its level, small above the bars
+    -- Its level above the bars, with a shadow so it shows on a bright sky
     if entity.level ~= nil then
         local text = "Lv " .. entity.level
         local font = love.graphics.getFont()
+        local tx = math.floor(x - font:getWidth(text) * LEVEL_SCALE / 2)
+        local ty = math.floor(y - font:getHeight() * LEVEL_SCALE - 2)
+        love.graphics.setColor(0, 0, 0, 0.7)
+        love.graphics.print(text, tx + 1, ty + 1, 0, LEVEL_SCALE, LEVEL_SCALE)
         love.graphics.setColor(TEXT_COLOR)
-        love.graphics.print(text, math.floor(x - font:getWidth(text) / 4), math.floor(y - font:getHeight() / 2 - 2), 0, 0.5, 0.5)
+        love.graphics.print(text, tx, ty, 0, LEVEL_SCALE, LEVEL_SCALE)
     end
     love.graphics.pop()
 end

@@ -9,9 +9,9 @@ local StructureBlock = Block:new()
 
 -- Blocks by name: tile, hardness(damageThreshold), hp, and the campfire's own values
 local BLOCKS = {
-    {name = "StoneBricks", tile = "stoneBricks", threshold = 22, hp = 14},
-    {name = "CrackedStoneBricks", tile = "crackedStoneBricks", threshold = 12, hp = 8},
-    {name = "Planks", tile = "planks", threshold = 5, hp = 6},
+    {name = "StoneBricks", tile = "stoneBricks", threshold = 22, hp = 35},
+    {name = "CrackedStoneBricks", tile = "crackedStoneBricks", threshold = 12, hp = 20},
+    {name = "Planks", tile = "planks", threshold = 5, hp = 15, sound = "Wood"},
     {name = "Campfire", tile = "campfire", threshold = math.huge, hp = 1, solid = false, light = CAMPFIRE_LIGHT},
     {name = "LairStone", tile = "lairStone", threshold = math.huge, hp = 1, noItem = true},
     {name = "LairBasalt", tile = "lairBasalt", threshold = math.huge, hp = 1, noItem = true},      -- The golem's lair
@@ -56,6 +56,7 @@ for i, info in ipairs(BLOCKS) do
     local class = StructureBlock:new()
     class.info = info
     class.light = info.light
+    class.sound = info.sound        -- Stone when it doesnt say(see Block)
     if info.noItem then
         class.noItem = true     -- Part of a lair, not something to carry
         class.drop = false

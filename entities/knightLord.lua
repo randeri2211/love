@@ -8,6 +8,7 @@ local Humanoid = require "animations.humanoid"
 local BlockForm = require "forms.blockForm"
 local Spell = require "magic.spell"
 local SpellLook = require "magic.spellLook"
+local Sound = require "world_utils.sound"
 
 -- The Knight Lord(see docs/game-design: Bosses), an optional boss: he sits in the hall of a castle(see
 -- structures/knightCastle) and stands up when a player walks in(see blocks/throne), nothing summons him. The body of the
@@ -155,7 +156,7 @@ function KnightLord:callKnights()
             kx = x
         end
         local knight = ENTITY_REGISTRY[name]:new(kx, self:floorY() - PLAYER_HEIGHT / 2 - 2)
-        Levels.setLevel(knight, self.guardLevel or CASTLE_LEVEL, knight.build)
+        Levels.setLevel(knight, Levels.roll(self.guardLevel or CASTLE_LEVEL, CASTLE_LEVEL), knight.build)
         knight:rollGear()
         knight.spawned = true       -- Not saved, like him
         map.enemies:addEnemy(knight)
@@ -221,6 +222,7 @@ function KnightLord:update(dt)
     elseif self.state == "raise" then
         if self.clock <= 0 then
             self.state, self.clock = "swing", SWING_TIME
+            Sound.at("swing", self.body:getX(), self.body:getY(), {pitch = 0.75})
         end
     elseif self.state == "swing" then
         if self.clock <= 0 then

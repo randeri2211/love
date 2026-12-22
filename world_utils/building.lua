@@ -1,5 +1,6 @@
 local ManaNetwork = require "world_utils.manaNetwork"
 local Items = require "items.items"
+local Sound = require "world_utils.sound"
 
 -- Placing blocks from the selected hotbar slot at a spot in the world
 -- Building.target says what would happen at a spot, placing and the preview both use it so they always agree
@@ -125,6 +126,7 @@ function Building.place(player, x, y)
     if block.placeParts ~= nil then
         block:placeParts()
     end
+    Sound.at("place", block.x, block.y)
     local stack = player.inventory.slots[target.slot]
     stack.count = stack.count - 1
     if stack.count <= 0 then

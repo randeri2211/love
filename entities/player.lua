@@ -9,8 +9,10 @@ local Knowledge = require "magic.knowledge"
 local GearEvents = require "magic.gearEvents"
 local Popups = require "world_utils.popups"
 local Slab = require "libraries.Slab"
+local Sound = require "world_utils.sound"
 
 local Player = Entity:new()
+Player.voice = "player"
 AS = 25
 AD = 1
 
@@ -218,6 +220,7 @@ function Player:move()
             end
             self.jumping = true
             self.body:setLinearVelocity(x, - self.movement.jumpHeight)
+            Sound.near("jump", self.body:getX(), self.body:getY())     -- Every computer moves its own player
         elseif self.jumping and self.up then
             self.body:setGravityScale(JUMP_GRAVITY_SCALE * self:gravityScale())
         else
@@ -631,6 +634,7 @@ function Player:damage(damage, power, kind, source)
     local combat = self.combatStats
     if source ~= nil and combat and (combat.blockChance or 0) > 0 and damage > 0 and love.math.random() < combat.blockChance then
         local x, y = self.body:getWorldCenter()
+        Sound.at("block", x, y)
         Popups.add("Blocked", x, y - PLAYER_HEIGHT * 0.75, BLOCK_COLOR)
         return
     end
@@ -656,6 +660,9 @@ function Player:damage(damage, power, kind, source)
     end
     self.hpBar.currentHP = math.max(0, self.hpBar.currentHP - taken)
     self:selfHit()
+    if taken > 0 then
+        self:hurtSound()
+    end
     if self.hpBar.currentHP <= 0 then
         Statuses.died(self)     -- A wildfire burn passes on
         self:die()

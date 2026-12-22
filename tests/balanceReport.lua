@@ -47,9 +47,10 @@ local function equipment(items)
 end
 
 
-local function creature(hp, stats, equip, resistances)
-    -- A stand-in with what CombatStats reads, its combat stats worked out
+local function creature(hp, stats, equip, resistances, level)
+    -- A stand-in with what CombatStats reads, its combat stats worked out. level for an enemy(see Enemy.scales)
     local c = {
+        scales = level ~= nil, level = level,
         stats = stats or zeroStats(), equipment = equip, resistances = resistances,
         hpBar = {currentHP = hp, maxHP = hp, baseMaxHP = hp, baseRegen = 0, regen = 0},
         manaBar = {currentMana = BASE_MANA, maxMana = BASE_MANA, baseMaxMana = BASE_MANA, baseManaRegen = BASE_MANA_REGEN, manaRegen = BASE_MANA_REGEN},
@@ -67,7 +68,7 @@ local function enemy(name, level, hp, touch)
     local stats = zeroStats()
     local e = {stats = stats}
     Levels.setLevel(e, level, class.build or {})
-    local c = creature(hp, stats, nil, rawget(class, "resistances"))
+    local c = creature(hp, stats, nil, rawget(class, "resistances"), level)
     local xp = class.xpReward or (name == "Slime" and SLIME_SIZES.big.xp) or 0
     return {hp = c.hpBar.maxHP, touch = touch * c.combatStats.touchScale, xp = xp * level}
 end
@@ -152,9 +153,10 @@ end
 -- ----------------------------------------------------------------------------------------------------------------
 local ENEMIES = {
     {"Zombie", ZOMBIE_HP, ZOMBIE_CONTACT_DAMAGE},
-    {"ScorchedZombie", 36, ZOMBIE_CONTACT_DAMAGE},
+    {"ScorchedZombie", ENTITY_REGISTRY.ScorchedZombie.hp, ZOMBIE_CONTACT_DAMAGE},
     {"SkeletonArcher", SKELETON_HP, ARROW_DAMAGE, "arrow"},
     {"Bat", BAT_HP, BAT_TOUCH},
+    {"Beetle", BEETLE_HP, BEETLE_TOUCH},
     {"Slime", SLIME_SIZES.big.hp, SLIME_SIZES.big.touch, "big"},
     {"ApprenticeMage", MAGE_HP, MAGE_TOUCH},
 }
@@ -287,6 +289,28 @@ function Report.bossParts()
 end
 
 
+function Report.guards()
+    title("Guards: seconds and mana to kill one, and its hits to kill 100 HP")
+    line("%-30s %-18s %6s %6s %8s %7s %8s", "Player", "Guard", "Level", "HP", "Seconds", "Mana", "To kill")
+    for i, setup in ipairs({
+        {"Level 1, bare hands", 1, {}, {}},
+        {"Level 1, Oak Wand", 1, {mainHand = wand("OakRod")}, {}},
+        {"Level 5, copper wand", 5, {mainHand = wand("OakRod", "CopperCore")}, {"Damage"}},
+        {"Level 10, gold wand", 10, {mainHand = wand("OakRod", "GoldCore")}, {"Damage", "Damage"}},
+        {"Level 14, magmatic staff", 14, {mainHand = staff("LargeOakRod", "MagmaticCore")}, {"Damage", "Damage", "Damage"}},
+    }) do
+        local leveled = {stats = zeroStats()}
+        Levels.setLevel(leveled, setup[2], {intelligence = 1, wisdom = 1})
+        local n = castNumbers(Spell:new("Bullet", slots(setup[4])), creature(BASE_HP, leveled.stats, equipment(setup[3])))
+        for j, guard in ipairs({{"Zombie", 1}, {"Zombie", 5}, {"FrostbittenZombie", 10}, {"FrostbittenZombie", 14}}) do
+            local g = enemy(guard[1], guard[2], ENTITY_REGISTRY[guard[1]].hp, ZOMBIE_CONTACT_DAMAGE)
+            local shots = math.ceil(g.hp / n.hit)
+            line("%-30s %-18s %6d %6.0f %7.1fs %7.0f %8d", j == 1 and setup[1] or "", guard[1], guard[2], g.hp, shots * n.cycle, shots * n.mana, math.ceil(100 / g.touch))
+        end
+    end
+end
+
+
 function Report.castle()
     title("The castle: seconds to beat a knight and the Knight Lord, a level 7 player")
     line("%-26s %6s %7s %8s %8s %8s %9s", "Setup", "Hit", "DPS", "Shield", "Lancer", "Lord", "Mana only")
@@ -302,7 +326,7 @@ function Report.castle()
                 end
             end
         end
-        return creature(knight.hp, leveled.stats, equipment(gear)).hpBar.maxHP
+        return creature(knight.hp, leveled.stats, equipment(gear), nil, CASTLE_LEVEL).hpBar.maxHP
     end
     local shield, lancer = knightHP("ShieldKnight"), knightHP("LanceKnight")
     for i, setup in ipairs({
@@ -319,8 +343,8 @@ function Report.castle()
         line("%-26s %6.1f %7.1f %7.1fs %7.1fs %7.0fs %8.0fs", setup[1], n.hit, dps, shield / dps, lancer / dps, LORD_HP / dps, LORD_HP / kept)
     end
     line("A knight's armor isnt in the seconds. A raised shield makes them %.1f times as long", 1 / KNIGHT_SHIELD)
-    line("Hits to kill 100 hp: bash %d, lance %d, the Lord's cleave %d, rush %d", math.ceil(100 / KNIGHT_BASH_DAMAGE),
-        math.ceil(100 / LANCE_DAMAGE), math.ceil(100 / LORD_CLEAVE_DAMAGE), math.ceil(100 / LORD_RUSH_DAMAGE))
+    line("Hits to kill 100 hp: bash %d, lance %d, the Lord's cleave %d, rush %d", math.ceil(100 / enemy("ShieldKnight", CASTLE_LEVEL, 1, KNIGHT_BASH_DAMAGE).touch),
+        math.ceil(100 / enemy("LanceKnight", CASTLE_LEVEL, 1, LANCE_DAMAGE).touch), math.ceil(100 / LORD_CLEAVE_DAMAGE), math.ceil(100 / LORD_RUSH_DAMAGE))
 end
 
 
@@ -367,7 +391,7 @@ function Report.mages()
             if level >= (held[3] or 1) then
                 local leveled = {stats = zeroStats()}
                 Levels.setLevel(leveled, level, class.build)
-                local c = creature(MAGE_HP, leveled.stats, equipment({mainHand = held[2]}))
+                local c = creature(MAGE_HP, leveled.stats, equipment({mainHand = held[2]}), nil, level)
                 c.element = "Fire"
                 class.learnSpell(c)
                 local spell, cs = c.spells[1], c.combatStats
@@ -530,7 +554,7 @@ end
 
 
 function Report.run()
-    for i, part in ipairs({"setups", "enemies", "mages", "castle", "golem", "storm", "bossParts", "phoenix", "toad", "levels", "kills", "sustain"}) do
+    for i, part in ipairs({"setups", "enemies", "mages", "guards", "castle", "golem", "storm", "bossParts", "phoenix", "toad", "levels", "kills", "sustain"}) do
         local ok, err = pcall(Report[part])
         if not ok then
             print("Balance report: " .. part .. " failed: " .. tostring(err))

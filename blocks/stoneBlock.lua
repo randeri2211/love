@@ -13,7 +13,7 @@ function StoneBlock:new(x, y, width, height)
     block.name = "Stone"
     block.tile = "stone" .. block:variant(3)
     block.damageThreshold = 12
-    block.hpBar = HPBar(10, 10, 0)
+    block.hpBar = HPBar(25, 25, 0)
 
     return block
 end

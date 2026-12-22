@@ -1,5 +1,7 @@
 -- What elements look like: particles from spells and from things burning, frozen or poisoned, and the bolts
 -- Lightning jumps along(the spells themselves are drawn by magic/spellLook). World space, drawn with the spells(over the time of day light, so they glow at night)
+local Sound = require "world_utils.sound"
+
 local ElementFx = {}
 
 -- How each element moves: colors to fade through, speed ranges, how long a particle lives and how big it is
@@ -10,8 +12,9 @@ local STYLES = {
     Frost = {colors = {{0.85, 0.97, 1}, {0.6, 0.85, 1}, {0.25, 0.6, 1}}, vx = {-12, 12}, vy = {8, 26}, life = {0.7, 1.1}, size = 2, twinkle = true},
     -- Bubbles rise slowly and sway
     Poison = {colors = {{0.7, 1, 0.4}, {0.3, 0.7, 0.15}}, vx = {-6, 6}, vy = {-30, -12}, life = {0.8, 1.2}, size = 3, sway = true},
-    -- Sparks shoot out fast in every direction and are gone at once
-    Lightning = {colors = {{1, 1, 0.85}, {1, 0.9, 0.35}, {1, 0.6, 0.05}}, speed = {80, 150}, life = {0.12, 0.25}, size = 2, streak = true},
+    -- Sparks shoot out fast in every direction and are gone at once, edge is a dark rim that shows them on a bright sky
+    Lightning = {colors = {{1, 1, 0.85}, {1, 0.9, 0.35}, {1, 0.6, 0.05}}, speed = {80, 150}, life = {0.12, 0.25}, size = 2, streak = true,
+        edge = {0.35, 0.15, 0}},
     -- Not an element: the white and gold burst of a critical hit(see magic/crit)
     Crit = {colors = {{1, 1, 1}, {1, 0.85, 0.35}}, speed = {60, 120}, life = {0.15, 0.3}, size = 3, streak = true},
 }
@@ -83,6 +86,7 @@ function ElementFx.bolt(x1, y1, x2, y2, strike)
     if ElementFx.onBolt ~= nil then
         ElementFx.onBolt(x1, y1, x2, y2, strike)
     end
+    Sound.near(strike and "thunder" or "zap", x2, y2, {reach = strike and 3 or 1})
     local jags = strike and STRIKE_JAGS or BOLT_JAGS
     local points = {x1, y1}
     local dx, dy = x2 - x1, y2 - y1
@@ -151,6 +155,13 @@ function ElementFx.draw()
         end
         love.graphics.setColor(r, g, b, alpha)
         if p.style.streak then
+            local edge = p.style.edge
+            if edge ~= nil then
+                love.graphics.setColor(edge[1], edge[2], edge[3], alpha * 0.7)
+                love.graphics.setLineWidth(p.style.size + 2)
+                love.graphics.line(p.x, p.y, p.x - p.vx * 0.03, p.y - p.vy * 0.03)
+                love.graphics.setColor(r, g, b, alpha)
+            end
             love.graphics.setLineWidth(p.style.size)
             love.graphics.line(p.x, p.y, p.x - p.vx * 0.03, p.y - p.vy * 0.03)
         else

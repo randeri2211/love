@@ -1814,11 +1814,16 @@ function Tests.castle()
     lord.hpBar.maxHP, lord.hpBar.currentHP = 1e6, 1e6
     local out, wall = 0, 0
     seen, hurt = {}, 0
-    local function fight(seconds)
+    local function fight(seconds, beside)
+        -- beside stands next to him instead of moving around the hall: he only cleaves at a player that close
         for step = 1, 60 * seconds do
+            if beside and step % 30 == 1 then
+                local column = math.floor(lord.body:getX() / TILE_SIZE) - found.tx + 1
+                stand(column + (column > 46 and -2 or 2), 20)
+            end
             hurt = hurt + player.hpBar.maxHP - player.hpBar.currentHP
             player.hpBar.currentHP = player.hpBar.maxHP
-            if step % 240 == 0 then stand(step % 480 == 0 and 40 or 50, 20) end
+            if not beside and step % 240 == 0 then stand(step % 480 == 0 and 40 or 50, 20) end
             manageHitbox()
             p_world:update(1 / 60)
             player:checkContactDamage(1 / 60)
@@ -1836,9 +1841,10 @@ function Tests.castle()
     fight(40)
     for try = 1, 5 do
         if seen.swing and seen.rush and seen.bolt and wall == LORD_WALL_HEIGHT then break end
-        fight(20)
+        fight(20, not seen.swing)
     end
-    check("he cleaves, walls and rushes, and shoots", seen.swing and seen.rush and seen.bolt)
+    check("he cleaves, walls and rushes, and shoots", seen.swing and seen.rush and seen.bolt,
+        "cleave " .. tostring(seen.swing) .. ", rush " .. tostring(seen.rush) .. ", bolt " .. tostring(seen.bolt))
     check("his wall stands up from the floor", wall == LORD_WALL_HEIGHT, wall)
     check("his attacks hurt", hurt > 0, hurt)
     check("he stays in his hall", out < 13, out)
@@ -1854,9 +1860,21 @@ function Tests.castle()
 
     -- Leaving puts him back on the throne, and his knights are gone
     local called = lord.knights[1]
+    stand(47, 20)
+    -- One of his walls still up between them: he only sees the player once it is gone. He and his knights stand on the
+    -- other side of the player, a wall leaves a gap where a body is
+    for i, each in ipairs({lord, lord.knights[1], lord.knights[2]}) do
+        if not each.body:isDestroyed() then
+            each.body:setPosition(player.body:getX() - 3 * TILE_SIZE, player.body:getY())
+        end
+    end
+    lord.side = 1
+    lord:raiseWall(player)
     lord:leave()
     check("he sits down again", throne:taken() and called.body:isDestroyed())
-    stand(47, 20)
+    throne:update(0)
+    check("his wall hides the player", throne:taken())
+    for step = 1, 60 * (LORD_WALL_TIME + 1) do spells:update(1 / 60) end
     throne:update(0)
     lord = Structures.bossOf(found.id)
     lord:damage(1e6, nil, nil, player)
@@ -3705,6 +3723,382 @@ function Tests.session()
 end
 
 
+function Tests.enemyLevels()
+    section = "enemy levels"
+    -- A level makes an enemy tougher and hit harder past its stat points, and being shot brings it over
+    local Players = require "entities.players"
+    local Levels = require "components.stats.levels"
+    local CombatStats = require "components.stats.combatStats"
+    initVars()
+    local player = Players.localPlayer
+    local x, y = player.body:getWorldCenter()
+    local function at(name, level)
+        local e = ENTITY_REGISTRY[name]:new(x + 300, y)
+        Levels.setLevel(e, level, e.build)
+        e.combatStats = CombatStats(e)
+        return e
+    end
+    local low, high = at("Zombie", 1), at("Zombie", 10)
+    check("level 1 has its base", low.hpBar.maxHP == ZOMBIE_HP and low.combatStats.touchScale == 1, low.hpBar.maxHP)
+    check("level 10 is far tougher", high.hpBar.maxHP > low.hpBar.maxHP * 4.5, high.hpBar.maxHP)
+    check("and hits over twice as hard", high:touchDamage() > low:touchDamage() * 2, high:touchDamage())
+    check("full health stays full", math.abs(high.hpBar.currentHP - high.hpBar.maxHP) < 0.01)
+    high.combatStats = CombatStats(high)
+    check("working it out again changes nothing", math.abs(high.hpBar.maxHP - at("Zombie", 10).hpBar.maxHP) < 0.01)
+    check("spells get stronger too", at("ApprenticeMage", 10).combatStats.spellDamage > at("ApprenticeMage", 1).combatStats.spellDamage)
+    check("bosses keep their own numbers", ENTITY_REGISTRY.KnightLord.scales == false and ENTITY_REGISTRY.ShieldKnight.scales == true)
+
+    -- A range around the area's level, never under what a structure asks for
+    local lowest, highest = Levels.range(10)
+    check("level 10 is 6 to 14", lowest == 6 and highest == 14, lowest .. " to " .. highest)
+    lowest, highest = Levels.range(1)
+    check("the start is 1 to 2", lowest == 1 and highest == 2, lowest .. " to " .. highest)
+    lowest, highest = Levels.range(10, 10)
+    check("a structure's least level holds", lowest == 10 and highest == 14, lowest .. " to " .. highest)
+    check("nothing goes past the top", select(2, Levels.range(MAX_LEVEL)) == MAX_LEVEL)
+    local met = {}
+    for i = 1, 500 do met[Levels.roll(10)] = true end
+    local all = not met[5] and not met[15]
+    for level = 6, 14 do all = all and met[level] end
+    check("every level of the range comes up", all)
+    local again = at("Zombie", 10)
+    Levels.setLevel(again, 1, again.build)
+    again.combatStats = CombatStats(again)
+    check("back to level 1 takes its points back", again.hpBar.maxHP == ZOMBIE_HP, again.hpBar.maxHP)
+    -- Real guards, and a slime's halves stay its level
+    map.pendingGuards = {}
+    local count = #map.enemies.enemies
+    for i = 1, 12 do table.insert(map.pendingGuards, {entity = "Zombie", tx = math.floor(x / TILE_SIZE), ty = math.floor(y / TILE_SIZE), id = "none", level = 20, least = 18}) end
+    require("world_utils.structures").spawnGuards()
+    local fine, kinds, different = true, {}, 0
+    for i = count + 1, #map.enemies.enemies do
+        local level = map.enemies.enemies[i].level
+        fine = fine and level >= 18 and level <= 28
+        if not kinds[level] then kinds[level], different = true, different + 1 end
+    end
+    check("guards of one structure differ", #map.enemies.enemies == count + 12 and fine and different > 1, different)
+
+    -- Everything on the screen is on its way, right to the edge and no further
+    local edgeX, edgeY = SCREEN_X / 2, SCREEN_Y / 2
+    check("an enemy at the edge of the screen notices", low:notices(edgeX, 0) and low:notices(-edgeX, edgeY))
+    check("one well past it doesnt", not low:notices(edgeX + 3 * TILE_SIZE, 0) and not low:notices(0, edgeY + 3 * TILE_SIZE))
+    low.hunts = true
+    check("one of the night hunts from anywhere", low:notices(edgeX + 15 * TILE_SIZE, 0))
+    low.hunts = nil
+    check("and appears where it can move", NIGHT_SPAWN_MAX_DISTANCE < edgeX / TILE_SIZE + CAMERA_RENDER_OFFSET
+        and NIGHT_SPAWN_MAX_DISTANCE > SPAWN_MIN_DISTANCE)
+    check("enemies that notice are in the active area", ENEMY_SIGHT[1] <= edgeX + CAMERA_RENDER_OFFSET * TILE_SIZE)
+    for i, name in ipairs({"Zombie", "ApprenticeMage", "Beetle"}) do
+        for j, columns in ipairs({SCREEN_X / 2 / TILE_SIZE - 1, SCREEN_X / 2 / TILE_SIZE + 4}) do
+            local e = ENTITY_REGISTRY[name]:new(x + columns * TILE_SIZE, y)
+            e.keepLoaded = function() return true end
+            e.wanderTime = 100      -- A beetle that doesnt notice rests
+            e:update(1 / 60)
+            local comes = e.body:getLinearVelocity() < -1
+            check(name .. (j == 1 and " comes from the edge of the screen" or " doesnt from off it"), comes == (j == 1))
+            e:destroy()
+        end
+    end
+
+    local before = player.hpBar.maxHP
+    player.level = 10
+    player.combatStats = CombatStats(player)
+    check("a player's level alone gives no health", player.hpBar.maxHP == before, player.hpBar.maxHP)
+
+    -- Shot from past their sight, standing next to the player's loaded ground
+    for i, name in ipairs({"Zombie", "ApprenticeMage", "SkeletonArcher"}) do
+        local far = ENTITY_REGISTRY[name]:new(x + 20 * TILE_SIZE, y)
+        far:update(1 / 60)
+        local still = far.body:getLinearVelocity()
+        far:damage(1, nil, nil, player)
+        far:update(1 / 60)
+        local moving = far.body:getLinearVelocity()
+        check(name .. " comes when it is shot from far away", math.abs(still) < 1 and moving < -1, still .. " / " .. moving)
+        far:destroy()
+    end
+    initVars()
+end
+
+
+function Tests.rootedFlora()
+    section = "rootedFlora"
+    -- Every tree and plant stands on ground, none hang over a cave that opens to the surface
+    local Generator = require "world_utils.generator"
+    local Flora = require "world_utils.flora"
+    local grows = {}
+    for name, species in pairs(Flora.SPECIES) do
+        grows[species.trunk] = true
+        if species.rare ~= nil then grows[species.rare] = true end
+    end
+    local settings = {biomeWidth = 400, dayLength = DAY_LENGTH, biomes = BIOMES_VERSION, flora = FLORA_VERSION,
+        structures = STRUCTURES_VERSION, caves = CAVES_VERSION}
+    local standing, floating, openings = 0, 0, 0
+    for i = 1, 4 do
+        local seed = i * 977
+        for tx = -1500, 1500 do
+            local row = Generator.surfaceRow(tx, seed, settings)
+            local open = Generator.tile(tx, row, seed, 5000, settings) == nil
+            openings = openings + (open and 1 or 0)
+            if grows[Generator.tile(tx, row - 1, seed, 5000, settings)] then
+                standing, floating = standing + (open and 0 or 1), floating + (open and 1 or 0)
+            end
+        end
+    end
+    check("trees and plants still grow", standing > 1000)
+    check("caves still open to the surface", openings > 0)
+    check("nothing grows over an opening", floating == 0)
+end
+
+
+function Tests.explored()
+    section = "explored"
+    -- The map only shows what was lit on the screen, and remembers it
+    local Explored = require "world_utils.explored"
+    local binser = require "libraries.binser.binser"
+    local Lighting = require "world_utils.lighting"
+    initVars()
+    local light = {}
+    local kept = Lighting.at
+    Lighting.at = function(x, y) return 0, light[math.floor(x / TILE_SIZE)] or 0, 0 end
+    local function cell(tx, ty) return tx + map.center.x + 1, map.center.y + 1 - ty end
+    local ore = {name = "TestOre", ore = {color = {1, 0.5, 0, 1}}}
+    local blocks = {}
+    local stub = setmetatable({seen = false, peek = function(self, mx, my) return blocks[mx .. "," .. my], true end}, {__index = map})
+    stub.seen = {chunks = {}, colors = {}, numbers = {}}
+    with({map = stub}, function()
+        local dark, lit = {cell(2, -3)}, {cell(3, -3)}
+        blocks[dark[1] .. "," .. dark[2]], blocks[lit[1] .. "," .. lit[2]] = ore, ore
+        light[2], light[3] = MAP_SEEN_LIGHT * 0.9, MAP_SEEN_LIGHT
+        Explored.look(0, -5 * TILE_SIZE, 6 * TILE_SIZE, 0)
+        check("an ore in the dark isnt on the map", Explored.colorAt(dark[1], dark[2]) == nil)
+        local c = Explored.colorAt(lit[1], lit[2])
+        check("a lit one is, in its color", c ~= nil and c[1] == 1 and math.abs(c[2] - 0.5) < 0.01 and c[3] == 0)
+        check("off the screen nothing is", Explored.colorAt(cell(3, 4)) == nil)
+        blocks[lit[1] .. "," .. lit[2]] = nil
+        light[3] = 0
+        Explored.look(0, -5 * TILE_SIZE, 6 * TILE_SIZE, 0)
+        check("dug out in the dark it keeps its look", Explored.colorAt(lit[1], lit[2])[1] == 1)
+        local saved = Explored.toData()
+        Explored.fromData(binser.deserialize(binser.serialize(saved))[1])
+        check("a save keeps it", Explored.colorAt(lit[1], lit[2])[1] == 1 and Explored.colorAt(dark[1], dark[2]) == nil)
+        light[3] = 1
+        Explored.look(0, -5 * TILE_SIZE, 6 * TILE_SIZE, 0)
+        check("seen again it is air", Explored.colorAt(lit[1], lit[2])[1] < 0.2)
+        Explored.fromData(nil)
+        check("an older world starts unknown", Explored.colorAt(lit[1], lit[2]) == nil)
+    end)
+    Lighting.at = kept
+    initVars()
+end
+
+
+function Tests.dayAndNight()
+    section = "day and night"
+    -- On the surface zombies and skeletons only come at night, slimes and beetles by day
+    local Players = require "entities.players"
+    local Spawner = require "world_utils.spawner"
+    local WorldClock = require "world_utils.worldClock"
+    local Generator = require "world_utils.generator"
+    initVars()
+    local player = Players.localPlayer
+    local x, y = player.body:getWorldCenter()
+    local gentle = {Beetle = true, SmallSlime = true, Slime = true, BigSlime = true}
+    for i, name in ipairs({"Plains", "Desert", "Snow", "Marsh"}) do
+        local day, night, wrong = 0, 0, nil
+        for j, entry in ipairs(BIOME_REGISTRY[name].spawns) do
+            if entry.where == "surface" then
+                day = day + (entry.time == "day" and 1 or 0)
+                night = night + (entry.time == "night" and 1 or 0)
+                if (entry.time == "day") ~= (gentle[entry.entity] == true) or entry.time == nil then wrong = entry.entity end
+            end
+        end
+        check(name .. " has creatures for day and night", day >= 2 and night >= 2 and wrong == nil, wrong)
+    end
+
+    local noon, midnight = 0.5 * WorldClock.dayLength(), 0
+    local surface = Generator.surfaceRow(math.floor(x / TILE_SIZE), map.seed, map.settings) * TILE_SIZE
+    map.time = midnight
+    local interval, cap = Spawner.limits(x, surface - TILE_SIZE)
+    check("nights are fuller", WorldClock.isNight() and interval == NIGHT_SPAWN_INTERVAL and cap == NIGHT_SPAWN_CAP and cap > SPAWN_CAP)
+    interval, cap = Spawner.limits(x, surface + 40 * TILE_SIZE)
+    check("but not underground", interval == SPAWN_INTERVAL and cap == SPAWN_CAP)
+    map.time = noon
+    interval, cap = Spawner.limits(x, surface - TILE_SIZE)
+    check("days are as they were", not WorldClock.isNight() and interval == SPAWN_INTERVAL and cap == SPAWN_CAP)
+
+    -- Leaving when its time is over: only off the screen, and only the ones of the other half of the day
+    local gone = {}
+    local function stand(hours, columns)
+        local e = {spawned = true, hours = hours, isAwake = function() return false end,
+            body = {getWorldCenter = function() return x + columns * TILE_SIZE, y end}}
+        e.destroy = function() gone[e] = true end
+        return e
+    end
+    local off, near = SPAWN_MIN_DISTANCE + 5, 10
+    local nightOff, nightNear, dayOff, anyOff = stand("night", off), stand("night", near), stand("day", off), stand(nil, off)
+    with({map = setmetatable({enemies = {enemies = {nightOff, nightNear, dayOff, anyOff}}}, {__index = map})}, function()
+        Spawner.despawn(SPAWN_LEAVE_TIME + 0.1)
+        check("a night creature off the screen leaves by day", gone[nightOff] == true)
+        check("one in sight stays", not gone[nightNear])
+        check("day creatures and those of any time stay", not gone[dayOff] and not gone[anyOff])
+    end)
+
+    -- A hunter that gets no closer makes room for another, off the screen only
+    map.time = midnight
+    local lost, coming, seen = stand("night", off), stand("night", off), stand("night", near)
+    lost.hunts, coming.hunts, seen.hunts = true, true, true
+    local columns = off
+    coming.body.getWorldCenter = function() return x + columns * TILE_SIZE, y end
+    gone = {}
+    with({map = setmetatable({enemies = {enemies = {lost, coming, seen}}}, {__index = map})}, function()
+        for second = 1, HUNT_GIVE_UP_TIME + SPAWN_LEAVE_TIME + 2 do
+            columns = math.max(off - second * 3, 1)
+            Spawner.despawn(1)
+        end
+        check("a stuck hunter off the screen is replaced", gone[lost] == true)
+        check("one on its way or in sight isnt", not gone[coming] and not gone[seen])
+    end)
+
+    -- Climbing what is in the way: 3 blocks, a castle knight 1
+    local walker, knight = ENTITY_REGISTRY.Zombie:new(x, y), ENTITY_REGISTRY.ShieldKnight:new(x, y)
+    local wall = 0
+    local feet = y + walker.height / 2 - 4
+    with({map = setmetatable({solidAt = function(self, ax, ay) return ax > x and ay > feet - wall * TILE_SIZE + 1 or nil end}, {__index = map})}, function()
+        walker.grounded, knight.grounded = true, true
+        check("nothing in the way, no jump", walker:stepUp(1) == nil)
+        wall = 1
+        local low = walker:stepUp(1)
+        check("a block gets the usual hop", low == -walker.movement.jumpHeight and knight:stepUp(1) ~= nil)
+        wall = 3
+        local tall = walker:stepUp(1)
+        check("three blocks get a jump that high", tall ~= nil and tall ^ 2 / (2 * GRAVITY) > 3 * TILE_SIZE, tall)
+        check("a knight doesnt climb that", knight:stepUp(1) == nil)
+        wall = 4
+        check("four are too many", walker:stepUp(1) == nil)
+        walker.grounded = false
+        wall = 1
+        check("no jumping in the air", walker:stepUp(1) == nil)
+    end)
+    walker:destroy()
+    knight:destroy()
+    map.time = noon
+
+    -- The beetle: runs at a player close by, a hit puts it on its back where it is harmless
+    local beetle = ENTITY_REGISTRY.Beetle:new(x + 4 * TILE_SIZE, y)
+    beetle.keepLoaded = function() return true end      -- No ground is loaded here
+    beetle:update(1 / 60)
+    check("a beetle comes at a player close by", beetle.body:getLinearVelocity() < -1 and beetle.contactDamage == BEETLE_TOUCH)
+    beetle:damage(1, nil, nil, player)
+    beetle:update(1 / 60)
+    check("a hit flips it, harmless", beetle.flipTime > 0 and beetle.contactDamage == 0 and beetle:touchDamage() == 0)
+    local state = beetle:netState()
+    local copy = ENTITY_REGISTRY.Beetle:new(x, y)
+    copy:applyNetState(state)
+    check("a joined computer sees it flipped", state.flipped == true and copy.flipTime > 0)
+    for i = 1, 90 do beetle:update(1 / 60) end
+    check("then it rights itself", beetle.flipTime == 0 and beetle.contactDamage == BEETLE_TOUCH, beetle.flipTime)
+    beetle:destroy()
+    copy:destroy()
+    initVars()
+end
+
+
+function Tests.sounds()
+    section = "sounds"
+    -- What is heard, by whom and how loud(see world_utils/sound). Nothing is played in a test
+    local Sound = require "world_utils.sound"
+    local Players = require "entities.players"
+    local SpellSync = require "network.spellSync"
+    initVars()
+    local player = Players.localPlayer
+    local x, y = player.body:getWorldCenter()
+    local level, pan = Sound.heard(x, y)
+    check("close by is loud and in the middle", level == 1 and math.abs(pan) < 0.01)
+    local far, side = Sound.heard(x + 20 * TILE_SIZE, y)
+    check("farther is quieter, from its side", far > 0 and far < 0.5 and side > 0.5, far)
+    check("too far is silent, thunder carries", Sound.heard(x - 40 * TILE_SIZE, y) == 0 and Sound.heard(x - 40 * TILE_SIZE, y, 3) > 0)
+
+    -- Every sound the game asks for by a fixed name has its file, and so has every block, creature and element
+    local missing = {}
+    local function need(name) if Sound.path(name) == nil then table.insert(missing, name) end end
+    for _, name in ipairs({"click", "open", "pickup", "craft", "levelUp", "learn", "place", "castBullet", "castLaser", "castArea",
+        "castSelf", "castBlock", "castTrap", "laser", "hit", "hitFire", "hitFrost", "hitPoison", "hitLightning", "slam", "zap",
+        "thunder", "steam", "jump", "block", "slimeHop", "bow", "swing", "bossWake", "bossCast", "gate", "rain"}) do need(name) end
+    for name, class in pairs(BLOCK_REGISTRY) do need("break" .. tostring(class.sound)) end
+    for name, class in pairs(ENTITY_REGISTRY) do
+        if class.voice ~= nil then need(class.voice .. "Hurt") need(class.voice .. "Die") end
+    end
+    check("every sound has a file", #missing == 0, table.concat(missing, ", "))
+    check("an unknown sound has none", Sound.path("nothingLikeIt") == nil)
+    check("wood sounds like wood", BLOCK_REGISTRY.OakLog.sound == "Wood" and BLOCK_REGISTRY.Dirt.sound == "Dirt" and BLOCK_REGISTRY.CopperOre.sound == "Stone")
+
+    -- What the others are told
+    local told, kept = {}, Sound.onPlay
+    Sound.onPlay = function(name, sx, sy, options, who) table.insert(told, {name, sx, who}) end
+    local zombie = ENTITY_REGISTRY.Zombie:new(x + 100, y)
+    zombie:damage(1)
+    zombie:damage(1)
+    check("a creature cries once for quick hits", #told == 1 and told[1][1] == "enemyHurt", #told)
+    zombie:damage(1e6)
+    check("and always when it dies", #told == 2 and told[2][1] == "enemyDie")
+    told = {}
+    local other = Players.add(require("entities.player"):new(x, y, "Bo"), false)
+    Sound.to(other, "levelUp")
+    Sound.to(player, "levelUp")
+    check("only the one who levelled is told", #told == 1 and told[1][3] == other)
+    Sound.near("hit", x, y)
+    check("what every computer shows isnt told", #told == 1)
+    Sound.onPlay = kept
+    local fine = pcall(SpellSync.applySounds, {list = {{n = "../secret", x = 1, y = 1}, {n = 5}, {n = "hit", x = "a"}, {n = "hit", x = 1, y = 2, v = "x"}}})
+    check("odd sounds from the network are harmless", fine)
+
+    -- Quiet in the background unless told otherwise, and both settings are kept
+    local focus, volume, mute = love.window.hasFocus, Sound.volume, Sound.muteUnfocused
+    local write, read, saved = writeData, readData, nil
+    writeData = function(path, data) saved = data end
+    readData = function() return saved end
+    love.window.hasFocus = function() return false end
+    check("quiet in the background by default", mute == true and Sound.muted())
+    Sound.setMuteUnfocused(false)
+    check("unless that is turned off", not Sound.muted())
+    Sound.muteUnfocused = true
+    Sound.loadSettings()
+    check("the choice is remembered with the volume", Sound.muteUnfocused == false and Sound.volume == volume)
+    saved = {volume = 0.3}
+    Sound.muteUnfocused = true
+    Sound.loadSettings()
+    check("settings from before keep the default", Sound.muteUnfocused == true and Sound.volume == 0.3)
+    love.window.hasFocus = function() return true end
+    check("never quiet in front", not Sound.muted())
+    love.window.hasFocus, writeData, readData = focus, write, read
+    Sound.volume, Sound.muteUnfocused = volume, mute
+
+    -- Loops follow their loudness and stop on their own
+    for i = 1, 60 do Sound.loop("rain", 0.8) Sound.update(1 / 60) end
+    check("rain comes up", Sound.loopLevel("rain") > 0.7, Sound.loopLevel("rain"))
+    for i = 1, 120 do Sound.update(1 / 60) end
+    check("and fades when it isnt asked for", Sound.loopLevel("rain") < 0.05, Sound.loopLevel("rain"))
+
+    -- Rain is heard where it falls as rain, not in the snow and not deep down
+    local Weather, Generator, Biomes = require "world_utils.weather", require "world_utils.generator", require "world_utils.biomes"
+    local function rainAt(falls, depth)
+        for tx = 0, 6000, 40 do
+            local biome, _, share = Biomes.surface(tx, map.seed, map.settings)
+            if (biome.precipitation or "rain") == falls and share == 1 then
+                player.body:setPosition((tx + 0.5) * TILE_SIZE, (Generator.surfaceRow(tx, map.seed, map.settings) + depth) * TILE_SIZE)
+                for i = 1, 90 do Weather.rainSound() Sound.update(1 / 60) end
+                return Sound.loopLevel("rain")
+            end
+        end
+    end
+    map.forcedWeather = "rain"
+    check("rain is heard on the ground", (rainAt("rain", -1) or 0) > 0.8)
+    check("not in the snow", (rainAt("snow", -1) or 0) < 0.05)
+    check("not deep underground", (rainAt("rain", 40) or 1) < 0.05)
+    initVars()
+end
+
+
 function Tests.portForward()
     section = "port forwarding"
     -- Asking the router to open the port(see network/upnp): what is read from routers and what the host is told. No
@@ -4493,7 +4887,7 @@ end
 
 
 function Tests.run()
-    for _, name in ipairs({"registry", "chests", "drops", "sets", "accessories", "offHand", "rods", "events", "echo", "poses", "origins", "toolLook", "graph", "shiftClick", "enemyArmor", "enemyTools", "golem", "storm", "bossLoot", "castle", "phoenix", "marsh", "toad", "perks", "towerGlyphs", "guides", "reactions", "speedups", "players", "anchors", "foes", "credit", "actors", "sides", "networks", "commands", "smoothing", "multiplayerMenu", "network", "spellGhosts", "spellLook", "ownState", "screens", "windups", "chat", "session", "portForward", "server", "saves"}) do
+    for _, name in ipairs({"registry", "chests", "drops", "sets", "accessories", "offHand", "rods", "events", "echo", "poses", "origins", "toolLook", "graph", "shiftClick", "enemyArmor", "enemyTools", "golem", "storm", "bossLoot", "castle", "phoenix", "marsh", "toad", "perks", "towerGlyphs", "guides", "reactions", "speedups", "players", "anchors", "foes", "credit", "actors", "sides", "networks", "commands", "smoothing", "multiplayerMenu", "network", "spellGhosts", "spellLook", "ownState", "screens", "windups", "chat", "session", "enemyLevels", "dayAndNight", "explored", "rootedFlora", "sounds", "portForward", "server", "saves"}) do
         local ok, err = pcall(Tests[name])
         if not ok then
             table.insert(failed, name .. ": crashed: " .. tostring(err))

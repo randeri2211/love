@@ -141,7 +141,7 @@ function ApprenticeMage:update(dt)
     local far = math.abs(dx)
     local walking = false
     vx = self.movement.pushX or 0
-    if far <= MAGE_SIGHT and math.abs(py - y) <= MAGE_SIGHT then
+    if self:notices(dx, py - y) or self:alerted() then
         self:face(side > 0 and "right" or "left")
         if self.casting == nil then
             if far < MAGE_RANGE[1] then
@@ -151,13 +151,8 @@ function ApprenticeMage:update(dt)
             end
         end
     end
-    if walking and self.grounded then
-        local step = vx > 0 and 1 or -1
-        local frontX = x + step * (self.width / 2 + 4)
-        local feetY = y + self.height / 2 - 4
-        if map:solidAt(frontX, feetY) and not map:solidAt(frontX, feetY - TILE_SIZE * 2) then
-            vy = -self.movement.jumpHeight
-        end
+    if walking then
+        vy = self:stepUp(vx > 0 and 1 or -1) or vy      -- Jumps up what is in its way
     end
     self.body:setLinearVelocity(vx, vy)
     self:updateAnimation(dt, walking)

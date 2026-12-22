@@ -10,6 +10,7 @@ local MUDS = {
 for i, mud in ipairs(MUDS) do
     local class = Block:new()
     class.drop = mud.drop
+    class.sound = "Dirt"
 
     function class:new(x, y, width, height)
         local block = Block:new(x, y, width, height)
@@ -19,7 +20,7 @@ for i, mud in ipairs(MUDS) do
         block.name = mud.name
         block.tile = mud.tile
         block.damageThreshold = 1
-        block.hpBar = HPBar(4, 4, 0)
+        block.hpBar = HPBar(10, 10, 0)
 
         return block
     end

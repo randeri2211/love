@@ -6,6 +6,7 @@ local Structures = require "world_utils.structures"
 local Players = require "entities.players"
 local Popups = require "world_utils.popups"
 local Knowledge = require "magic.knowledge"
+local Sound = require "world_utils.sound"
 
 -- What every boss shares(see docs/game-design: Bosses, entities/unicorn, entities/magmaGolem): summoned at the altar of
 -- its lair, it stays in its arena, leaves when the player dies or goes far from the altar, isnt saved, and opens its
@@ -14,7 +15,9 @@ local Knowledge = require "magic.knowledge"
 -- leaves), lootChoice(its set of wand parts, see dropLoot), guides(the runes it gives the tracing guide of, see giveGuides), leaveText, ringTime and runeTime(how slow its cast circles build), and adds stopAttacks to let go of
 -- anything it is holding
 local Boss = Enemy:new()
+Boss.voice = "boss"
 Boss.boss = true
+Boss.scales = false
 Boss.mireProof = true       -- Bog doesnt slow it(see Entity:updateMire)
 Boss.loot = {}
 Boss.arena = 18.5
@@ -120,6 +123,8 @@ end
 function Boss:startCast(spell, state, least)
     -- Its circle builds while it holds still(the tell), the attack goes off when the circle is done, after least
     -- seconds at the soonest
+    local x, y = self.body:getWorldCenter()
+    Sound.at("bossCast", x, y, {reach = 1.5})
     self.casting = {spell = spell, timeline = MagicCircle.timeline(spell, self.ringTime, self.runeTime), clock = 0,
         ring = self.ringTime, rune = self.runeTime}
     self.state = state

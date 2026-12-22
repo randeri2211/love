@@ -2,18 +2,21 @@ local Biomes = require "world_utils.biomes"
 local Generator = require "world_utils.generator"
 local WorldClock = require "world_utils.worldClock"
 local Players = require "entities.players"
+local Levels = require "components.stats.levels"
 
 -- Enemies appearing around the players: every SPAWN_INTERVAL a spot just off the screen of each player is tried,
 -- the biome there(its surface or underground layer) picks what comes from its spawns list, filled from what every
 -- enemy says about where it appears(entity.spawns, see placeInBiomes in registry)
 -- Spawned enemies are temporary: far from every player for a while they are gone, and they are not saved
+-- Nights on the surface bring more of them, at a higher level. A creature of the day or the night leaves when its time
+-- is over, once it is off every screen
 -- A spawns entry is {entity, weight, where = "surface" or "cave", group = {min, max}, time = "day", "night" or nil for any}
 local Spawner = {}
 
 local SURFACE_DEPTH = 3     -- Rows under the ground surface that still count as the surface(dips and hillsides)
 local GROUND_TRIES = 24     -- Rows looked above and below the starting row for a floor
 
-local timer = 0
+local waited = setmetatable({}, {__mode = "k"})      -- Seconds since each player's last try
 
 
 local function solid(tx, ty)
@@ -125,6 +128,12 @@ function Spawner.tryAt(tx, startRow, room)
             local y = (row + 1) * TILE_SIZE - PLAYER_HEIGHT / 2 - 2
             local enemy = ENTITY_REGISTRY[entry.entity]:new(x, y)
             enemy.spawned = true
+            enemy.hours = entry.time        -- When it is about, nil for any time
+            if night and where == "surface" then
+                enemy.hunts = true          -- Comes for the player from off the screen
+                local level = Levels.forPosition(x, y)
+                Levels.place(enemy, level + math.max(1, math.floor(level * NIGHT_LEVELS + 0.5)))
+            end
             map.enemies:addEnemy(enemy)
             made = made + 1
         end
@@ -144,15 +153,39 @@ local function closestPlayerDistance(x, y)
 end
 
 
+function Spawner.limits(px, py)
+    -- Seconds between tries for a player here, how many enemies can be around them and the furthest column they appear at
+    -- More of them and closer on the surface at night
+    local depth = math.floor(py / TILE_SIZE) - Generator.surfaceRow(math.floor(px / TILE_SIZE), map.seed, map.settings)
+    if WorldClock.isNight() and depth <= SURFACE_DEPTH then
+        return NIGHT_SPAWN_INTERVAL, NIGHT_SPAWN_CAP, NIGHT_SPAWN_MAX_DISTANCE
+    end
+    return SPAWN_INTERVAL, SPAWN_CAP, SPAWN_MAX_DISTANCE
+end
+
+
 function Spawner.despawn(dt)
     -- Spawned enemies far from every player for long enough are gone(nothing is happening to them, see Enemy:isAwake)
     local gone = {}
+    local night = WorldClock.isNight()
     for i, enemy in ipairs(map.enemies.enemies) do
         if enemy.spawned and not enemy.dying then
             local x, y = enemy.body:getWorldCenter()
-            if closestPlayerDistance(x, y) > DESPAWN_DISTANCE * TILE_SIZE and not enemy:isAwake() then
+            -- One whose half of the day is over goes as soon as nobody sees it
+            local over = not timeFits({time = enemy.hours}, night)
+            local away = closestPlayerDistance(x, y)
+            if enemy.hunts then
+                -- One that gets no closer(down a hole, behind a cliff) makes room for another the same way
+                if enemy.closest == nil or away < enemy.closest - 2 * TILE_SIZE then
+                    enemy.closest, enemy.lostTime = away, 0
+                end
+                enemy.lostTime = enemy.lostTime + dt
+                over = over or enemy.lostTime > HUNT_GIVE_UP_TIME
+            end
+            local far = over and SPAWN_MIN_DISTANCE or DESPAWN_DISTANCE
+            if away > far * TILE_SIZE and not enemy:isAwake() then
                 enemy.farTime = (enemy.farTime or 0) + dt
-                if enemy.farTime >= DESPAWN_TIME then
+                if enemy.farTime >= (over and SPAWN_LEAVE_TIME or DESPAWN_TIME) then
                     table.insert(gone, enemy)
                 end
             else
@@ -171,19 +204,20 @@ function Spawner.update(dt)
     if not SPAWNING then
         return
     end
-    timer = timer + dt
-    if timer < SPAWN_INTERVAL then
-        return
-    end
-    timer = 0
     -- Each player gets a try, the cap counts what is already around them(so players together dont double it)
     for i, each in ipairs(Players.all) do
         local px, py = each.body:getWorldCenter()
-        local room = SPAWN_CAP - nearbySpawned(px, py)
+        local interval, cap, furthest = Spawner.limits(px, py)
+        waited[each] = (waited[each] or 0) + dt
+        local room = 0
+        if waited[each] >= interval then
+            waited[each] = 0
+            room = cap - nearbySpawned(px, py)
+        end
         if room > 0 then
             -- A spot off the screen to one side, a little above or below the player
             local side = love.math.random() < 0.5 and -1 or 1
-            local tx = math.floor(px / TILE_SIZE) + side * love.math.random(SPAWN_MIN_DISTANCE, SPAWN_MAX_DISTANCE)
+            local tx = math.floor(px / TILE_SIZE) + side * love.math.random(SPAWN_MIN_DISTANCE, furthest)
             local startRow = math.floor(py / TILE_SIZE) + love.math.random(-SPAWN_HEIGHT, SPAWN_HEIGHT)
             Spawner.tryAt(tx, startRow, room)
         end

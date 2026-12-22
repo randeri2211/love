@@ -2,9 +2,10 @@ local Slab = require "libraries.Slab"
 local Players = require "entities.players"
 local Map = require "world_utils.map"
 local Simulation = require "world_utils.simulation"
+local Explored = require "world_utils.explored"
 
 -- The minimap: the blocks around the player, one pixel a tile, each in the average color of its tile art(ores in their
--- nugget color, so veins stand out). Only loaded chunks are read, the rest is dark, looking never makes a chunk
+-- nugget color, so veins stand out). Only what the player saw lit is on it, the rest is dark(see world_utils/explored)
 -- Two options: the chunk grid, and the chunks the anchors keep running(see world_utils/simulation), the second also
 -- outlines those chunks in the world
 local Minimap = {}
@@ -13,51 +14,8 @@ Minimap.TILES = 120             -- Tiles across the map, the player in the middl
 Minimap.PIXEL = 2               -- Screen pixels a tile is
 Minimap.REDRAW = 0.25           -- Seconds between redraws of the blocks
 
-local AIR = {0.1, 0.12, 0.2, 1}
-local UNLOADED = {0.03, 0.03, 0.05, 1}
-local MACHINE = {0.55, 0.9, 1, 1}       -- Batteries, conduits and anchors
-local FALLBACK = {0.5, 0.5, 0.5, 1}
+local UNSEEN = {0.03, 0.03, 0.05, 1}
 local GRID = {1, 1, 1, 0.18}
-
-local tileColors = {}   -- Tile name -> its average color, from the tilesheet
-local sheetData = nil
-
-
-local function tileColor(tile)
-    -- The average color of a tile's opaque pixels
-    if tileColors[tile] == nil then
-        sheetData = TILESHEET_DATA      -- With the tiles blocks and mods bring of their own(see sheetWithOwnArt)
-        local qx, qy, qw, qh = BLOCK_TILES[tile]:getViewport()
-        local r, g, b, n = 0, 0, 0, 0
-        for x = qx, qx + qw - 1 do
-            for y = qy, qy + qh - 1 do
-                local pr, pg, pb, pa = sheetData:getPixel(x, y)
-                if pa > 0.5 then
-                    r, g, b, n = r + pr, g + pg, b + pb, n + 1
-                end
-            end
-        end
-        tileColors[tile] = n > 0 and {r / n, g / n, b / n, 1} or FALLBACK
-    end
-    return tileColors[tile]
-end
-
-
-local function blockColor(block)
-    if block.ore ~= nil then
-        return block.ore.color
-    elseif block.manaNode or block.name == "BlockPart" then
-        return MACHINE
-    elseif block.tile ~= nil and BLOCK_TILES[block.tile] ~= nil then
-        local c = tileColor(block.tile)
-        if block.tint ~= nil then
-            return {c[1] * block.tint[1], c[2] * block.tint[2], c[3] * block.tint[3], 1}
-        end
-        return c
-    end
-    return FALLBACK
-end
-
 
 function Minimap:new()
     local minimap = {}
@@ -83,8 +41,7 @@ function Minimap:drawBlocks()
     self.x0, self.y0 = pmx - n / 2, pmy + n / 2       -- Map cell of the top left pixel(map y goes up)
     for px = 0, n - 1 do
         for py = 0, n - 1 do
-            local block, loaded = map:peek(self.x0 + px, self.y0 - py)
-            local c = not loaded and UNLOADED or block == nil and AIR or blockColor(block)
+            local c = Explored.colorAt(self.x0 + px, self.y0 - py) or UNSEEN
             self.data:setPixel(px, py, c[1], c[2], c[3], 1)
         end
     end

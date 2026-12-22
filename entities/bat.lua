@@ -49,7 +49,7 @@ function Bat:new(x, y)
     bat.time = love.math.random() * 10      -- Drives the wobble and the wings, so bats dont flap in step
     bat.retreat = 0                         -- Seconds left flying away after a bite
     bat.drift = {love.math.random() * 2 - 1, love.math.random() * 2 - 1}
-    Levels.setLevel(bat, Levels.forPosition(x, y), self.build)
+    Levels.setLevel(bat, Levels.roll(Levels.forPosition(x, y)), self.build)
 
     bat.body:setFixedRotation(true)
     bat.body:setSleepingAllowed(false)
@@ -86,7 +86,7 @@ function Bat:update(dt)
     local d = math.sqrt(dx * dx + dy * dy)
     local speed = self.movement.maxSpeed
     local vx, vy
-    if d <= BAT_SIGHT and d > 1 and not foe:isDead() and map:castRay(x, y, px, py) == nil and not Reactions.hides(x, y, px, py) then
+    if self:notices(dx, dy) and d > 1 and not foe:isDead() and map:castRay(x, y, px, py) == nil and not Reactions.hides(x, y, px, py) then
         local ux, uy = dx / d, dy / d
         if self.retreat > 0 then
             ux, uy = -ux, -uy * 0.5 - 0.5     -- Away and up

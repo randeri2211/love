@@ -154,6 +154,30 @@ function Generator.nearPool(tx, seed, settings)
 end
 
 
+local function isOpen(tx, ty, depth, biome, seed, settings)
+    -- True when a cave takes this tile of the ground
+    -- Worlds made before the cave network keep their noise caves, so their unvisited chunks match the saved ones
+    local open
+    if settings ~= nil and settings.caves ~= nil then
+        open = CaveNetwork.isCave(tx, ty, depth, seed, biome.caves, networkWorld(seed, settings))
+    else
+        open = Generator.isCave(tx, ty, depth, seed, biome.caves)
+    end
+    -- A cave never opens into a pool, its bog would hang in the air
+    return open and not (depth <= POOL_FLOOR and Generator.nearPool(tx, seed, settings))
+end
+
+
+local function isBare(tx, seed, settings)
+    -- True for a column with no ground for a tree or plant: a pool, or where a cave opens to the surface
+    if Generator.poolDepth(tx, seed, settings) > 0 then
+        return true
+    end
+    local surface = Generator.surfaceRow(tx, seed, settings)
+    return isOpen(tx, surface, 0, biomeAt(tx, surface, seed, settings, surface), seed, settings)
+end
+
+
 function Generator.tile(tx, ty, seed, bottomRow, settings)
     -- Block name for a tile, nil for air
     if ty > bottomRow - BEDROCK_ROWS then
@@ -167,7 +191,7 @@ function Generator.tile(tx, ty, seed, bottomRow, settings)
             return Flora.tile(tx, ty, surface, seed, settings,
                 function(column) return (Biomes.surface(column, seed, settings)) end,
                 function(column) return Generator.surfaceRow(column, seed, settings) end,
-                function(column) return Generator.poolDepth(column, seed, settings) > 0 end)
+                function(column) return isBare(column, seed, settings) end)
         end
         return nil
     end
@@ -180,17 +204,7 @@ function Generator.tile(tx, ty, seed, bottomRow, settings)
     end
     local biome, surfaceBiome = biomeAt(tx, ty, seed, settings, surface)
 
-    -- Worlds made before the cave network keep their noise caves, so their unvisited chunks match the saved ones
-    local open
-    if settings ~= nil and settings.caves ~= nil then
-        open = CaveNetwork.isCave(tx, ty, depth, seed, biome.caves, networkWorld(seed, settings))
-    else
-        open = Generator.isCave(tx, ty, depth, seed, biome.caves)
-    end
-    if open and depth <= POOL_FLOOR and Generator.nearPool(tx, seed, settings) then
-        open = false        -- A cave never opens into a pool, its bog would hang in the air
-    end
-    if open then
+    if isOpen(tx, ty, depth, biome, seed, settings) then
         return nil
     end
     if surfaceBiome then

@@ -8,7 +8,7 @@ registerStructure("SlimePit", {
     chance = 0.75,
     priority = 1,
     depth = {25, 100},
-    -- . air, S stone, o ore, z a slime, C chest, a space keeps what the world has
+    -- . air, S stone, o ore, z a slime, C chest, T a torch the miner left, a space keeps what the world has
     blueprint = {
         "      ..........      ",
         "   ................   ",
@@ -16,7 +16,7 @@ registerStructure("SlimePit", {
         " .................... ",
         "......................",
         "o....................o",
-        "oo.z..z..zC.z..z..z.oo",
+        "oo.zT.z..zC.z..zT.z.oo",
         "SoSSSSSSSSoSSSSSSSSoSS",
         " SSoSSSSSSSSSSSSSoSSS ",
     },
@@ -26,6 +26,7 @@ registerStructure("SlimePit", {
         ["o"] = {ore = true},
         ["z"] = {guard = true},
         ["C"] = {chest = "WoodenChest"},
+        ["T"] = "Torch",
     },
     ore = function(depth)
         return depth < 70 and "CopperOre" or "IronOre"

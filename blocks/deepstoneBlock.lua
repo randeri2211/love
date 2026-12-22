@@ -13,7 +13,7 @@ function DeepstoneBlock:new(x, y, width, height)
     block.name = "Deepstone"
     block.tile = "deepstone" .. block:variant(3)
     block.damageThreshold = 18
-    block.hpBar = HPBar(14, 14, 0)
+    block.hpBar = HPBar(35, 35, 0)
 
     return block
 end

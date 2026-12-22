@@ -2,6 +2,7 @@ local Block = require "blocks.block"
 local HPBar = require "components.hpBar"
 
 local DirtBlock = Block:new()
+DirtBlock.sound = "Dirt"
 registerBlock("Dirt", DirtBlock)
 
 function DirtBlock:new(x, y, width, height)
@@ -13,7 +14,7 @@ function DirtBlock:new(x, y, width, height)
     block.name = "Dirt"
     block.tile = "dirt"
     block.damageThreshold = 1
-    block.hpBar = HPBar(5, 5, 0)
+    block.hpBar = HPBar(12, 12, 0)
 
     return block
 end

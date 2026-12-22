@@ -10,6 +10,7 @@ local ManaNetwork = require "world_utils.manaNetwork"
 -- Within reach of a mana network(see world_utils/manaNetwork) a timed block's timer is kept full while the network pays
 -- for it(see BlockForm:update), and damage it takes is paid in network mana instead of hp, unless the player dealt it
 local ManaBlock = Block:new()
+ManaBlock.sound = "Crystal"
 ManaBlock.noItem = true     -- Made by a spell, not carried
 ManaBlock.drop = false
 

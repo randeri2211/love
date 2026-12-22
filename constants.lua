@@ -1,4 +1,6 @@
 DEBUG = false                   -- Visual debugging: physics shapes, the debug text and the fps in the console
+TESTING = false                 -- true: the testing keys below work, new characters start with a full book of spells and every
+                                -- rune is known. false is the real game, a build for testers always has it off
 -- Development tools, they work without DEBUG and go away once the game has its own ways to do these
 DEBUG_DAY_LENGTH = nil          -- A whole day takes this many seconds instead of the world setting(nil for the world setting)
 DEBUG_ONE_HIT_BLOCKS = false    -- Any hit breaks a block(bedrock still cant break), for digging around
@@ -65,8 +67,17 @@ GAME_VERSION = release ~= nil and release.version or "dev"     -- On the main me
 GAME_NAME = "Magiam fac"        -- Latin for "make magic", a working name: the window title, and in a build the exe and save folder
 if RELEASE then
     DEBUG = false
+    TESTING = false
     DEBUG_DAY_LENGTH = nil
     DEBUG_ONE_HIT_BLOCKS = false
+    DEBUG_GOD = false
+    DEV_LINK_PORT = nil
+    BENCHMARK = false
+    LOOT_GRAPH = false
+    RUN_TESTS = false
+    BALANCE_REPORT = false
+end
+if not TESTING then
     DEBUG_GLYPH_WALL_KEY = nil
     DEBUG_CASTER_KEY = nil
     DEBUG_FORGET_KEY = nil
@@ -74,12 +85,6 @@ if RELEASE then
     DEBUG_WEATHER_KEY = nil
     DEBUG_SLOWER_KEY = nil
     DEBUG_FASTER_KEY = nil
-    DEBUG_GOD = false
-    DEV_LINK_PORT = nil
-    BENCHMARK = false
-    LOOT_GRAPH = false
-    RUN_TESTS = false
-    BALANCE_REPORT = false
 end
 ART_FOLDER = "assets/art32/"     -- The game's art, the one art folder
 ART_UNIT = ART_PIXELS / 16          -- Art pixels for every pixel of the 16 pixel layout(cells, pivots, anchors)
@@ -99,7 +104,7 @@ JUMP_TILES = 4.5
 BASE_JUMP_HEIGHT = math.sqrt(2 * JUMP_GRAVITY_SCALE * GRAVITY * JUMP_TILES * TILE_SIZE)
 BASE_MOVE_SPEED = 4 * TILE_SIZE
 BASE_HP = 100
-BASE_BLOCK_HP = 5           -- Spells only deal terrainDamage of their damage to blocks
+BASE_BLOCK_HP = 12          -- Spells only deal terrainDamage of their damage to blocks
 BASE_HP_REGEN = 0
 BASE_MANA = 100
 BASE_MANA_REGEN = 1
@@ -233,6 +238,12 @@ MAX_LEVEL = 99
 LEVEL_DISTANCE = 200            -- Enemies are one level higher every this many tiles from spawn
 LEVEL_DEPTH = 100               -- And every this many tiles under the surface
 RUNE_XP = 50                    -- XP for learning a rune you didnt know(a glyph wall)
+LEVEL_SPREAD = 0.4              -- Enemies are up to this part of an area's level above or below it, at least 1(6 to 14 around 10)
+-- What every level past 1 adds to an enemy on top of its stat points, as a part of it(0.12 is +12%). Bosses have no level
+ENEMY_LEVEL_HP = 0.12
+ENEMY_LEVEL_HIT = 0.1           -- Touches, arrows, lances and bashes
+ENEMY_LEVEL_SPELL = 0.03        -- Spells, less: Intelligence and the wands they hold grow with the level already
+ENEMY_SPELL_DAMAGE = 1.15       -- And every enemy spell from level 1
 LEVEL_COLOR = {1, 0.85, 0.4}    -- Level up messages and the XP bar
 BOSS_COLOR = {0.85, 0.6, 1}     -- Boss messages and the boss health bar
 MIN_CAST_SPEED = 0.2
@@ -274,7 +285,13 @@ ENTITIES_FILENAME = "entities_file"
 SPELLS_FILENAME = "spells"
 INVENTORY_FILENAME = "inventory"
 EQUIPMENT_FILENAME = "equipment"
+EXPLORED_FILENAME = "explored"      -- What its owner has seen of a world(see world_utils/explored)
 SAVE_FOLDER = "saves"
+SETTINGS_FILE = "settings"          -- The sound settings(see world_utils/sound), next to the saves folder
+SOUND_FOLDER = "assets/sounds/"
+RAIN_SOUND_DEPTH = 12               -- Tiles under the surface where the rain cant be heard anymore
+SLAM_SOUND_SIZE = TILE_SIZE * 1.3    -- An impact this big also sounds heavy
+HURT_SOUND_GAP = 0.25               -- Least seconds between two hurt sounds of one creature
 MULTIPLAYER_FILE = "multiplayer"    -- What the multiplayer screen was last filled with, next to the saves folder
 DEFAULT_PORT = 22122                -- The port a host listens on unless another is typed(see ui/multiplayerMenu)
 MAX_PLAYERS = 4                     -- Most players in one world, the host included
@@ -294,38 +311,40 @@ PLAYER_HEIGHT = 2 * TILE_SIZE * 0.98
 PLAYER_SKIN = "player"     -- Skin sheet in assets/skins(nil draws the plain colored body)
 
 -- Zombie, a slow humanoid that walks at the player
-ZOMBIE_HP = 30
+ZOMBIE_HP = 42
 ZOMBIE_SPEED = BASE_MOVE_SPEED * 0.45
-ZOMBIE_SIGHT = 14 * TILE_SIZE      -- How close the player has to be for it to start walking at them
-ZOMBIE_CONTACT_DAMAGE = 10         -- Touching the player hits them, shown as a swipe(see Zombie:onMeleeHit)
+ZOMBIE_CONTACT_DAMAGE = 13         -- Touching the player hits them, shown as a swipe(see Zombie:onMeleeHit)
 ZOMBIE_XP = 10                     -- XP a zombie gives, times its level
 
 -- Hit reaction and death
 -- Slimes(see entities/slime): big ones split into two medium, medium into two small, every size can spawn
 -- {size in tiles, hp, touch damage, xp}
 SLIME_SIZES = {
-    big = {size = 2, hp = 40, touch = 12, xp = 12, splits = "medium"},
-    medium = {size = 1.5, hp = 18, touch = 8, xp = 6, splits = "small"},
-    small = {size = 1, hp = 8, touch = 5, xp = 3},
+    big = {size = 2, hp = 56, touch = 15, xp = 12, splits = "medium"},
+    medium = {size = 1.5, hp = 25, touch = 10, xp = 6, splits = "small"},
+    small = {size = 1, hp = 16, touch = 6, xp = 3},
 }
-SLIME_SIGHT = 16 * TILE_SIZE        -- How close the player has to be for it to hop at them
 SLIME_HOP_WAIT = {0.8, 1.6}         -- Seconds it sits between hops
 SLIME_HOP_SPEED = 3.5 * TILE_SIZE   -- Sideways speed of a hop
 SLIME_HOP_HEIGHT = 0.75             -- Of the player jump
 -- Cave bats(see entities/bat): fly at the player in a wavy line, back off after a bite, swoop again
-BAT_HP = 12
-BAT_TOUCH = 6
+BAT_HP = 17
+BAT_TOUCH = 8
 BAT_XP = 5
 BAT_SPEED = 4 * TILE_SIZE
-BAT_SIGHT = 14 * TILE_SIZE
 BAT_RETREAT_TIME = 0.9              -- Seconds it flies away after a bite
+-- Beetles(see entities/beetle), the easy creature of the day: a hit throws them on their back for a moment
+BEETLE_HP = 22
+BEETLE_TOUCH = 5
+BEETLE_XP = 4
+BEETLE_SPEED = BASE_MOVE_SPEED * 0.4
+BEETLE_FLIP_TIME = 1.2
 -- Skeleton archers(see entities/skeletonArcher): keep their distance and shoot arrows in an arc
-SKELETON_HP = 26
-SKELETON_TOUCH = 5
+SKELETON_HP = 36
+SKELETON_TOUCH = 7
 SKELETON_XP = 12
 SKELETON_SPEED = BASE_MOVE_SPEED * 0.5
 SKELETON_RANGE = {5 * TILE_SIZE, 11 * TILE_SIZE}    -- It backs off closer than this and walks in further than that
-SKELETON_SIGHT = 18 * TILE_SIZE
 SKELETON_AIM_TIME = 0.7             -- Seconds drawing the bow before it shoots
 SKELETON_SHOT_REST = 1.8            -- Seconds between shots
 SKELETON_ARMOR_WEAR = 0.3           -- Chance each Bone armor piece is worn by a level 1 skeleton(see Zombie:rollArmor)
@@ -356,7 +375,6 @@ KNIGHT_HP = 45
 LANCER_HP = 35
 KNIGHT_XP = 25
 KNIGHT_SPEED = BASE_MOVE_SPEED * 0.35
-KNIGHT_SIGHT = 14 * TILE_SIZE
 KNIGHT_ALERT = 4                    -- Seconds it goes on after a player it cant see anymore
 KNIGHT_ARMOR_DROP = 0.04            -- Chance of each piece it wore, and its shield
 KNIGHT_TOUCH = 6
@@ -471,12 +489,11 @@ TOAD_ARENA = 18.5
 TOAD_LEASH = 45
 TOAD_LIGHT = {0.7, 1, 0.55}
 UNICORN_LOOK = "noble"                -- Which unicorn is drawn: "ley"(silver blue, dark horn) or "noble"(pearl, gold horn)
-MAGE_HP = 24
-MAGE_TOUCH = 4
+MAGE_HP = 34
+MAGE_TOUCH = 5
 MAGE_XP = 20
 MAGE_SPEED = BASE_MOVE_SPEED * 0.45
 MAGE_RANGE = {6 * TILE_SIZE, 12 * TILE_SIZE}  -- It backs off closer than this and walks in further than that
-MAGE_SIGHT = 18 * TILE_SIZE
 MAGE_MANA = 50
 MAGE_MANA_REGEN = 6
 -- The wand or staff a mage holds(see ApprenticeMage.holds, Zombie:rollTool)
@@ -487,7 +504,7 @@ MAGE_TOOL_CHANCE_LEVEL = 0.06   -- Added to it for every level past 1
 MAGE_TOOL_CHANCE_MAX = 0.95
 MAGE_TOOL_DROP = 0.1            -- Chance it drops when the mage dies
 MAGE_THRUST_TIME = 0.35         -- Seconds the arms stay pointed after a cast goes off
-ARROW_DAMAGE = 9                    -- Plain damage(armor blocks it), Strength makes it stronger like a touch
+ARROW_DAMAGE = 12                    -- Plain damage(armor blocks it), Strength makes it stronger like a touch
 ARROW_SPEED = 16 * TILE_SIZE
 ARROW_GRAVITY = 0.45                -- Of the world gravity, arrows fly in a shallow arc
 ARROW_STUCK_TIME = 3                -- Seconds an arrow stays stuck in a block
@@ -499,6 +516,9 @@ ZOMBIE_SKIN = "zombie"
 
 -- Enemies away from the player freeze where blocks have no hitboxes, unless something is happening to them
 ENEMY_RETARGET_TIME = 1         -- Seconds an enemy keeps after the same player before it looks for the nearest again
+-- How far to each side and up or down an enemy notices a player: the whole screen and a tile more, so one in sight is on its way
+ENEMY_SIGHT = {SCREEN_X / 2 + TILE_SIZE, SCREEN_Y / 2 + TILE_SIZE}
+ENEMY_CLIMB = 3                 -- Blocks high a wall in its way can be for a walking enemy to jump up it(see Enemy:stepUp)
 ENEMY_AWAKE_TIME = 5            -- Seconds an enemy stays awake after it was last hit
 ENEMY_LOAD_RADIUS = 6           -- Tiles around an awake enemy that get hitboxes, so it lands on real ground
 
@@ -510,8 +530,15 @@ SPAWN_MAX_DISTANCE = 56
 SPAWN_HEIGHT = 16               -- Rows above or below the player a spawn can start looking for ground
 SPAWN_CAP = 6                   -- Most spawned enemies near the player at once
 SPAWN_CAP_DISTANCE = 80         -- How near counts for the cap
-SPAWN_DAY_CHANCE = 0.25         -- By day a surface spawn try only goes ahead this often, nights and caves are full rate
+SPAWN_DAY_CHANCE = 0.4         -- By day a surface spawn try only goes ahead this often, nights and caves are full rate
 DESPAWN_DISTANCE = 90           -- Spawned enemies further than this from the player start to fade from the world
+-- Nights on the surface: more and stronger enemies, zombies and skeletons(their spawns say time = "night")
+NIGHT_SPAWN_INTERVAL = 20       -- Slower than by day, but every group comes for the player
+NIGHT_SPAWN_CAP = 10
+NIGHT_SPAWN_MAX_DISTANCE = 46   -- Nearer than by day: enemies this close can move(see manageHitbox) and come at once
+HUNT_GIVE_UP_TIME = 20          -- Seconds a hunter gets no closer before it is gone, once it is off the screen
+NIGHT_LEVELS = 0.2              -- They are this part of the area's level above it, at least 1
+SPAWN_LEAVE_TIME = 3            -- Seconds off the screen before a creature of the other half of the day is gone
 DESPAWN_TIME = 15               -- Seconds far away before a spawned enemy is gone
 
 -- Contact damage, enemies with contactDamage hurt the player by touching them
@@ -654,6 +681,8 @@ AMBIENT_LIGHT = {night = {0.32, 0.35, 0.55}, dawn = {0.85, 0.78, 0.78}, day = {1
 LIGHT_AIR_DECAY = 0.86          -- Through air and walk-through blocks(a full light fades out in about 15 tiles)
 LIGHT_SOLID_DECAY = 0.5         -- Through solid blocks, the first block of a wall is lit and the inside stays dark
 LIGHT_PASSES = 2                -- Spreading sweeps each frame, more lets light turn more corners
+MAP_SEEN_LIGHT = 0.2            -- Light a tile needs for the map to show it: a few blocks into the ground by day, fewer at night
+MAP_LOOK_TIME = 0.25            -- Seconds between looks at the screen for the map
 LIGHT_MARGIN = 16               -- Tiles past the screen edge the light is worked out for, so lights off screen reach in
 LIGHT_SNAP = 8                  -- The light grid moves in steps of this many tiles(the map is read again when it moves)
 WALL_START = 2                  -- Tiles under the surface where the cave walls start, the open air above them sees the sky
@@ -687,7 +716,7 @@ MANA_BLOCK_NETWORK_HIT = 1      -- Network mana a point of damage to a mana bloc
 MANA_DEEP_COLOR = {0.1, 0.16, 0.55}     -- The mana color from its depths to its brightest
 MANA_BRIGHT_COLOR = {0.55, 0.9, 1}
 MANA_BATTERY_CAPACITY = 10000   -- Mana a battery holds
-MANA_BATTERY_HP = 12
+MANA_BATTERY_HP = 30
 MANA_NETWORK_REACH = 5          -- Tiles a battery reaches(from its edge)
 MANA_BEAM_WIDTH = 6             -- Pixels across a network beam
 MANA_BEAM_LINGER = 0.25         -- Seconds a beam stays after mana stopped moving through it
@@ -695,7 +724,7 @@ MANA_LINK_WIDTH = 4             -- Pixels across a beam between two network node
 MANA_CONDUIT_LIGHT = {0.08, 0.16, 0.35}
 CHUNK_ANCHOR_MANA = 0.5         -- Mana a second for every chunk an anchor keeps running around its own
 CHUNK_ANCHOR_MAX_RADIUS = 2     -- Chunks out from its own an anchor can reach(2 is 5 x 5 chunks)
-CHUNK_ANCHOR_HP = 10
+CHUNK_ANCHOR_HP = 25
 -- How caves change with depth under the surface(see world_utils/caveNetwork), between the bands it blends:
 -- density multiplies the chance of a hub, size the size of hubs
 CAVE_BANDS = {
@@ -762,9 +791,9 @@ end
 
 -- Rune knowledge(see magic/knowledge): unknown runes cant be drawn, discovered ones are drawn from memory,
 -- templated ones have a trace guide and a quality floor
-ALL_RUNES_TEMPLATED = not RELEASE   -- Every rune starts templated, for testing. A build for testers has the real progression
+ALL_RUNES_TEMPLATED = TESTING   -- Every rune starts templated, for testing
 DEFAULT_INK = "SlimeInk"        -- What spells written without ink count as(see items/inks)
-TESTING_SPELLBOOK = not RELEASE -- New characters start with a full book of spells to test with, off for the real start:
+TESTING_SPELLBOOK = TESTING     -- New characters start with a full book of spells to test with, off for the real start:
                                 -- a Bullet with Dig and a Bullet with Damage(see Spellbooks.default)
 STARTING_RUNES = {"Bullet", "Damage", "Dig"}    -- What a new character knows(templated) once that is off
 STRONG_RUNE_LEVEL = 10          -- Lowest level of a mage tower that teaches the strong runes(a rune's towerLevel)
@@ -804,7 +833,7 @@ NEST_CHANCE = 0.3               -- How many pines have a bird's nest
 CAMPFIRE_LIGHT = {0.95, 0.6, 0.3}
 STRUCTURE_WALL_SHADE = 0.45     -- How dark the walls inside buildings are drawn(cave walls are WALL_SHADE)
 TREE_CELL = 8           -- Columns per tree spot, each spot has at most one tree so canopies never touch
-ROOT_HP_SCALE = 4       -- A block with a tree or cactus growing on it takes this many times longer to break
+ROOT_HP_SCALE = 2       -- A block with a tree or cactus growing on it takes this many times longer to break
 
 PLAYER_CATEGORY = 2
 BLOCKS_CATEGORY = 3

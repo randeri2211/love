@@ -7,8 +7,10 @@ local Statuses = require "magic.statuses"
 local ManaBar = require "components.manaBar"
 local Levels = require "components.stats.levels"
 local GearEvents = require "magic.gearEvents"
+local Sound = require "world_utils.sound"
 
 local Entity = {}
+Entity.voice = "enemy"      -- What it sounds like hurt and killed(see Entity:hurtSound)
 
 function Entity:new(x, y, maxHP)
     local entity = {}
@@ -146,6 +148,7 @@ function Entity:damage(damage, power, kind, source)
     end
     self.hpBar.currentHP = self.hpBar.currentHP - damage * (1 - self:damageReduction(kind))
     self:selfHit()
+    self:hurtSound()
     if self.hpBar.currentHP <= 0 then
         if self.dropLoot ~= nil then
             self:dropLoot()
@@ -165,6 +168,19 @@ function Entity:damage(damage, power, kind, source)
         end
         self:die()
     end
+end
+
+function Entity:hurtSound()
+    -- Hurt or killed. voice picks the sounds: <voice>Hurt and <voice>Die
+    -- Not for every tick of a burn or a held laser, but always when it dies
+    local dead = self.hpBar.currentHP <= 0
+    local now = love.timer.getTime()
+    if self.body == nil or (not dead and now < (self.quietUntil or 0)) then
+        return
+    end
+    self.quietUntil = now + HURT_SOUND_GAP
+    local x, y = self.body:getWorldCenter()
+    Sound.at(self.voice .. (dead and "Die" or "Hurt"), x, y, {reach = self.boss and dead and 2 or nil})
 end
 
 function Entity:touchDamage()

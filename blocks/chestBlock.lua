@@ -7,18 +7,19 @@ local Inventories = require "items.inventories"
 -- What is in them stays in them, crafting takes from every chest in reach(see Crafting.sources)
 -- A chest only breaks once it is empty, so a stray spell never scatters what it holds
 local ChestBlock = Block:new()
+ChestBlock.sound = "Wood"
 ChestBlock.chest = true
 ChestBlock.panel = "ui.chestPanel"      -- What interacting opens(see CharacterScreen:blockPanel)
 
 -- Chests by block name: rows of CHEST_COLUMNS slots, their tile, how sturdy they are, and a light for the ones that glow
 -- recipes: each one is the chest before it bound in metal, so a chest grows with the ores
 local CHESTS = {
-    {name = "WoodenChest", tile = "woodenChest", rows = 4, hp = 6,
+    {name = "WoodenChest", tile = "woodenChest", rows = 4, hp = 15,
         recipes = {{station = "WoodworkingStation", tier = 1, category = "Storage", inputs = {{group = "Wood", count = 12}}}}},
-    {name = "IronChest", tile = "ironChest", rows = 6, hp = 10,
+    {name = "IronChest", tile = "ironChest", rows = 6, hp = 25,
         recipes = {{station = "Forge", tier = 3, category = "Storage",
             inputs = {{item = "WoodenChest", count = 1}, {item = "IronBar", count = 8}}}}},
-    {name = "ArcaniteChest", tile = "arcaniteChest", rows = 10, hp = 14, light = {0.12, 0.3, 0.4},
+    {name = "ArcaniteChest", tile = "arcaniteChest", rows = 10, hp = 35, light = {0.12, 0.3, 0.4},
         recipes = {{station = "Forge", tier = 5, category = "Storage",
             inputs = {{item = "IronChest", count = 1}, {item = "ArcaniteBar", count = 8}}}}},
 }

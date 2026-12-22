@@ -114,7 +114,7 @@ local function newWorldDialog()
             end
 
             -- Friendly fire, saved with the world
-            if Slab.CheckBox(friendlyFire, "Players hurt each other") then
+            if Slab.CheckBox(friendlyFire, "PvP") then
                 friendlyFire = not friendlyFire
             end
 

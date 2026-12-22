@@ -1,4 +1,5 @@
 local Players = require "entities.players"
+local Explored = require "world_utils.explored"
 local binser = require "libraries.binser.binser"
 local Spellbooks = require "magic.spellbooks"
 local Inventories = require "items.inventories"
@@ -147,6 +148,9 @@ function saveScene(worldName)
     for i, each in ipairs(Players.all) do
         savePlayerFiles(playerFolder(worldName, each), each)
     end
+    if Players.localPlayer ~= nil then
+        writeData(playerFolder(worldName, Players.localPlayer) .. "/" .. EXPLORED_FILENAME, Explored.toData())
+    end
     -- A save from before players had folders had the player at the world folder, now in its own it goes
     for i, file in ipairs(PLAYER_FILES) do
         if love.filesystem.getInfo(folder .. "/" .. file) ~= nil then
@@ -206,6 +210,8 @@ function loadScene(worldName)
     if mapData ~= nil then
         loadMap(mapData)
     end
+
+    Explored.fromData(readData(playerFolder(worldName, host) .. "/" .. EXPLORED_FILENAME))
 
     local entityData = readData(folder .. "/" .. ENTITIES_FILENAME)
     if entityData ~= nil then

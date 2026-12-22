@@ -4,6 +4,7 @@ local HPBar = require "components.hpBar"
 local Inventories = require "items.inventories"
 local Items = require "items.items"
 local Structures = require "world_utils.structures"
+local Sound = require "world_utils.sound"
 
 -- The altar in a boss lair(see world_utils/structures and structures/unicornLair): offering its summoning item(the
 -- interact key, from anywhere in the inventory) calls the lair's boss down onto it and seals the lair's way in until
@@ -75,6 +76,7 @@ function SummoningAltar:interact(who)
     map.enemies:addEnemy(boss)
     boss:update(0)
     Structures.sealDoors(self.lairId)
+    Sound.at("bossWake", x, y, {reach = 2})
     uihandler:toast("The " .. name .. " answers the call", BOSS_COLOR)
 end
 

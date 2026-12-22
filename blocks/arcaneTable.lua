@@ -9,6 +9,7 @@ local ArcaneTables = require "items.arcaneTables"
 local ArcaneTable = BigBlock:new()
 ArcaneTable.panel = "ui.arcanePanel"      -- What interacting opens(see CharacterScreen:blockPanel)
 ArcaneTable.footprint = {2, 1}
+ArcaneTable.sound = "Wood"
 ArcaneTable.art = "arcaneTable"
 -- Made without stone(bare hands cant dig stone)
 ArcaneTable.recipes = {{station = "WoodworkingStation", tier = 1, category = "Stations", inputs = {{group = "Wood", count = 15}}}}
@@ -24,7 +25,7 @@ function ArcaneTable:new(x, y, width, height)
 
     block.name = "ArcaneTable"
     block.damageThreshold = 1
-    block.hpBar = HPBar(8, 8, 0)
+    block.hpBar = HPBar(20, 20, 0)
     block.arcane = ArcaneTables.new()
 
     return block
