@@ -23,6 +23,7 @@ MarshToad.entityName = "MarshToad"
 MarshToad.displayName = "Marsh Toad"
 MarshToad.xpReward = TOAD_XP
 MarshToad.lootChoice = {"VenomCore", "ToadboneRod", "LargeToadboneRod", "VenomMote"}     -- See Boss:dropLoot
+MarshToad.guides = {"Poison", "Trap", "Weaken", "Focus"}     -- See Boss:giveGuides
 MarshToad.resistances = TOAD_RESIST
 MarshToad.contactElement = "Poison"
 MarshToad.arena, MarshToad.leash = TOAD_ARENA, TOAD_LEASH

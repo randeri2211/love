@@ -24,6 +24,7 @@ StormElemental.entityName = "StormElemental"
 StormElemental.displayName = "Storm Elemental"
 StormElemental.xpReward = STORM_XP
 StormElemental.lootChoice = {"StormCore", "FulguriteRod", "LargeFulguriteRod", "StormMote"}     -- See Boss:dropLoot
+StormElemental.guides = {"Lightning", "Pierce", "Rebound", "Repeat", "OnHit"}     -- See Boss:giveGuides
 StormElemental.summon = "LightningRod"      -- It has no lair to say it(see tools/lootGraph)
 StormElemental.resistances = STORM_RESIST
 StormElemental.contactElement = nil

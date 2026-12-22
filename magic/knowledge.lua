@@ -1,8 +1,10 @@
 -- What runes a character knows(see docs/game-design): every rune is unknown, discovered or templated
 -- Unknown runes cant be drawn at all, discovered ones are drawn from memory(a glyph wall shows the shape),
 -- templated ones get the trace guide in the spell editor and never count as drawn worse than TEMPLATE_QUALITY
+-- A rune is templated once it is discovered and has its tracing guide. Bosses give the guides(guides on their class, see
+-- entities/boss), one won before its rune is found waits for it, so a guide never teaches a rune by itself
 -- The knowledge is plain data on the player({runes = {name = state}, found = {name = where}, read = {tower id = the rune
--- its wall taught},
+-- its wall taught}, guides = {name = true},
 -- reactions = {name = true}(element reactions it has seen, see magic/reactions), forgot}), saved with it
 local Knowledge = {}
 
@@ -12,7 +14,7 @@ Knowledge.TEMPLATED = "templated"
 
 
 function Knowledge.new()
-    return {runes = {}, found = {}, read = {}, reactions = {}, forgot = false}
+    return {runes = {}, found = {}, read = {}, guides = {}, reactions = {}, forgot = false}
 end
 
 
@@ -38,6 +40,12 @@ function Knowledge.fromData(data)
         name = RUNE_RENAMES[name] or name
         if type(id) == "string" and RUNE_REGISTRY[name] ~= nil then
             knowledge.read[id] = name
+        end
+    end
+    for name, has in pairs(type(data.guides) == "table" and data.guides or {}) do
+        name = RUNE_RENAMES[name] or name
+        if RUNE_REGISTRY[name] ~= nil and has == true then
+            knowledge.guides[name] = true
         end
     end
     for name, seen in pairs(type(data.reactions) == "table" and data.reactions or {}) do
@@ -68,7 +76,7 @@ function Knowledge.state(knowledge, name)
     end
     local state = knowledge and knowledge.runes[name]
     if state ~= nil then
-        return state
+        return knowledge.guides[name] and Knowledge.TEMPLATED or state
     end
     return starting(name) and Knowledge.TEMPLATED or Knowledge.UNKNOWN
 end
@@ -108,19 +116,49 @@ function Knowledge.discover(knowledge, name, where)
 end
 
 
-function Knowledge.unlockTemplate(knowledge, name)
-    -- Gives a rune its template(a boss or a quest later), true when it was new
-    if Knowledge.isTemplated(knowledge, name) then
+function Knowledge.unlockGuide(knowledge, name)
+    -- Gives the tracing guide of a rune(a boss, see Boss:giveGuides), true when it was new
+    -- It works once the rune is known
+    if RUNE_REGISTRY[name] == nil or knowledge.guides[name] or starting(name) then
         return false
     end
-    knowledge.runes[name] = Knowledge.TEMPLATED
+    knowledge.guides[name] = true
     return true
+end
+
+
+function Knowledge.guideCount(knowledge)
+    local count = 0
+    for name in pairs(knowledge.guides) do
+        count = count + 1
+    end
+    return count
+end
+
+
+function Knowledge.guideText(count)
+    return count == 1 and "1 tracing guide" or count .. " tracing guides"
+end
+
+
+function Knowledge.guideFrom(name)
+    -- The names of the bosses that give a rune's tracing guide, for the grimoire, nil when none does
+    local bosses = {}
+    for key, class in pairs(ENTITY_REGISTRY) do
+        for i, guide in ipairs(class.guides or {}) do
+            if guide == name then
+                table.insert(bosses, class.displayName or key)
+            end
+        end
+    end
+    table.sort(bosses)
+    return #bosses > 0 and table.concat(bosses, " or ") or nil
 end
 
 
 function Knowledge.forget(knowledge)
     -- Back to only the starting runes, for testing glyph walls while ALL_RUNES_TEMPLATED is on
-    knowledge.runes, knowledge.found, knowledge.read, knowledge.forgot = {}, {}, {}, true
+    knowledge.runes, knowledge.found, knowledge.read, knowledge.guides, knowledge.forgot = {}, {}, {}, {}, true
 end
 
 

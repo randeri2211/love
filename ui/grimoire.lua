@@ -153,7 +153,7 @@ function Grimoire:drawList(runes, rows)
             love.graphics.circle("line", cx, cy, ICON_RADIUS, 32)
             love.graphics.setColor(rune.color[1], rune.color[2], rune.color[3], bright and 1 or 0.75)
             MagicCircle.drawGlyph(rune.glyph, cx, cy, ICON_RADIUS * 0.6, 1.4)
-            -- A small dot for runes that have their template
+            -- A small dot for runes that have their tracing guide
             if Knowledge.isTemplated(self.owner.knowledge, rune.name) then
                 love.graphics.setColor(SELECT_COLOR)
                 love.graphics.circle("fill", cx + ICON_RADIUS * 0.75, cy + ICON_RADIUS * 0.75, 3)
@@ -213,9 +213,11 @@ function Grimoire:page(rune, knowledge)
 
     Slab.Text(rune.name, {Color = rune.color})
     if Knowledge.isTemplated(knowledge, rune.name) then
-        Slab.Text("Template unlocked: trace it in the spell editor", {Color = GOOD_COLOR})
+        Slab.Textf("You have its tracing guide: trace it in the spell editor", {W = PAGE_W - 20, Color = GOOD_COLOR})
     else
-        Slab.Text("No template yet: draw it from memory", {Color = HINT_COLOR})
+        local boss = Knowledge.guideFrom(rune.name)
+        Slab.Textf("No tracing guide yet: draw it from memory" .. (boss and ", or beat the " .. boss or ""),
+            {W = PAGE_W - 20, Color = HINT_COLOR})
     end
     Slab.Text(string.format("%s  -  %s mana, %d complexity", KIND_NAMES[rune.kind], tostring(rune.manaCost), rune.complexity))
 

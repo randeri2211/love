@@ -107,6 +107,22 @@ function ScreenSync.applyOwn(who, own)
 end
 
 
+local function takeOwn(me, own)
+    -- The host's word on this computer's player. Tracing guides a boss gave are told here, the host only shows its own
+    -- player messages(see Boss:giveGuides). Not the ones it already had when it joined
+    local before = Knowledge.guideCount(me.knowledge)
+    if not ScreenSync.applyOwn(me, own) then
+        return false
+    end
+    local new = Knowledge.guideCount(me.knowledge) - before
+    if new > 0 and baseline ~= nil and uihandler ~= nil then
+        uihandler:toast("You got " .. Knowledge.guideText(new) .. ", see the grimoire", BOSS_COLOR)
+    end
+    baseline = copyOf(own)
+    return true
+end
+
+
 function ScreenSync.contentsOf(block)
     -- What a block's screen changes, as plain data: its whole data(an empty chest's too, a save keeps only its name)
     -- without where it is, its health and what it changes on its own
@@ -178,9 +194,7 @@ function ScreenSync.agree(own)
     if baseline ~= nil and not same(ScreenSync.ownOf(me), baseline) then
         return      -- A change made here goes first, the host answers it
     end
-    if ScreenSync.applyOwn(me, own) then
-        baseline = copyOf(own)
-    end
+    takeOwn(me, own)
 end
 
 
@@ -251,8 +265,8 @@ Net.on("mined", function(message)
     end
     if message.taken and not same(ScreenSync.ownOf(me), sent) then
         baseline = sent     -- Changed again while it was on its way: the newer change goes next, from what the host has
-    elseif type(message.own) == "table" and ScreenSync.applyOwn(me, message.own) then
-        baseline = copyOf(message.own)
+    elseif type(message.own) == "table" then
+        takeOwn(me, message.own)
     end
     if not message.taken and uihandler ~= nil then
         uihandler:toast("That changed meanwhile, try again")

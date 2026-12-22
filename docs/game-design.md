@@ -54,6 +54,19 @@ Players can reach the whole skill tree early, but stronger and easier versions o
 ### Templates (Decided)
 - A traced rune always counts as at least **about 70% quality**. Good freehand drawing can still reach 100%.
   New players get spells that reliably work, skilled players stay ahead before and after the template.
+- **Bosses give the tracing guides (Done).** Beating one gives everyone in the fight the guides of its runes (`guides` on its
+  class, `Boss:giveGuides`):
+
+| Boss | Tracing guides |
+|---|---|
+| Unicorn | Laser, Speed, Size, Light, Recoil |
+| Magma Golem | Fire, Area, Block, Gravity, Repel |
+| Storm Elemental | Lightning, Pierce, Rebound, Repeat, OnHit |
+| Ice Phoenix | Frost, Decelerate, Split, Self, OnExpire |
+| Marsh Toad | Poison, Trap, Weaken, Focus |
+
+- **A guide never teaches its rune.** One won early waits until the rune is found, so towers stay worth climbing. The
+  grimoire says which boss has the guide of a rune you know. Characters that beat a boss before this get them by beating it again.
 
 ### Where the walls go (Decided)
 Each rune's wall sits in a structure in the biome that fits it (Gravity in deep caves, Speed on desert plains). Built in two steps:
@@ -82,7 +95,7 @@ The shapes can reuse the spell editor's rune drawing code.
   every rune but the starting ones. Real shrines come with boss arenas in world generation.
 - For testing `ALL_RUNES_TEMPLATED` is on in development: every rune starts templated. A build for testers has the real
   progression: `STARTING_RUNES`, two spells, the rest from towers and bosses.
-- **Still missing:** nothing unlocks a template yet, so every rune learned after the start is drawn freehand.
+- **Done:** bosses unlock the templates, called tracing guides in the game (see Templates above).
 
 ### Building notes
 - Knowledge is per world: `{runeName = "discovered" | "templated"}` on the player, saved with the world.

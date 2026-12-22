@@ -5,12 +5,13 @@ local MagicCircle = require "magic.magicCircle"
 local Structures = require "world_utils.structures"
 local Players = require "entities.players"
 local Popups = require "world_utils.popups"
+local Knowledge = require "magic.knowledge"
 
 -- What every boss shares(see docs/game-design: Bosses, entities/unicorn, entities/magmaGolem): summoned at the altar of
 -- its lair, it stays in its arena, leaves when the player dies or goes far from the altar, isnt saved, and opens its
 -- lair when it is beaten. A boss is a list of states(self.state, self.clock the seconds left in it) its update goes through
 -- Its class sets: displayName, arena and leash(tiles from its altar it stays within, and the player can go before it
--- leaves), lootChoice(its set of wand parts, see dropLoot), leaveText, ringTime and runeTime(how slow its cast circles build), and adds stopAttacks to let go of
+-- leaves), lootChoice(its set of wand parts, see dropLoot), guides(the runes it gives the tracing guide of, see giveGuides), leaveText, ringTime and runeTime(how slow its cast circles build), and adds stopAttacks to let go of
 -- anything it is holding
 local Boss = Enemy:new()
 Boss.boss = true
@@ -175,6 +176,30 @@ function Boss:die()
     end
     if uihandler ~= nil then
         uihandler:toast("The " .. self.displayName .. " is beaten", BOSS_COLOR)
+    end
+    self:giveGuides()
+end
+
+
+function Boss:giveGuides()
+    -- The tracing guides of its runes(see magic/knowledge) to every player in the fight that misses any
+    for i, player in ipairs(Players.all) do
+        if self:wasFoughtBy(player) then
+            local new = 0
+            for j, name in ipairs(self.guides or {}) do
+                if Knowledge.unlockGuide(player.knowledge, name) then
+                    new = new + 1
+                end
+            end
+            if new > 0 then
+                local text = Knowledge.guideText(new)
+                local x, y = player.body:getWorldCenter()
+                Popups.add(text, x, y - PLAYER_HEIGHT * 1.3, BOSS_COLOR)     -- Shows on every computer
+                if uihandler ~= nil and player == Players.localPlayer then
+                    uihandler:toast("You got " .. text .. ", see the grimoire", BOSS_COLOR)
+                end
+            end
+        end
     end
 end
 

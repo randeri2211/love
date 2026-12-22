@@ -21,6 +21,7 @@ Unicorn.entityName = "Unicorn"
 Unicorn.displayName = "Unicorn"
 Unicorn.loot = {}
 Unicorn.lootChoice = {"RadiantCore", "UnicornHornRod", "LargeUnicornHornRod", "RadiantMote"}     -- See Boss:dropLoot
+Unicorn.guides = {"Laser", "Speed", "Size", "Light", "Recoil"}     -- See Boss:giveGuides
 Unicorn.xpReward = UNICORN_XP
 Unicorn.arena, Unicorn.leash = UNICORN_ARENA, UNICORN_LEASH
 Unicorn.ringTime, Unicorn.runeTime = UNICORN_RING_TIME, UNICORN_RUNE_TIME

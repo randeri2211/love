@@ -411,7 +411,7 @@ function SpellEditor:runeReference()
     if hovered ~= nil then
         Slab.Text(string.format("%s  (%s, %s mana)", hovered.name, hovered.kind, tostring(hovered.manaCost)), {Color = hovered.color})
         if not Knowledge.isTemplated(Players.localPlayer.knowledge, hovered.name) then
-            Slab.Text("No template, draw it from memory", {Color = HINT_COLOR})
+            Slab.Text("No tracing guide, draw it from memory", {Color = HINT_COLOR})
         end
     elseif self.guide ~= nil then
         Slab.Textf("Tracing " .. self.guide .. ", click it to hide", {Color = HINT_COLOR, W = DRAW_W - 20})

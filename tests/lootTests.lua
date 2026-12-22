@@ -3925,6 +3925,74 @@ function Tests.towerGlyphs()
 end
 
 
+function Tests.guides()
+    section = "tracing guides"
+    -- Bosses give the tracing guides(see Boss:giveGuides), which never teach a rune by themselves
+    local Knowledge = require "magic.knowledge"
+    local Boss = require "entities.boss"
+    local Players = require "entities.players"
+    local templated = ALL_RUNES_TEMPLATED
+    ALL_RUNES_TEMPLATED = false
+    initVars()
+    map:emptyMap()
+    local player = Players.localPlayer
+
+    local missing, wrong, shared, giver = {}, {}, {}, {}
+    for name in pairs(RUNE_REGISTRY) do
+        local start = false
+        for i, known in ipairs(STARTING_RUNES) do start = start or known == name end
+        if not start and Knowledge.guideFrom(name) == nil then table.insert(missing, name) end
+    end
+    for key, class in pairs(ENTITY_REGISTRY) do
+        for i, name in ipairs(class.guides or {}) do
+            if RUNE_REGISTRY[name] == nil then table.insert(wrong, key .. " " .. name) end
+            if giver[name] ~= nil then table.insert(shared, name .. "(" .. giver[name] .. ", " .. key .. ")") end
+            giver[name] = key
+        end
+        if class.teaches ~= nil then
+            check(key .. " gives the guide of the rune it teaches", (Knowledge.guideFrom(class.teaches) or ""):find(class.displayName) ~= nil)
+        end
+    end
+    check("every rune has a guide somewhere", #missing == 0, table.concat(missing, " "))
+    check("no rune's guide is given twice", #shared == 0, table.concat(shared, " "))
+    check("every guide is of a real rune", #wrong == 0, table.concat(wrong, " "))
+
+    local k = Knowledge.new()
+    check("a guide can come before its rune", Knowledge.unlockGuide(k, "Speed") and not Knowledge.unlockGuide(k, "Speed"))
+    check("and doesnt teach it", not Knowledge.knows(k, "Speed") and not Knowledge.isTemplated(k, "Speed"))
+    check("finding the rune then makes it traceable", Knowledge.discover(k, "Speed", "") and Knowledge.isTemplated(k, "Speed"))
+    Knowledge.discover(k, "Size", "")
+    check("a rune without its guide isnt", Knowledge.knows(k, "Size") and not Knowledge.isTemplated(k, "Size"))
+    check("guides are saved", Knowledge.isTemplated(Knowledge.fromData(k), "Speed") and Knowledge.fromData({}).guides ~= nil)
+    check("the starting runes need none", not Knowledge.unlockGuide(k, "Bullet"))
+
+    -- A real win: everyone in the fight, not who is far away
+    local realUi, toasts = uihandler, {}
+    uihandler = {toast = function(self, text) table.insert(toasts, text) end}
+    local x, y = player.body:getWorldCenter()
+    local function other(px)
+        return {name = "Bo", knowledge = Knowledge.new(), body = {getWorldCenter = function() return px, y end}}
+    end
+    local near, far = other(x + TILE_SIZE), other(x + 500 * TILE_SIZE)
+    table.insert(Players.all, near)
+    table.insert(Players.all, far)
+    local boss = setmetatable({displayName = "Golem", guides = {"Fire", "Area"}, altarX = x, altarY = y,
+        body = player.body}, {__index = Boss})
+    boss:die()
+    local second = #toasts
+    boss:giveGuides()
+    table.remove(Players.all)
+    table.remove(Players.all)
+    uihandler = realUi
+    check("beating a boss gives its guides", player.knowledge.guides.Fire and player.knowledge.guides.Area
+        and not Knowledge.knows(player.knowledge, "Fire"))
+    check("to everyone in the fight only", near.knowledge.guides.Fire and next(far.knowledge.guides) == nil)
+    check("and says so once", second == 2 and #toasts == 2, #toasts)
+    ALL_RUNES_TEMPLATED = templated
+    initVars()
+end
+
+
 function Tests.reactions()
     section = "reactions"
     -- Element reactions(see magic/reactions), with real enemies and the host player
@@ -4144,7 +4212,7 @@ end
 
 
 function Tests.run()
-    for _, name in ipairs({"registry", "chests", "drops", "sets", "accessories", "offHand", "rods", "events", "echo", "poses", "origins", "toolLook", "graph", "shiftClick", "enemyArmor", "enemyTools", "golem", "storm", "bossLoot", "phoenix", "marsh", "toad", "perks", "towerGlyphs", "reactions", "speedups", "players", "anchors", "foes", "credit", "actors", "sides", "networks", "commands", "smoothing", "multiplayerMenu", "network", "spellGhosts", "spellLook", "ownState", "screens", "windups", "chat", "session", "server", "saves"}) do
+    for _, name in ipairs({"registry", "chests", "drops", "sets", "accessories", "offHand", "rods", "events", "echo", "poses", "origins", "toolLook", "graph", "shiftClick", "enemyArmor", "enemyTools", "golem", "storm", "bossLoot", "phoenix", "marsh", "toad", "perks", "towerGlyphs", "guides", "reactions", "speedups", "players", "anchors", "foes", "credit", "actors", "sides", "networks", "commands", "smoothing", "multiplayerMenu", "network", "spellGhosts", "spellLook", "ownState", "screens", "windups", "chat", "session", "server", "saves"}) do
         local ok, err = pcall(Tests[name])
         if not ok then
             table.insert(failed, name .. ": crashed: " .. tostring(err))

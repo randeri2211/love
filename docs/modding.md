@@ -44,6 +44,7 @@ Everything about a thing goes on the thing. The game's systems collect it:
 | `spawns = {{biome, where, weight, group, time}}` | entity class | Spawns as an enemy |
 | `loot = {{item, min, max, chance}}` | entity class | Drops on death |
 | `teaches = "Lightning"` | boss class | A rune only this boss teaches, mage towers skip it |
+| `guides = {"Fire", "Area"}` | boss class | The runes whose tracing guides beating it gives. For a new rune, add it here or to a boss of the game: `table.insert(ENTITY_REGISTRY.Unicorn.guides, "MyRune")` |
 | `holdsStorm = true` | entity class | A thunderstorm goes on while it lives |
 | `precipitation = "rain"`, `"snow"` or `false` | surface biome | What falls there in bad weather, rain when left out |
 | `drizzle = 0.6` | surface biome | How often it rains there while the rest of the world is clear |
