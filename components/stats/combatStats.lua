@@ -106,6 +106,7 @@ local function combatStats(entity)
     -- Shields(see items/offHands): a chance to block a whole hit, and a tome's mana shield(see Player:updateShield)
     combatStats.blockChance = math.min(bonus.block or 0, 0.75)
     combatStats.manaShield = entity.equipment and Equipments.manaShield(entity.equipment, effects)
+    combatStats.perks = entity.equipment and Equipments.perks(entity.equipment, effects) or {}     -- See Player:perk
     combatStats.echoSight = entity.equipment ~= nil and Equipments.has(entity.equipment, "echoSight", effects)   -- Read every frame(see Enemies:drawEcho)
 
     -- Clamp values(negative stats can only lower values down to these minimums)
@@ -136,6 +137,10 @@ local function combatStats(entity)
 
     -- Buffs from Self spells on it go on top of the stats(a Self effect marks the stats dirty when it starts and ends)
     entity.movement.maxSpeed = entity.movement.maxSpeed * entity:selfBuff("haste") * Statuses.speedFactor(entity)    -- Frost slows
+    if entity.mire ~= nil then      -- So does standing in bog(see Entity:updateMire)
+        entity.movement.maxSpeed = entity.movement.maxSpeed * entity.mire.speed
+        entity.movement.jumpHeight = entity.movement.jumpHeight * entity.mire.jump
+    end
     combatStats.gravityScale = entity:selfBuff("lightness")    -- Below 1 jumps higher and falls slower
 
     -- Apply the remembered percentages to the new max values

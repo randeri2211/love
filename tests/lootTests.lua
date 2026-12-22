@@ -305,15 +305,54 @@ function Tests.chests()
         check("camp level 1 never has iron", near1.IronBar == nil)
         check("camp level 1 always has torches", near1.Torch == N)
         local share = (near1.CopperMote or 0) / N
-        check("camp level 1 Copper Mote about 20%", share > 0.15 and share < 0.25, share)
+        check("camp level 1 Copper Mote about 15%", share > 0.11 and share < 0.19, share)
+        -- Nothing near spawn may skip the forge: no iron, and no core that digs it
+        local early = {}
+        for _, def in ipairs({camp, structure("SlimePit")}) do
+            for level = 1, 3 do
+                for item in pairs((fillMany(def, level, N))) do
+                    local part = ITEM_REGISTRY[item].part
+                    if item:find("Iron") or (part and (part.digCap or 0) > 15) then table.insert(early, item) end
+                end
+            end
+        end
+        check("no early chest opens iron", #early == 0, table.concat(early, " "))
+        local pit = structure("SlimePit").blueprint
+        local stands = false
+        for y, row in ipairs(pit) do
+            local x = row:find("C", 1, true)
+            stands = stands or (x ~= nil and pit[y + 1]:sub(x, x):find("[So]") ~= nil)
+        end
+        check("the pit's chest stands on its floor", stands)
+        check("every pit has gel", fillMany(structure("SlimePit"), 1, N).SlimeGel == N)
+
+        -- A biome's own loot only in that biome
+        local function inBiome(biome, item)
+            local n = 0
+            for i = 1, 300 do
+                local chest = {inventory = Inventory(60)}
+                local realLevel = Structures.level
+                Structures.level = function() return 1 end
+                Structures.fillChest({id = "Camp:" .. i, def = camp, biome = biome}, chest, 1)
+                Structures.level = realLevel
+                for _, s in pairs(chest.inventory.slots) do
+                    if s and s.item == item then n = n + 1 end
+                end
+            end
+            return n
+        end
+        check("desert camps have cinders", inBiome("Desert", "Cinder") > 100)
+        check("snow camps dont", inBiome("Snow", "Cinder") == 0 and inBiome("Snow", "RimeShard") > 100)
+        check("plains camps have neither", inBiome("Plains", "Cinder") == 0 and near1.RimeShard == nil)
 
         local far = fillMany(camp, 6, N)
         local core = (far.CopperCore or 0) / N
-        check("camp level 6 Copper Core about 16%", core > 0.12 and core < 0.20, core)
+        check("camp level 6 Copper Core about 18%", core > 0.14 and core < 0.22, core)
         check("camp level 6 always copper bars", far.CopperBar == N)
 
         local parts = {IronCore = true, IronMote = true, GoldMote = true}
-        local accessories = {GlassLens = true, Prism = true, EmberFocus = true, LancerFocus = true, ArcaneFocus = true}
+        local accessories = {GlassLens = true, Prism = true, EmberFocus = true, LancerFocus = true, ArcaneFocus = true,
+            ScholarsLens = true, StillwaterPendant = true}
         for _, level in ipairs({1, 6}) do
             local _, chests = fillMany(tower, level, N)
             local wrong = 0
@@ -365,7 +404,6 @@ function Tests.drops()
     check("bats drop wings", drops("Bat", "BatWing") ~= nil)
     check("mages drop arcane dust", drops("ApprenticeMage", "ArcaneDust") ~= nil)
     check("mages sometimes drop a blank scroll", drops("ApprenticeMage", "BlankScroll") ~= nil)
-    check("the unicorn drops a horn rod", #(ENTITY_REGISTRY.Unicorn.lootChoice or {}) == 2)
 end
 
 
@@ -1098,10 +1136,10 @@ function Tests.golem()
     -- The core: the only one that digs arcanite, and no enemy carries it
     local hardest, best = 0, 0
     for name, item in pairs(ITEM_REGISTRY) do
-        if item.part and item.part.kind == "core" and name ~= "MagmaticCore" then best = math.max(best, item.part.digCap) end
+        if item.part and item.part.kind == "core" and #(item.recipes or {}) > 0 then best = math.max(best, item.part.digCap) end
     end
     hardest = BLOCK_REGISTRY.ArcaniteOre:new(0, 0, TILE_SIZE, TILE_SIZE).damageThreshold
-    check("only the Magmatic Core digs arcanite", best < hardest and ITEM_REGISTRY.MagmaticCore.part.digCap > hardest, best .. " / " .. hardest)
+    check("no core that is made digs arcanite, the Magmatic Core does", best < hardest and ITEM_REGISTRY.MagmaticCore.part.digCap > hardest, best .. " / " .. hardest)
     local carried = false
     for level = 1, 60 do
         for i, name in ipairs(Tools.partPool("core", level)) do carried = carried or name == "MagmaticCore" end
@@ -1199,7 +1237,11 @@ function Tests.golem()
     golem:rest()
     player.body:setPosition(altarX - 8 * TILE_SIZE, floor - PLAYER_HEIGHT / 2 - 1)
     local seen, hurtBy, out, fell = {}, 0, false, false
-    for step = 1, 60 * 40 do
+    for step = 1, 60 * 120 do
+        -- 40 seconds, longer when chance kept one of its attacks back
+        if step > 60 * 40 and seen.slam and seen.throw and seen.erupting then
+            break
+        end
         player.hpBar.currentHP = math.max(player.hpBar.currentHP, 1)
         if player.hpBar.currentHP < player.hpBar.maxHP then
             hurtBy = hurtBy + player.hpBar.maxHP - player.hpBar.currentHP
@@ -1237,6 +1279,358 @@ function Tests.golem()
     check("everyone in the fight gets a core", Inventories.count(player.inventory, "MagmaticCore") == 1
         and Inventories.count(friend.inventory, "MagmaticCore") == 1)
     check("the lair is cleared", Structures.isCleared(found.id))
+    initVars()
+end
+
+
+function Tests.bossLoot()
+    section = "bossLoot"
+    local Players = require "entities.players"
+    local Inventories = require "items.inventories"
+    local ToolLook = require "animations.toolLook"
+    local names = {"Unicorn", "MagmaGolem", "StormElemental", "IcePhoenix", "MarshToad"}
+    initVars()
+    local player = Players.localPlayer
+    local arcanite = BLOCK_REGISTRY.ArcaniteOre:new(0, 0, TILE_SIZE, TILE_SIZE).damageThreshold
+    for _, name in ipairs(names) do
+        local class = ENTITY_REGISTRY[name]
+        -- A whole set, every part with its own picture, none of it carried by enemies
+        local slots = {}
+        for i, item in ipairs(class.lootChoice) do
+            local part = ITEM_REGISTRY[item].part
+            slots[part.kind] = item
+            check(item .. " has its own sprite", ToolLook.sprite(item) ~= nil)
+            check(item .. " says what it does", #Tools.describe({item = item, count = 1}) > 1 and Tools.describe({item = item, count = 1})[2].text ~= "No special effect")
+            if name ~= "Unicorn" then check("enemies dont carry " .. item, part.enemyLevels == nil) end
+        end
+        check(name .. " has a core, both rods and a mote", slots.core and slots.rod and slots.largeRod and slots.mote and #class.lootChoice == 4)
+        check(name .. " set builds a wand and a staff", Tools.build("Wand", {slots.rod, slots.core, slots.mote}) ~= nil
+            and Tools.build("Staff", {slots.largeRod, slots.core, slots.core, slots.mote}) ~= nil)
+        check(name .. " core digs what it should", (ITEM_REGISTRY[slots.core].part.digCap > arcanite) == (name ~= "Unicorn"))
+
+        -- The first win gives the core, after that core, rod and mote are as likely
+        local boss = setmetatable({}, {__index = class})
+        player.bossCores = {}
+        check(name .. " gives its core first", boss:rollLoot(player) == slots.core and player.bossCores[name] == true)
+        local counts, N = {core = 0, rod = 0, largeRod = 0, mote = 0}, 6000
+        for i = 1, N do
+            local kind = ITEM_REGISTRY[boss:rollLoot(player)].part.kind
+            counts[kind] = counts[kind] + 1
+        end
+        local rods = counts.rod + counts.largeRod
+        check(name .. " shares its roll evenly", math.abs(counts.core / N - 1 / 3) < 0.04 and math.abs(counts.mote / N - 1 / 3) < 0.04
+            and math.abs(rods / N - 1 / 3) < 0.04 and math.abs(counts.rod / rods - 0.5) < 0.06,
+            counts.core .. " / " .. rods .. " / " .. counts.mote)
+    end
+
+    -- Every player in the fight gets exactly one part, one that is far away gets none
+    local x, y = player.body:getWorldCenter()
+    local friend = require("entities.player"):new(x + 100, y, "Bo")
+    local away = require("entities.player"):new(x + 400 * TILE_SIZE, y, "Cy")
+    Players.add(friend, false)
+    Players.add(away, false)
+    local function parts(who, class)
+        local n = 0
+        for i, item in ipairs(class.lootChoice) do n = n + Inventories.count(who.inventory, item) end
+        return n
+    end
+    for _, name in ipairs(names) do
+        local class = ENTITY_REGISTRY[name]
+        for round = 1, 3 do
+            local boss = class:new(x, y - 100)
+            if boss.fighters ~= nil and round == 3 then boss.fighters.Cy = true end      -- The storm: hurting it counts from anywhere
+            boss:dropLoot()
+            boss.body:destroy()
+            local far = name == "StormElemental" and round == 3 and 1 or 0
+            check(name .. " win " .. round .. " gives one part each", parts(player, class) == round and parts(friend, class) == round
+                and parts(away, class) == far, parts(player, class) .. " " .. parts(friend, class) .. " " .. parts(away, class))
+        end
+        check(name .. " core was among them", Inventories.count(friend.inventory, class.lootChoice[1]) >= 1)
+    end
+    Players.remove(friend)
+    Players.remove(away)
+
+    -- Who got a core is saved, broken data isnt believed, a save from before has none
+    player.bossCores = {MagmaGolem = true}
+    local saved = savePlayer(player)
+    player.bossCores = {}
+    player:load(saved)
+    check("the first win is saved", player.bossCores.MagmaGolem == true and player.bossCores.Unicorn == nil)
+    saved.bossCores = nil
+    player:load(saved)
+    check("an older save has won nothing", next(player.bossCores) == nil)
+
+    -- What the parts do to a cast
+    local Spell = require "magic.spell"
+    local function cast(tool, form, params)
+        local effect = Tools.effect({mainHand = tool})
+        params = setmetatable(params, {__index = BASE_SPELL_PARAMS})
+        Spell.applyMods(params, form, {combatStats = {spellMods = effect.spells}})
+        return params, effect
+    end
+    local storm = Tools.build("Wand", {"FulguriteRod", "StormCore", "StormMote"})
+    local p, e = cast(storm, "Bullet", {chainTargets = 2, chainRange = 100, speed = 100})
+    check("Storm parts: one more jump, further, faster", p.chainTargets == 3 and math.abs(p.chainRange - 125) < 0.01 and math.abs(p.speed - 120) < 0.01, p.chainTargets)
+    p = cast(storm, "Bullet", {chainTargets = 0, chainRange = 0, speed = 100})
+    check("Storm Core adds no lightning to other spells", p.chainTargets == 0)
+    p = cast(Tools.build("Wand", {"PhoenixFeatherRod", "FrozenCore", "RimeMote"}), "Bullet", {frostSlow = 0.4, frostTime = 3, speed = 100})
+    check("Frozen Core: stronger, longer frost", math.abs(p.frostSlow - 0.46) < 0.001 and math.abs(p.frostTime - 3.75) < 0.001)
+    local venom = Tools.build("Wand", {"ToadboneRod", "VenomCore", "VenomMote"})
+    p = cast(venom, "Bullet", {poisonDps = 2, poisonMax = 3, poisonTime = 8})
+    check("Venom parts: more stacks, longer poison", p.poisonMax == 5 and math.abs(p.poisonTime - 10.4) < 0.001, p.poisonMax)
+    p = cast(venom, "Bullet", {poisonDps = 0, poisonMax = 0, poisonTime = 0})
+    check("Venom Core adds no poison to other spells", p.poisonMax == 0)
+    p = cast(Tools.build("Wand", {"UnicornHornRod", "RadiantCore", "RadiantMote"}), "Laser", {damage = 10})
+    check("Radiant Core: stronger beams", math.abs(p.damage - 10 * 1.1 * 1.15) < 0.001, p.damage)
+    initVars()
+end
+
+
+function Tests.toad()
+    section = "toad"
+    -- The Marsh Toad, its hollow and its trap(see entities/marshToad, structures/toadHollow)
+    local Structures = require "world_utils.structures"
+    local Biomes = require "world_utils.biomes"
+    local Statuses = require "magic.statuses"
+    local Inventories = require "items.inventories"
+    local Crafting = require "items.crafting"
+    local Players = require "entities.players"
+    local Toad = ENTITY_REGISTRY.MarshToad
+    local realUi = uihandler
+    uihandler = {toast = function() end}
+    initVars()
+
+    -- Worlds from before it: no hollow, Poison still from towers, the other lairs where they were
+    local kept = map.settings.structures
+    map.settings.structures = 4
+    check("an older world has none", Structures.nearest("ToadHollow", 0) == nil)
+    check("its towers can still teach Poison", not Structures.bossRunes().Poison and Structures.bossRunes().Frost)
+    map.settings.structures = kept
+    check("mage towers dont teach Poison with one", Structures.bossRunes().Poison == true)
+    local left = 0
+    for name in pairs(RUNE_REGISTRY) do
+        local starts = Structures.bossRunes()[name] == true
+        for i, start in ipairs(STARTING_RUNES) do starts = starts or start == name end
+        if not starts then left = left + 1 end
+    end
+    check("towers still have runes to teach", left >= 5, left)
+    print("  runes left for mage towers: " .. left)
+
+    -- Where it is, over a few seeds
+    local seedKept, near, inMarsh, worst = map.seed, 0, true, 0
+    for seed = 1, 6 do
+        map.seed = seed * 7919
+        local found = Structures.nearest("ToadHollow", 0)
+        if found ~= nil then
+            near, worst = near + 1, math.max(worst, math.abs(found.tx))
+            inMarsh = inMarsh and Biomes.surface(found.tx + math.floor(found.w / 2), map.seed, map.settings).name == "Marsh"
+        end
+    end
+    print("  hollow: " .. near .. " of 6 seeds, the furthest " .. worst .. " tiles away")
+    check("most worlds have one", near >= 5, near)
+    check("always in the marsh", inMarsh)
+    map.seed = seedKept
+    local found = Structures.nearest("ToadHollow", 0)
+    if found == nil then
+        map.seed = 7919
+        found = Structures.nearest("ToadHollow", 0)
+    end
+    check("rows are one width", (function()
+        for i, row in ipairs(found.def.blueprint) do if #row ~= found.w then return false end end
+        return true
+    end)())
+    check("a Bug Trap points at it", Structures.pointTo("ToadHollow", 0, 0) ~= nil)
+    local recipe = nil
+    for i, input in ipairs(ITEM_REGISTRY.BugTrap.recipes[1].inputs) do recipe = recipe or input.item == "ArcaniteBar" end
+    check("the trap takes arcanite, so it comes after the golem", recipe)
+
+    -- Call it
+    local player = Players.localPlayer
+    local floor, altarX = (found.ty + 16) * TILE_SIZE, (found.tx + 19.5) * TILE_SIZE
+    local function stand(who, tiles)
+        who.body:setPosition(altarX + tiles * TILE_SIZE, floor - who.height / 2 - 1)
+        who.body:setLinearVelocity(0, 0)
+        who.movement.pushX = 0
+    end
+    stand(player, -6)
+    manageHitbox()
+    local function blockAt(tx, ty) return map:get(tx + map.center.x + 1, map.center.y + 1 - ty) end
+    local function named(c, r) return (blockAt(found.tx + c, found.ty + r) or {}).name end
+    check("its blocks are there", named(19, 15) == "SummoningAltar" and named(5, 16) == "Bog" and named(8, 16) == "LairLilyPad" and named(20, 16) == "LairMud")
+    check("the glyph wall teaches Poison", (blockAt(found.tx, found.ty + 14) or {}).rune == "Poison")
+    -- Every ledge of the shaft can be jumped to: at most three rows apart, open over it
+    local rows = {}
+    for r = 4, 15 do if named(40, r) == "LairMud" or named(45, r) == "LairMud" then table.insert(rows, r) end end
+    local climb = #rows > 0 and 16 - rows[#rows] <= 3 and rows[1] <= 5
+    for i = 2, #rows do climb = climb and rows[i] - rows[i - 1] <= 3 end
+    check("the shaft can be climbed", climb, table.concat(rows, " "))
+    local altar = blockAt(found.tx + 19, found.ty + 15)
+    altar:interact(player)
+    check("the altar wants its Bug Trap", altar:bossHere() == nil)
+    Inventories.add(player.inventory, "BugTrap", 1)
+    altar:interact(player)
+    local toad = altar:bossHere()
+    check("the Bug Trap calls the toad", toad ~= nil and toad.name == "MarshToad")
+    check("the way in is sealed", named(39, 15) == "LairSeal")
+
+    local function step(n, each)
+        for i = 1, n do
+            manageHitbox()
+            p_world:update(1 / 60)
+            toad:update(1 / 60)
+            spells:update(1 / 60)
+            if each ~= nil and each() then return i end
+        end
+    end
+    local function place(tiles)
+        toad.body:setPosition(altarX + tiles * TILE_SIZE, floor - toad.height / 2 - 1)
+        toad.body:setLinearVelocity(0, 0)
+        toad.casting = nil
+        toad:rest()
+        toad.clock = 99
+        step(5)
+    end
+    local function heal() player.hpBar.currentHP, player.statuses, player.contactImmunity = player.hpBar.maxHP, nil, 0 end
+
+    -- The leap: lands on its shadow, shakes who stands near and not who is in the air
+    place(-2)
+    stand(player, 6)
+    heal()
+    toad.leaps = 1
+    toad:crouch(player)
+    local mark = toad.path[3]
+    local highest = math.huge
+    local landed = step(200, function()
+        highest = math.min(highest, toad:floorY())
+        stand(player, 6 + 3.5)      -- Beside it, off its body
+        return toad.state == "land"
+    end)
+    local lx = toad.body:getWorldCenter()
+    check("it lands on its shadow", landed ~= nil and math.abs(lx - mark) < 6 and math.abs(toad:floorY() - floor) < 6, lx - mark)
+    check("it leaps high", floor - highest > 4 * TILE_SIZE, (floor - highest) / TILE_SIZE)
+    check("the shock hurts who stands near", player.hpBar.currentHP < player.hpBar.maxHP)
+    -- Right under it: hit, and it still comes down to the floor
+    place(-2)
+    heal()
+    stand(player, 6)
+    toad.leaps = 1
+    toad:crouch(player)
+    step(200, function() stand(player, 6) return toad.state == "land" end)
+    check("it lands through a player, on the floor", math.abs(toad:floorY() - floor) < 6 and player.hpBar.currentHP <= player.hpBar.maxHP - TOAD_LEAP_DAMAGE + 1,
+        toad:floorY() - floor)
+    lx = toad.body:getWorldCenter()
+    heal()
+    player.body:setPosition(lx + 3.5 * TILE_SIZE, floor - player.height / 2 - 1.5 * TILE_SIZE)
+    toad:land()
+    check("jumping over the shock works", player.hpBar.currentHP == player.hpBar.maxHP)
+
+    -- The tongue: catches, pulls to its mouth and bites
+    place(-2)
+    stand(player, 7)
+    heal()
+    toad.state, toad.clock = "aim", 0.8
+    toad:aimAt(player)
+    local caught = step(120, function() return toad.state == "reel" end)
+    check("the tongue catches", caught ~= nil)
+    step(40, function()         -- What the player's own update does with a push
+        local _, vy = player.body:getLinearVelocity()
+        player.movement.pushX = player.movement.pushX * math.exp(-PUSH_DECAY / 60)
+        player.body:setLinearVelocity(player.movement.pushX, vy)
+        return toad.state == "bite"
+    end)
+    local mx, my = toad:mouth()
+    local px, py = player.body:getWorldCenter()
+    check("it pulls to its mouth", distance(mx, my, px, py) < 2.2 * TILE_SIZE, distance(mx, my, px, py) / TILE_SIZE)
+    local before = player.hpBar.currentHP
+    step(40, function() return toad.state == "rest" end)
+    check("and bites", player.hpBar.currentHP < before)
+    check("its touch hurts again after", toad.contactDamage == TOAD_TOUCH)
+    local gone = require("entities.player"):new(altarX, floor - 100, "Bo")
+    toad.state, toad.clock, toad.caught, toad.tipX, toad.tipY = "reel", 0.4, gone, 0, 0
+    gone.body:destroy()
+    check("who leaves the game on its tongue doesnt break it", pcall(toad.update, toad, 1 / 60))
+
+    -- A block in the way: stuck, and hurt more
+    place(-2)
+    stand(player, 7)
+    heal()
+    local wallX, wallY = found.tx + 22, found.ty + 14
+    local built = {}
+    for r = 0, 1 do
+        local x, y = wallX + map.center.x + 1, map.center.y + 1 - (wallY + r)
+        map:set(x, y, map:newBlock("Stone", x, y))
+        table.insert(built, {x, y})
+    end
+    toad.state, toad.clock = "aim", 0.5
+    toad:aimAt(player)
+    local stuck = step(120, function() return toad.state == "stuck" end)
+    check("a block stops the tongue and it sticks", stuck ~= nil and player.hpBar.currentHP == player.hpBar.maxHP)
+    local hp = toad.hpBar.currentHP
+    toad:damage(50)
+    local open = hp - toad.hpBar.currentHP
+    toad:rest()
+    hp = toad.hpBar.currentHP
+    toad:damage(50)
+    check("stuck it is hurt more", math.abs(open / (hp - toad.hpBar.currentHP) - TOAD_STUCK_HURT) < 0.01, open)
+    for i, at in ipairs(built) do map:set(at[1], at[2], nil) end
+
+    -- Spit leaves puddles that poison who stands in them
+    place(-8)
+    stand(player, 3)
+    heal()
+    toad:spitGlobs(player)
+    step(150, function() player.body:setPosition(altarX + 14 * TILE_SIZE, floor - 200) return #toad.globs == 0 end)
+    check("every glob leaves a puddle", #toad.puddles == 3, #toad.puddles)
+    local onFloor, middle = true, false
+    for i, puddle in ipairs(toad.puddles) do
+        onFloor = onFloor and puddle.y >= floor - 1 and puddle.y <= floor + TILE_SIZE + 1
+        middle = middle or math.abs(puddle.x - altarX - 3 * TILE_SIZE) < 1.5 * TILE_SIZE
+    end
+    check("on the floor, one where it was aimed", onFloor and middle)
+    heal()
+    local puddle = toad.puddles[1]
+    player.body:setPosition(puddle.x, puddle.y - player.height / 2)
+    toad:updatePuddles(1 / 60)
+    check("a puddle poisons", Statuses.has(player, "poison"))
+    toad:updatePuddles(TOAD_PUDDLE_TIME)
+    check("puddles dry up", #toad.puddles == 0)
+
+    -- A whole fight: every attack, it hurts, stays in its arena and out of the walls
+    heal()
+    toad.hpBar.currentHP = toad.hpBar.maxHP
+    place(0)
+    toad.clock = 0.1
+    local seen, hurtBy, out = {}, 0, false
+    local t = 0
+    step(60 * 60, function()
+        t = t + 1 / 60
+        hurtBy = hurtBy + player.hpBar.maxHP - player.hpBar.currentHP
+        heal()
+        stand(player, math.sin(t * 0.5) * 14)
+        seen[toad.state] = true
+        local tx, ty = toad.body:getWorldCenter()
+        out = out or math.abs(tx - altarX) > TOAD_ARENA * TILE_SIZE or toad:floorY() > floor + TILE_SIZE + 4 or ty < (found.ty + 6) * TILE_SIZE
+    end)
+    check("it leaps, spits and uses its tongue", seen.leap and seen.spit and seen.tongue)
+    check("its attacks hurt", hurtBy > 0, hurtBy)
+    check("it stays in its hall", not out)
+
+    -- A copy on a joined computer, and data that isnt one
+    local real, copy = Toad:new(altarX, floor - 200), Toad:new(altarX, floor - 200)
+    real.state, real.clock, real.side, real.tipX, real.tipY = "stuck", 1, -1, 50, 60
+    real.puddles, real.aimX, real.aimY, real.path = {{x = 10, y = 20, time = 3}}, 1, 0, {1, 2, 3, 4}
+    copy:applyNetState(real:netState())
+    copy:remoteUpdate(0.1)
+    check("a copy shows its tongue and puddles", copy.tipX == 50 and copy.puddles[1].x == 10 and copy.path[4] == 4 and copy:frame() == real:frame())
+    copy:applyNetState({path = {1, "x"}, tip = 5, aim = {}, puddles = {{1}, "a"}})
+    check("broken data is left out", copy.path == nil and copy.tipX == nil and copy.aimX == nil and #copy.puddles == 0)
+    real.body:destroy()
+    copy.body:destroy()
+
+    toad:damage(1e6, nil, nil, player)
+    check("the hollow is cleared", Structures.isCleared(found.id))
+    check("its core on a first win", Inventories.count(player.inventory, "VenomCore") == 1)
+    uihandler = realUi
     initVars()
 end
 
@@ -1387,7 +1781,9 @@ function Tests.phoenix()
         and Inventories.count(blockAt(29, 18).inventory, "ArcaniteBar") > 0)
     local loaded = map:blockOfEntry(require("world_utils.map").blockEntry(gate), gate.mx, gate.my)
     check("a saved gate keeps its lair", loaded.lairId == found.id)
-    check("every guard waits to spawn", #map.pendingGuards == def.guardCount and def.guardCount == 9, #map.pendingGuards)
+    local waiting = 0       -- Only its own, another structure can be near
+    for i, guard in ipairs(map.pendingGuards) do waiting = waiting + (guard.id == found.id and 1 or 0) end
+    check("every guard waits to spawn", waiting == def.guardCount and def.guardCount == 9, waiting)
     Structures.spawnGuards()
     local guards = {}
     for i, enemy in ipairs(map.enemies.enemies) do
@@ -1439,11 +1835,18 @@ function Tests.phoenix()
             local x, y = phoenix.body:getWorldCenter()
             out = math.max(out, math.abs(x - altarX) / TILE_SIZE, (y - floor) / TILE_SIZE + 15, (floor - 11 * TILE_SIZE - y) / TILE_SIZE + 20)
             if phoenix.state == "icicles" then
-                for i, mark in ipairs(phoenix.marks) do seen.ceiling = math.abs(mark.y - (floor - 11 * TILE_SIZE)) < 1 end
+                for i, mark in ipairs(phoenix.marks) do seen.ceiling = seen.ceiling or math.abs(mark.y - (floor - 11 * TILE_SIZE)) < 1 end
             end
         end
     end
+    local startX, startY = player.body:getPosition()
     fight(40)
+    for try = 1, 6 do
+        -- Chance kept an attack back, or knocked the player out of its reach: back to the start and on with the fight
+        if seen.dive and seen.volley and seen.icicles and seen.ceiling then break end
+        player.body:setPosition(startX, startY)
+        fight(20)
+    end
     check("it dives, shoots and drops icicles", seen.dive and seen.volley and seen.icicles)
     check("icicles grow on the ceiling", seen.ceiling)
     check("its attacks hurt", hurtBy > 0, hurtBy)
@@ -2006,7 +2409,7 @@ function Tests.actors()
     local keptAll, keptLocal = Players.all, Players.localPlayer
     local function at(x)
         return {body = {getWorldCenter = function() return x, 0 end}, isDead = function() return false end,
-            inventory = Inventory(INVENTORY_SIZE)}
+            perk = function(self, name, none) return none end, inventory = Inventory(INVENTORY_SIZE)}
     end
     local item
     for name, def in pairs(ITEM_REGISTRY) do
@@ -2115,6 +2518,7 @@ function Tests.networks()
         local p = {name = name, manaBar = {currentMana = 20, maxMana = 20, manaRegen = regen}}
         p.body = {getWorldCenter = function() return x, 0 end}
         p.isDead = function() return false end
+        p.perk = function(self, name, none) return none end
         return p
     end
     local cells = {}
@@ -3083,8 +3487,664 @@ function Tests.server()
 end
 
 
+function Tests.marsh()
+    section = "marsh"
+    -- The marsh(see biomes/marsh): only in worlds made with it, pools of bog that slow, fireflies at night, its own rain
+    local Biomes = require "world_utils.biomes"
+    local Generator = require "world_utils.generator"
+    local Weather = require "world_utils.weather"
+    local WorldClock = require "world_utils.worldClock"
+    local Players = require "entities.players"
+    local old = {biomeWidth = 200, flora = 1, structures = 4, caves = 1}
+    local new = {biomeWidth = 200, flora = 1, structures = 4, caves = 1, biomes = BIOMES_VERSION}
+    local seed = 4242
+
+    -- What an old world rolls, worked out the way it was before biomes had versions
+    local function hash(i, salt)
+        local v = math.sin(i * 127.1 + (seed % 10007) * 311.7 + salt * 74.7) * 43758.5453
+        return v - math.floor(v)
+    end
+    local before = {BIOME_REGISTRY.Desert, BIOME_REGISTRY.Plains, BIOME_REGISTRY.Snow}
+    local total = 0
+    for i, biome in ipairs(before) do total = total + biome.weight end
+    local same, oldMarsh, newMarsh = true, 0, 0
+    for cell = -150, 150 do
+        local tx = cell * 200 + 100     -- The middle of a cell is always its own, borders move less than that
+        local roll, expected = hash(cell, 1) * total, nil
+        for i, biome in ipairs(before) do
+            roll = roll - biome.weight
+            if roll < 0 and expected == nil then expected = biome end
+        end
+        local found = Biomes.surface(tx, seed, old)
+        same = same and found == expected
+        oldMarsh = oldMarsh + (found.name == "Marsh" and 1 or 0)
+        newMarsh = newMarsh + (Biomes.surface(tx, seed, new).name == "Marsh" and 1 or 0)
+    end
+    check("an older world keeps its biomes where they were", same and oldMarsh == 0, oldMarsh)
+    check("new worlds have marshes", newMarsh > 30 and newMarsh < 150, newMarsh)
+
+    -- Its ground: every bog tile is held in by ground or more bog, nothing grows on it
+    local counts, open, onBog = {}, 0, 0
+    for cell = -40, 40 do
+        local tx0 = cell * 200 + 60
+        if Biomes.surface(tx0, seed, new).name == "Marsh" and Biomes.surface(tx0 + 80, seed, new).name == "Marsh" then
+            for tx = tx0, tx0 + 80 do
+                local surface = Generator.surfaceRow(tx, seed, new)
+                for ty = surface - 10, surface + 2 do
+                    local name = Generator.tile(tx, ty, seed, 1000, new)
+                    if name ~= nil then counts[name] = (counts[name] or 0) + 1 end
+                    if name == "Bog" or name == "DeepBog" then
+                        if Generator.tile(tx - 1, ty, seed, 1000, new) == nil or Generator.tile(tx + 1, ty, seed, 1000, new) == nil
+                            or Generator.tile(tx, ty + 1, seed, 1000, new) == nil then
+                            open = open + 1
+                        end
+                    end
+                end
+                if Generator.tile(tx, surface, seed, 1000, new) == "Bog" then
+                    local above = Generator.tile(tx, surface - 1, seed, 1000, new)
+                    onBog = onBog + ((above == "Reeds" or above == "FireflyReeds" or above == "WillowLog") and 1 or 0)
+                end
+            end
+        end
+    end
+    for i, name in ipairs({"Bog", "DeepBog", "MossyMud", "Mud", "WillowLog", "WillowLeaves", "WillowVines", "Reeds", "FireflyReeds"}) do
+        check("the marsh has " .. name, (counts[name] or 0) > 0 and BLOCK_REGISTRY[name] ~= nil, counts[name])
+    end
+    check("bog never hangs open", open == 0, open)
+    check("nothing grows on bog", onBog == 0, onBog)
+    local share = (counts.Bog or 0) / math.max(1, (counts.Bog or 0) + (counts.MossyMud or 0))
+    check("part of the ground is bog", share > 0.15 and share < 0.55, share)
+
+    -- Wading in it
+    local who = Players.localPlayer
+    local bx, by = who.body:getWorldCenter()
+    local feet = by + who.height / 2 - 2
+    local mx, my = loveToMap(math.floor(bx / TILE_SIZE) * TILE_SIZE, math.floor(feet / TILE_SIZE) * TILE_SIZE)
+    local kept = map:get(mx, my)
+    map:set(mx, my, nil)
+    who:updateMire()
+    who.combatStats = require("components.stats.combatStats")(who)
+    local speed, jump = who.movement.maxSpeed, who.movement.jumpHeight
+    map:set(mx, my, map:newBlock("Bog", mx, my))
+    check("bog is walked through", not map:isSolid(mx, my))
+    who.statsDirty = false
+    who:updateMire()
+    check("stepping into bog changes the stats", who.statsDirty == true and who.mire ~= nil)
+    who.combatStats = require("components.stats.combatStats")(who)
+    check("bog slows", math.abs(who.movement.maxSpeed - speed * BOG_SPEED) < 0.01, who.movement.maxSpeed)
+    check("and lowers jumps", math.abs(who.movement.jumpHeight - jump * BOG_JUMP) < 0.01)
+    -- A jump goes with the square of its speed, out of the deepest pool with room to spare
+    check("a jump still gets out of a pool", JUMP_TILES * BOG_JUMP ^ 2 > 3)
+    who.mireProof = true
+    who:updateMire()
+    check("fliers and bosses dont mind it", who.mire == nil and ENTITY_REGISTRY.Bat.mireProof and ENTITY_REGISTRY.MagmaGolem.mireProof)
+    who.mireProof = nil
+    map:set(mx, my, nil)
+    who:updateMire()
+    who.combatStats = require("components.stats.combatStats")(who)
+    check("out of it the speed is back", math.abs(who.movement.maxSpeed - speed) < 0.01)
+
+    -- Fireflies: only at night, once
+    local time = map.time
+    local length = WorldClock.dayLength()
+    local day, night = nil, nil
+    for i = 0, 99 do
+        map.time = i / 100 * length
+        if WorldClock.isNight() then night = night or map.time else day = day or map.time end
+    end
+    local function flies() return require("items.inventories").count(who.inventory, "Firefly") end
+    map:set(mx, my, map:newBlock("FireflyReeds", mx, my))
+    local had = flies()
+    map.time = day
+    map:get(mx, my):interact(who)
+    check("no fireflies by day", flies() == had and map:get(mx, my).name == "FireflyReeds")
+    map.time = night
+    map:get(mx, my):interact(who)
+    check("a firefly is caught at night", flies() == had + 1 and map:get(mx, my).name == "Reeds", flies())
+    require("items.inventories").remove(who.inventory, "Firefly", 1)
+    map:set(mx, my, kept)
+
+    -- Its own rain: often, coming and going, only there
+    local settings, mapSeed, forced = map.settings, map.seed, map.forcedWeather
+    map.settings, map.seed, map.forcedWeather = new, seed, nil
+    local wetAt, dryAt
+    for cell = -150, 150 do
+        local biome, _, inside = Biomes.surface(cell * 200 + 100, seed, new)
+        if inside == 1 and biome.name == "Marsh" then wetAt = cell * 200 + 100 end
+        if inside == 1 and biome.name == "Plains" then dryAt = cell * 200 + 100 end
+    end
+    local rain, dry, jumpiest, last = 0, 0, 0, 0
+    local step, samples = 1, math.floor(length * 10)
+    for t = 0, samples, step do
+        map.time = t
+        local kind, strength = Weather.at(wetAt)
+        rain = rain + (kind ~= nil and 1 or 0)
+        dry = dry + (Weather.at(dryAt) ~= nil and 1 or 0)
+        if kind ~= "storm" and last ~= nil then jumpiest = math.max(jumpiest, math.abs(strength - last)) end
+        last = kind ~= "storm" and strength or nil
+    end
+    check("it rains a lot more in the marsh", rain > dry * 1.5 and rain / samples > 0.35, rain / samples .. " / " .. dry / samples)
+    check("its rain comes and goes slowly", jumpiest <= 1.01 / WEATHER_FADE, jumpiest)
+    map.forcedWeather = "clear"
+    check("cleared weather clears it too", Weather.at(wetAt) == nil)
+    map.settings, map.seed, map.forcedWeather, map.time = settings, mapSeed, forced, time
+end
+
+
+function Tests.perks()
+    section = "perks"
+    -- Trinkets that change how the player moves, sees and lives(see items/trinkets, Equipments.perks)
+    local Equipments = require "items.equipments"
+    local Players = require "entities.players"
+    local Levels = require "components.stats.levels"
+    local Statuses = require "magic.statuses"
+    local Building = require "world_utils.building"
+    local ManaNetwork = require "world_utils.manaNetwork"
+    local OreSight = require "world_utils.oreSight"
+    local Spell = require "magic.spell"
+    initVars()
+    map:emptyMap()
+    local player = Players.localPlayer
+    local ONE = 1 / 60
+    local function wear(first, second)
+        player.equipment.trinket1 = first and {item = first, count = 1} or false
+        player.equipment.trinket2 = second and {item = second, count = 1} or false
+        player.statsDirty = true
+        player:update(0)
+    end
+    local function heal()
+        player.hpBar.currentHP, player.manaBar.currentMana = player.hpBar.maxHP, player.manaBar.maxMana
+        player.statuses, player.graceUntil = nil, nil
+    end
+
+    -- Every trinket can be had: made, in a chest or dropped. The Twin Sigil waits for its place
+    local sources = {}
+    for i, def in ipairs(STRUCTURE_REGISTRY) do
+        for j, band in ipairs(def.loot or {}) do
+            for k, pool in ipairs(band.pools or {}) do
+                for m, e in ipairs(pool) do sources[e[1]] = true end
+            end
+        end
+    end
+    local nowhere, plain = {}, {}
+    for name, item in pairs(ITEM_REGISTRY) do
+        if item.trinket and name ~= "TwinSigil" and not sources[name] and #(item.recipes or {}) == 0 then table.insert(nowhere, name) end
+        if item.trinket and #(item.effect.text or {}) == 0 then table.insert(plain, name) end
+    end
+    check("every trinket comes from somewhere", #nowhere == 0, table.concat(nowhere, " "))
+    check("every trinket says what it does", #plain == 0, table.concat(plain, " "))
+
+    -- Two effects together
+    local both = Equipments.perks(nil, {{airJumps = 1, pushTaken = 0.5, glide = 6, light = {1, 1, 1}}, {airJumps = 1, pushTaken = 0.5, glide = 4}})
+    check("perks add up", both.airJumps == 2 and both.pushTaken == 0.25 and both.glide == 4 and both.light[1] == 1)
+    wear(nil)
+    check("no trinket, no perks", next(player.combatStats.perks) == nil and player:perk("reach", 7) == 7)
+
+    -- High in the air over the spawn
+    local px, py = player.body:getPosition()
+    local function lift() player.body:setPosition(px, py - 60 * TILE_SIZE) player.body:setLinearVelocity(0, 0) end
+    local function press(jump) player.command = {jump = jump, keys = {}} player.grounded = false player:move() local _, vy = player.body:getLinearVelocity() return vy end
+    lift()
+    player.airJumped, player.jumpHeld = 0, false
+    check("no jump in the air without the brace", press(true) == 0)
+    wear("WingBrace")
+    lift()
+    player.airJumped, player.jumpHeld = 0, true
+    check("holding jump isnt a second jump", press(true) == 0)
+    press(false)
+    check("a new press in the air jumps", math.abs(press(true) + player.movement.jumpHeight) < 0.01)
+    press(false)
+    player.body:setLinearVelocity(0, 0)
+    check("only once", press(true) == 0)
+    player.grounded = true
+    player.command = {keys = {}}
+    player:move()
+    check("landing gives it back", player.airJumped == 0)
+
+    wear("DriftSeed")
+    player.body:setLinearVelocity(0, 15 * TILE_SIZE)
+    check("gliding is slow", press(true) == 4 * TILE_SIZE)
+    player.body:setLinearVelocity(0, 15 * TILE_SIZE)
+    check("without jump it falls", press(false) == 15 * TILE_SIZE)
+
+    -- Pushes, and what a joined player's computer is told(already lowered, it is applied there as it comes)
+    wear("AnchorStone")
+    local told
+    player.movement.pushX = 0
+    player.onPush = function(self, vx) told = vx end
+    player:push(100, 0)
+    check("an anchor takes 30% of a push", math.abs(player.movement.pushX - 30) < 0.01 and math.abs(told - 30) < 0.01, told)
+    player.onPush, player.movement.pushX = nil, 0
+
+    -- Bog
+    local blockAt = map.blockAt
+    map.blockAt = function() return {mire = {speed = 0.5, jump = 0.85}} end
+    wear(nil)
+    player:updateMire()
+    local slow = player.mire ~= nil
+    wear("MarshTreads")
+    player:updateMire()
+    check("bog slows, but not in treads", slow and player.mire == nil)
+    map.blockAt = blockAt
+
+    -- Standing still
+    wear("StillwaterPendant")
+    player.manaBar.currentMana, player.stillFor, player.grounded = 0, 0, true
+    player.body:setLinearVelocity(0, 0)
+    for i = 1, 30 do player:updateStill(ONE) end
+    local early = player.manaBar.currentMana
+    for i = 1, 60 do player:updateStill(ONE) end
+    check("mana comes faster after a second still", early == 0 and player.manaBar.currentMana > 0)
+    player.body:setLinearVelocity(50, 0)
+    player:updateStill(ONE)
+    check("walking ends it", player.stillFor == 0)
+
+    -- XP
+    wear("ScholarsLens")
+    player.xp, player.level = 0, 5
+    Levels.gain(player, 10)
+    check("the lens gives 20% more XP", player.xp == 12, player.xp)
+
+    -- Statuses end in half the time
+    local function poisonLasts()
+        player.statuses = {poison = {dps = 0.001, stacks = 1, tick = 0, time = 2}}
+        local steps = 0
+        while player.statuses.poison and steps < 600 do Statuses.update(player, ONE) steps = steps + 1 end
+        return steps * ONE
+    end
+    wear(nil)
+    local usual = poisonLasts()
+    wear("ClearBell")
+    check("poison leaves twice as fast", math.abs(poisonLasts() - usual / 2) < 0.05)
+
+    -- Casting with blood
+    wear("BloodQuill")
+    heal()
+    player.manaBar.currentMana = 5
+    local maxHP = player.hpBar.maxHP
+    local can = ManaNetwork.available(player)
+    check("blood counts as mana", math.abs(can - (5 + maxHP * (1 - BLOOD_CAST_FLOOR) / 0.6)) < 0.01, can)
+    ManaNetwork.pay(player, 15)
+    check("it pays what the mana doesnt", player.manaBar.currentMana == 0 and math.abs(player.hpBar.currentHP - (maxHP - 6)) < 0.01, player.hpBar.currentHP)
+    ManaNetwork.pay(player, ManaNetwork.available(player))
+    check("it never takes the last 20%", math.abs(player.hpBar.currentHP - maxHP * BLOOD_CAST_FLOOR) < 0.01)
+
+    -- A killing hit
+    wear("UndyingCoal")
+    heal()
+    player.lastStandAt = nil
+    player:damage(1e6, nil, nil, player)
+    check("the coal saves the wearer", not player:isDead() and math.abs(player.hpBar.currentHP - maxHP * 0.3) < 0.01)
+    player:damage(1e6, nil, nil, player)
+    check("and for a moment after", not player:isDead())
+    player.graceUntil = nil
+    wear(nil)
+    wear("UndyingCoal")
+    player:damage(1e6, nil, nil, player)
+    check("not twice, even taken off and on", player:isDead())
+    player:respawn()
+
+    -- Every fifth cast
+    wear("Metronome")
+    heal()
+    player.castsMade = nil
+    local paid, realPay = {}, ManaNetwork.pay
+    ManaNetwork.pay = function(who, amount) table.insert(paid, amount) end
+    local spell = player.spellbook.entries and player.spellbook.entries[1] and player.spellbook.entries[1].spell or Spell:new("Bullet")
+    for i = 1, 10 do
+        spell.cooldownEnd = nil
+        spell:shoot(player, nil, nil, 1, 0)
+    end
+    ManaNetwork.pay = realPay
+    local free = 0
+    for i, amount in ipairs(paid) do if amount == 0 then free = free + 1 end end
+    check("every fifth spell is free", #paid == 10 and free == 2 and paid[5] == 0 and paid[10] == 0, #paid .. " " .. free)
+
+    -- Building reach
+    local bx, by = player.body:getWorldCenter()
+    local function tooFar(tiles)
+        local target = Building.target(player, bx, by - tiles * TILE_SIZE)     -- Straight up, nothing in the way
+        return target ~= nil and target.reason == "Too far"
+    end
+    player.hotbarSlot = 1
+    player.inventory.slots[1] = {item = "Stone", count = 5}
+    wear(nil)
+    local far = tooFar(8)
+    wear("PlumbLine")
+    if Building.target(player, bx + TILE_SIZE, by) ~= nil then
+        check("a plumb line reaches further", far and not tooFar(8) and tooFar(12))
+    else
+        check("a plumb line test holds a block", false)
+    end
+
+    -- Ores through the rock
+    local realPeek = map.peek
+    map.peek = function(self, x, y) return (x == 3 and y == 3) and {ore = {color = {1, 0.5, 0}}} or nil, true end
+    local cx, cy = map:mapToTile(3, 3)
+    local seen = OreSight.look((cx + 2.5) * TILE_SIZE, (cy + 0.5) * TILE_SIZE)
+    local none = OreSight.look((cx + 40) * TILE_SIZE, cy * TILE_SIZE)
+    check("only ores in range are found", #seen == 1 and #none == 0, #seen .. " " .. #none)
+    map.peek = realPeek
+    initVars()
+end
+
+
+function Tests.towerGlyphs()
+    section = "tower glyphs"
+    -- What mage towers teach(see Structures.glyphFor, GlyphWall:runeFor) and a real start, without the testing switches
+    local Structures = require "world_utils.structures"
+    local Knowledge = require "magic.knowledge"
+    local Spellbooks = require "magic.spellbooks"
+    local Players = require "entities.players"
+    local templated, testingBook = ALL_RUNES_TEMPLATED, TESTING_SPELLBOOK
+    ALL_RUNES_TEMPLATED, TESTING_SPELLBOOK = false, false
+    initVars({biomeWidth = BIOME_SIZES[DEFAULT_BIOME_SIZE][2], dayLength = DAY_LENGTH, flora = FLORA_VERSION,
+        biomes = BIOMES_VERSION, structures = STRUCTURES_VERSION, caves = CAVES_VERSION})
+    map:emptyMap()
+    local player = Players.localPlayer
+    check("a real start knows three runes", Knowledge.counts(player.knowledge) == #STARTING_RUNES, Knowledge.counts(player.knowledge))
+    local usable = #player.spellbook.spells == 2
+    for i, entry in ipairs(player.spellbook.spells) do
+        usable = usable and entry.spell ~= nil
+    end
+    check("and two spells", usable, #player.spellbook.spells)
+
+    local boss = Structures.bossRunes()
+    local low, high = Structures.towerRunes(STRONG_RUNE_LEVEL - 1), Structures.towerRunes(STRONG_RUNE_LEVEL)
+    local clean = true
+    for i, name in ipairs(low) do
+        clean = clean and (RUNE_REGISTRY[name].towerLevel or 1) < STRONG_RUNE_LEVEL
+    end
+    for i, name in ipairs(high) do
+        clean = clean and not boss[name] and name ~= "Bullet" and name ~= "Damage" and name ~= "Dig"
+    end
+    check("low towers teach only basic runes, none a boss's", clean and #low >= 5, #low)
+    local total = 0
+    for name in pairs(RUNE_REGISTRY) do total = total + 1 end
+    local bosses = 0
+    for name in pairs(boss) do bosses = bosses + 1 end
+    check("every rune is learned somewhere", #high + bosses + #STARTING_RUNES == total, #high .. " " .. bosses)
+
+    -- Explorers in many worlds: every tower teaches something new until nothing is left
+    local seedKept, wasted, most, sumLevel, sumTowers, worlds = map.seed, 0, 0, 0, 0, 12
+    for w = 1, worlds do
+        map.seed = w * 7919
+        for way = 1, 2 do       -- Only east, or both ways by turns
+            local knowledge, left = Knowledge.new(), #high
+            local cell, towers, level = 0, 0, 0
+            while left > 0 and towers < 60 do
+                local at = way == 1 and cell or (cell % 2 == 0 and cell / 2 or -(cell + 1) / 2)
+                cell = cell + 1
+                local found = Structures.byId("MageTower:" .. at)
+                if found then
+                    level = Structures.level(found)
+                    local name = Structures.glyphFor(at, level, function(n) return Knowledge.knows(knowledge, n) end)
+                    if Knowledge.discover(knowledge, name, "") then
+                        towers, left = towers + 1, left - 1
+                    elseif level >= STRONG_RUNE_LEVEL then
+                        wasted = wasted + 1
+                    end
+                end
+                if cell > 400 then break end
+            end
+            most = math.max(most, left)
+            if way == 2 then sumLevel, sumTowers = sumLevel + level, sumTowers + towers end
+        end
+    end
+    map.seed = seedKept
+    check("no tower repeats while there is something to learn", wasted == 0, wasted)
+    check("towers teach all of theirs", most == 0, most)
+    print(string.format("  towers for all %d: %.1f, the last at level %.0f on average", #high, sumTowers / worlds, sumLevel / worlds))
+
+    -- A wall: one rune for each reader, and only one
+    local wall = map:newBlock("GlyphWall", 5, 5)
+    wall.towerId, wall.towerCell, wall.towerLevel = "MageTower:3", 3, 12
+    local realUi = uihandler
+    uihandler = {toast = function() end}
+    local before = Knowledge.counts(player.knowledge)
+    local shown = wall:runeFor(player)
+    wall:interact(player)
+    local after = Knowledge.counts(player.knowledge)
+    wall:interact(player)
+    check("a wall teaches the rune it shows, once", after == before + 1 and Knowledge.counts(player.knowledge) == after
+        and Knowledge.knows(player.knowledge, shown) and wall:runeFor(player) == shown)
+    local other = {knowledge = Knowledge.new()}
+    other.knowledge.runes[shown] = Knowledge.DISCOVERED
+    check("someone who knows it is shown another", wall:runeFor(other) ~= shown)
+    local saved = Knowledge.fromData(player.knowledge)
+    check("what a tower taught is saved", saved.read["MageTower:3"] == shown and Knowledge.fromData({}).read ~= nil)
+    local again = map:newBlock("GlyphWall", 6, 5)
+    again:load({hpBar = again.hpBar, rune = "Fire", towerId = "MageTower:3", towerCell = 3, towerLevel = 12})
+    check("the wall keeps its tower through a save", again:runeFor(player) == shown)
+    local older = map:newBlock("GlyphWall", 7, 5)
+    older:load({hpBar = older.hpBar, rune = "Speed"})
+    check("a wall saved before this keeps its rune", older:runeFor(player) == "Speed")
+    uihandler = realUi
+    ALL_RUNES_TEMPLATED, TESTING_SPELLBOOK = templated, testingBook
+    initVars()
+end
+
+
+function Tests.reactions()
+    section = "reactions"
+    -- Element reactions(see magic/reactions), with real enemies and the host player
+    local Reactions = require "magic.reactions"
+    local Elements = require "magic.elements"
+    local Statuses = require "magic.statuses"
+    local EnemyCasting = require "magic.enemyCasting"
+    local Knowledge = require "magic.knowledge"
+    local Players = require "entities.players"
+    initVars()
+    map:emptyMap()
+    local player = Players.localPlayer
+    local px, py = player.body:getPosition()
+    local high = py - 60 * TILE_SIZE        -- In the open air
+    player.body:setPosition(px - 30 * TILE_SIZE, high)
+    local function enemy(tiles)
+        local e = ENTITY_REGISTRY.Zombie:new(px + tiles * TILE_SIZE, high)
+        e.hpBar.maxHP, e.hpBar.currentHP, e.hpBar.regen = 1000, 1000, 0
+        e.combatStats = e.combatStats or {}
+        e.combatStats.damageReduction, e.combatStats.resistReduction = 0, {}
+        e.statsDirty = false
+        map.enemies:addEnemy(e)
+        return e
+    end
+    local function clear()
+        for i = #map.enemies.enemies, 1, -1 do map.enemies.enemies[i]:destroy() end
+        map.enemies.enemies = {}
+        Reactions.clear()
+        player.statuses, player.reactionWait = nil, nil
+        player.hpBar.currentHP = player.hpBar.maxHP
+    end
+    local function lost(e) return e.hpBar.maxHP - e.hpBar.currentHP end
+    local function near(a, b) return math.abs(a - b) < 0.05 end
+    -- A hit of a circle with these elements by a caster, its own damage left out
+    local function strike(target, elements, circle, caster, damage)
+        local powers = {}
+        for i, name in ipairs(elements) do powers[name] = 1 end
+        Statuses.apply(target, Elements.valuesFor(powers), {player = caster or player, spell = circle or {}, damage = damage or 20})
+    end
+    local burn, poison = 12, 16     -- A whole plain burn and one stack of poison
+
+    -- A circle holds two elements, the rest stay in it and do nothing
+    local SpellEditor = require "ui.spellEditor"
+    local function elementsIn(spell)
+        local list = Elements.of(spell:getParams())
+        return list and table.concat(list, " ") or ""
+    end
+    local four = Spell:new("Bullet", {"Fire", "Fire", "Poison", "Frost", "Lightning", "Damage"})
+    check("the first two elements count", elementsIn(four) == "Fire Poison" and four:isExtraElement(2) and not four:isExtraElement(3) and four:isExtraElement(4), elementsIn(four))
+    check("the others cost nothing", four:getParams().complexity == Spell:new("Bullet", {"Fire", "Poison", "Damage"}):getParams().complexity)
+    check("a third stays when saved", Spell.fromData(four:toData()):readSlot(Spell.fromData(four:toData()).slots[4]) == "Frost")
+    local function problem(spell, slot, rune) return SpellEditor.placeProblem(nil, {spell = spell, slot = slot, depth = 1}, rune) end
+    local two = Spell:new("Bullet", {"Fire", "Poison", {"OnHit", Spell:new("Area")}})
+    check("the editor refuses a third", problem(two, 4, "Frost") ~= nil and problem(two, 4, "Damage") == nil)
+    check("but lets one be swapped", problem(two, 2, "Frost") == nil and problem(two, 2, "Fire") ~= nil)
+    local _, child = two:readSlot(two.slots[3])
+    check("a trigger's circle has its own two", problem(child, 1, "Frost") == nil)
+
+    -- Every pair of elements has one
+    local pairsOf = 0
+    for i, a in ipairs(Elements.LIST) do
+        for j = i + 1, #Elements.LIST do
+            for k, r in ipairs(Reactions.LIST) do
+                local x, y = r.elements[1], r.elements[2]
+                if (x == a.name and y == Elements.LIST[j].name) or (y == a.name and x == Elements.LIST[j].name) then pairsOf = pairsOf + 1 end
+            end
+        end
+    end
+    check("every two elements react", pairsOf == 6 and #Reactions.LIST == 6, pairsOf)
+
+    -- Steam, both ways around, and what is used up
+    for i, order in ipairs({{"Fire", "Frost"}, {"Frost", "Fire"}}) do
+        local e, beside, far = enemy(0), enemy(2), enemy(6)
+        strike(e, {order[1]})
+        check("one element alone does nothing", lost(e) == 0 and Reactions.cloudCount() == 0)
+        strike(e, {order[2]})
+        check("steam scalds near it, " .. order[1] .. " first", near(lost(e), burn * STEAM_BURN + 20 * STEAM_HIT) and near(lost(beside), lost(e)) and lost(far) == 0, lost(e))
+        check("both elements are used up", e.statuses.burn == nil and e.statuses.frost == nil)
+        check("there is a cloud in the way", Reactions.cloudCount() == 1 and Reactions.hides(px - 200, high, px + 200, high)
+            and not Reactions.hides(px - 200, high - 400, px + 200, high - 400))
+        clear()
+    end
+    local mage = enemy(0)
+    player.body:setPosition(px + 6 * TILE_SIZE, high)
+    local before = EnemyCasting.canSee(mage, player)
+    Reactions.cloud(px + 3 * TILE_SIZE, high, STEAM_RANGE)
+    check("casters cant aim through steam", before and not EnemyCasting.canSee(mage, player))
+    Reactions.update(STEAM_TIME + 0.1)
+    check("it clears", EnemyCasting.canSee(mage, player))
+    player.body:setPosition(px - 30 * TILE_SIZE, high)
+    clear()
+
+    -- A circle with two elements doesnt react with itself, two circles do
+    local e, circle = enemy(0), {}
+    for i = 1, 4 do strike(e, {"Fire", "Frost"}, circle) end
+    check("one circle doesnt react with itself", lost(e) == 0 and e.statuses.burn ~= nil and e.statuses.frost ~= nil)
+    strike(e, {"Lightning"}, {})
+    check("another circle does", lost(e) > 0)
+    -- And waits before the next
+    local after = lost(e)
+    strike(e, {"Fire"}) strike(e, {"Frost"})
+    check("not again right away", lost(e) == after)
+    e.statuses = nil
+    for i = 1, 100 do Statuses.update(e, 1 / 60) end
+    strike(e, {"Fire"}) strike(e, {"Frost"})
+    check("again after the wait", lost(e) > after)
+    clear()
+
+    -- Overload: weaker at its edge, pushes away, spares its caster, half on a player
+    e = enemy(0)
+    local right = enemy(2)
+    right.movement.pushX = 0
+    strike(e, {"Fire"}) strike(e, {"Lightning"})
+    check("overload blasts", near(lost(e), burn + 20 * OVERLOAD_HIT) and lost(right) > 0 and lost(right) < lost(e), lost(e))
+    check("and throws them away from it", right.movement.pushX > 0, right.movement.pushX)
+    clear()
+    e = enemy(0)
+    player.body:setPosition(px + TILE_SIZE, high)
+    strike(e, {"Fire"}) strike(e, {"Lightning"})
+    check("the caster isnt hurt by their own", player.hpBar.currentHP == player.hpBar.maxHP)
+    clear()
+    local caster = enemy(3)
+    player.statsDirty = true
+    player:update(0)
+    player.combatStats.resistReduction = {}
+    player.shield = nil
+    strike(player, {"Poison"}, {}, caster) strike(player, {"Fire"}, {}, caster)
+    check("on a player at half strength", near(player.hpBar.maxHP - player.hpBar.currentHP, (poison + burn) * REACTION_ON_PLAYERS), player.hpBar.maxHP - player.hpBar.currentHP)
+    check("a player learns what happened to them", player.knowledge.reactions["Blight fire"] == true)
+    clear()
+
+    -- Another player next to it: spared, unless the world has friendly fire
+    local other = setmetatable({name = "Bo", hpBar = {currentHP = 100, maxHP = 100}}, {__index = function(t, k) return nil end})
+    other.body = {getWorldCenter = function() return px + TILE_SIZE, high end, isDestroyed = function() return false end}
+    other.isDead = function() return false end
+    other.damage = function(self, amount) self.hpBar.currentHP = self.hpBar.currentHP - amount end
+    Players.all[#Players.all + 1] = other
+    player.body:setPosition(px - 30 * TILE_SIZE, high)
+    e = enemy(0)
+    strike(e, {"Fire"}) strike(e, {"Lightning"})
+    local spared = other.hpBar.currentHP == 100
+    local kept = map.settings.friendlyFire
+    map.settings.friendlyFire = true
+    e = enemy(0)
+    strike(e, {"Fire"}) strike(e, {"Lightning"})
+    check("friends are spared, not with friendly fire", spared and other.hpBar.currentHP < 100)
+    map.settings.friendlyFire = kept
+    Players.all[#Players.all] = nil
+    clear()
+
+    -- Blight fire: all the poison that was left
+    e = enemy(0)
+    local poisonCircle = {}
+    for i = 1, 3 do strike(e, {"Poison"}, poisonCircle) end
+    strike(e, {"Fire"})
+    check("blight fire lands the poison and the burn", near(lost(e), poison * 3 + burn) and e.statuses.poison == nil and e.statuses.burn == nil, lost(e))
+    clear()
+
+    -- Conduct: only the frosted ones
+    e = enemy(0)
+    local cold, warm = enemy(4), enemy(3)
+    strike(cold, {"Frost"}) strike(e, {"Frost"}) strike(e, {"Lightning"})
+    check("conduct strikes the frosted ones", near(lost(e), 20 * CONDUCT_HIT) and near(lost(cold), lost(e)) and lost(warm) == 0, lost(cold))
+    clear()
+
+    -- Brittle: with armor, without, and over
+    e = enemy(0)
+    e.combatStats.damageReduction = 0.4
+    strike(e, {"Frost"}) strike(e, {"Poison"})
+    check("brittle takes armor and resistance off", near(e:damageReduction(), 0.15) and near(e:damageReduction("Fire"), -0.25), e:damageReduction())
+    for i = 1, 60 * (BRITTLE_TIME + 1) do Statuses.update(e, 1 / 60) end
+    check("and ends", near(e:damageReduction(), 0.4))
+    clear()
+
+    -- Septic arc: alone it keeps its poison
+    e = enemy(0)
+    for i = 1, 3 do strike(e, {"Poison"}, poisonCircle) end
+    strike(e, {"Lightning"})
+    check("septic arc needs someone near", e.statuses.poison ~= nil and e.statuses.poison.stacks == 3 and (e.reactionWait or 0) <= 0)
+    local next1, next2 = enemy(3), enemy(20)
+    strike(e, {"Lightning"})
+    check("septic arc passes every stack on", next1.statuses ~= nil and next1.statuses.poison.stacks == 3 and next2.statuses == nil and e.statuses.poison == nil)
+    clear()
+
+    -- Killing with one: the kill is the caster's, and nothing breaks after it
+    e = enemy(0)
+    e.hpBar.currentHP, e.dropLoot = 5, function() end
+    local form = {player = player, spell = {}, damage = 20, elementParams = Elements.valuesFor({Lightning = 1})}
+    setmetatable(form, {__index = require "forms.form"})
+    strike(e, {"Fire"})
+    Elements.onHit(form, e, px, high)
+    check("a reaction can kill, for its caster", e.dying and e.killedBy == player)
+    clear()
+
+    -- A creature saved with statuses on: the circle that left them isnt part of the save
+    e = enemy(0)
+    strike(e, {"Fire", "Frost"}, Spell:new("Bullet", {"Fire", "Frost"}))
+    local copied = plainCopy(e.statuses)
+    check("statuses can be saved", copied.burn.dps == 4 and copied.burn.leftBy == nil and copied.burn.setBy == nil)
+    clear()
+
+    -- A joiner's screens sending their bag again leaves their spells the same circles, a changed spell is a new one
+    local ScreenSync = require "network.screenSync"
+    local own = ScreenSync.ownOf(player)
+    local first = player.spellbook.spells[1].spell
+    ScreenSync.applyOwn(player, own)
+    local stayed = player.spellbook.spells[1].spell == first
+    own.spellbook.spells[1].name = "Other"
+    ScreenSync.applyOwn(player, own)
+    check("the same spell stays the same circle for a joiner", stayed and player.spellbook.spells[1].name == "Other")
+
+    -- The grimoire's list is saved
+    local again = Knowledge.fromData(player.knowledge)
+    check("seen reactions are saved", again.reactions.Overload == true and again.reactions.Nothing == nil and next(Knowledge.fromData({}).reactions) == nil)
+    initVars()
+end
+
+
 function Tests.run()
-    for _, name in ipairs({"registry", "chests", "drops", "sets", "accessories", "offHand", "rods", "events", "echo", "poses", "origins", "toolLook", "graph", "shiftClick", "enemyArmor", "enemyTools", "golem", "storm", "phoenix", "speedups", "players", "anchors", "foes", "credit", "actors", "sides", "networks", "commands", "smoothing", "multiplayerMenu", "network", "spellGhosts", "spellLook", "ownState", "screens", "windups", "chat", "session", "server", "saves"}) do
+    for _, name in ipairs({"registry", "chests", "drops", "sets", "accessories", "offHand", "rods", "events", "echo", "poses", "origins", "toolLook", "graph", "shiftClick", "enemyArmor", "enemyTools", "golem", "storm", "bossLoot", "phoenix", "marsh", "toad", "perks", "towerGlyphs", "reactions", "speedups", "players", "anchors", "foes", "credit", "actors", "sides", "networks", "commands", "smoothing", "multiplayerMenu", "network", "spellGhosts", "spellLook", "ownState", "screens", "windups", "chat", "session", "server", "saves"}) do
         local ok, err = pcall(Tests[name])
         if not ok then
             table.insert(failed, name .. ": crashed: " .. tostring(err))

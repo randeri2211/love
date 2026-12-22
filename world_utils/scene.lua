@@ -11,7 +11,7 @@ local SAVEABLE = {string = true, number = true, boolean = true, table = true}
 -- Enemy spells and a cast being built are made again when an enemy loads(see entities/debugCaster)
 local SKIP_KEYS = {anim = true, animations = true, spellbook = true, inventory = true, equipment = true, hud = true, __index = true,
     spells = true, casting = true, channel = true, foePlayer = true, retargetAt = true,
-    lastHitBy = true, killedBy = true, setBy = true, placedBy = true, owner = true,
+    lastHitBy = true, killedBy = true, setBy = true, leftBy = true, placedBy = true, owner = true,
     casterPlayer = true, command = true, remoteCommand = true, placeTimer = true}
 
 

@@ -160,7 +160,12 @@ function Map:stampStructures(chunk, cx, cy)
                         Structures.fillChest(found, block, cell.tx * 1000 + cell.ty)
                     elseif entry.glyph then
                         block = self:newBlock("GlyphWall", x, y)
-                        block.rune = Structures.glyphRune(found)
+                        if found.def.glyph ~= nil then
+                            block.rune = found.def.glyph        -- A lair's boss rune
+                        else
+                            -- A tower's teaches each reader one they dont know(see GlyphWall:runeFor)
+                            block.towerId, block.towerCell, block.towerLevel = found.id, found.cell, state.level
+                        end
                         if found.def.boss ~= nil then
                             block.lairId = found.id     -- Sealed until the lair's boss is beaten
                         end
@@ -785,6 +790,7 @@ function Map:draw()
     local _, cx1, cy1 = chunkOf(x1, math.max(1, y1))
     local _, cx2, cy2 = chunkOf(x2, math.min(self.height, y2))
     self.glowing = {}       -- Blocks with a part drawn after the light(see drawGlow)
+    self.front = {}         -- And with a part over the creatures(see drawFront)
     for cx = cx1, cx2 do
         for cy = cy1, cy2 do
             local draw = chunkDraw(self:getChunk(cx .. "," .. cy, cx, cy))
@@ -795,6 +801,9 @@ function Map:draw()
                     if block.drawGlow ~= nil then
                         table.insert(self.glowing, block)
                     end
+                    if block.drawFront ~= nil then
+                        table.insert(self.front, block)
+                    end
                 end
             end
         end
@@ -803,6 +812,14 @@ function Map:draw()
     self.drops:draw()
     map.enemies:draw()
     self.projectiles:draw()
+end
+
+
+function Map:drawFront()
+    -- The parts of blocks that go over creatures and players(bog), under the light
+    for i, block in ipairs(self.front or {}) do
+        block:drawFront()
+    end
 end
 
 

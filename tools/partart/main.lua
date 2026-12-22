@@ -27,6 +27,15 @@ local LOOKS = {
     siphon = {"1e0a2e", "4a1a72", "7a36b0", "b070e6", "efd8ff"},
     warding = {"10243a", "2a5a8a", "4a88c0", "86bde6", "e0f2ff"},
     arcaneTome = {"1e0e34", "4a2482", "7044b8", "a07ae6", "eadcff"},
+    -- The bosses' parts, only their outline for tools/artgen: tools/partart/bossParts.py draws the real ones
+    obsidian = {"120c1a", "2a1e3a", "42305a", "6a5088", "b09ad0"},
+    fulgurite = {"4a3a1e", "a08a52", "d0bc80", "eee0b0", "fffbe6"},
+    feather = {"12325a", "2a6aa8", "4a9ad8", "8accf2", "e6f8ff"},
+    radiant = {"5e4a74", "c79ad8", "ecc8f4", "fbeaff", "ffffff"},
+    storm = {"1e2236", "3e4668", "e0b428", "ffe45c", "fffbd0"},
+    toadbone = {"4a4a2a", "8a8a58", "c0c08a", "e2e2b8", "fbfbe6"},
+    venom = {"1c3010", "3e7420", "74b832", "b0e65a", "efffc0"},
+    frozen = {"143a5e", "3a86c0", "6ab8e6", "a8e0fa", "f0fcff"},
     page = {"6a5a3a", "b0a07a", "d8ccaa", "efe6cc", "fffaee"},
 }
 for name, look in pairs(LOOKS) do
@@ -85,7 +94,8 @@ end
 local ToolSprites     -- Read in love.load, the rods' shapes come from it
 
 -- What each rod's head is made of: the mount holding its cores, in its own material or a metal
-local MOUNT = {plain = "plain", oak = "oak", pine = "iron", cactus = "cactus", horn = "gold"}
+local MOUNT = {plain = "plain", oak = "oak", pine = "iron", cactus = "cactus", horn = "gold",
+    obsidian = "obsidian", fulgurite = "fulgurite", feather = "feather", toadbone = "toadbone"}
 
 local function mount(g, look, shape)
     -- Every rod is a whole wand or staff: its head has a place for its cores. A wand has a ring centered on its

@@ -1,6 +1,7 @@
 local ElementFx = require "magic.elementFx"
 local Players = require "entities.players"
 local Crit = require "magic.crit"
+local Reactions = require "magic.reactions"
 
 -- What element hits leave on a creature: burning, frozen(slowed) and poisoned
 -- entity.statuses is plain data({burn, frost, poison}), these functions change it, Entity.update runs it every frame
@@ -11,12 +12,18 @@ local PARTICLE_RATE = 14    -- Particles a second from a creature with a status
 
 function Statuses.apply(entity, values, source)
     -- A hit with element values(see Elements.pick), source is what hit(its crit chance goes to the ticks, nil for none)
+    -- First whether it reacts with a status that is there(see magic/reactions), the element that does isnt left on it
+    local used = Reactions.try(entity, values, source)
+    if entity.dying or entity.body ~= nil and entity.body:isDestroyed() then
+        return
+    end
     local statuses = entity.statuses or {}
     entity.statuses = statuses
+    local circle = source and source.spell or nil       -- What left it, a circle doesnt react with itself
     local critChance = source and source.critChance or 0
     local byPlayer = source ~= nil and Players.isPlayer(source.player) and source.player or nil    -- Who its ticks count for
     local critMultiplier = source and source.critMultiplier or CRIT_MULTIPLIER
-    if values.burnDps > 0 then
+    if values.burnDps > 0 and used ~= "Fire" then
         -- A new burn refreshes the time and keeps the stronger flame, it doesnt stack
         -- A kindling burn keeps how long it has been burning, so hitting it again keeps it hot(see burnFactor)
         local burn = statuses.burn or {dps = 0, tick = 0, burning = 0}
@@ -28,9 +35,10 @@ function Statuses.apply(entity, values, source)
         burn.fromPlayer = byPlayer ~= nil      -- A player's wildfire spares players(see died)
         burn.critChance, burn.critMultiplier = critChance, critMultiplier
         burn.setBy = byPlayer or burn.setBy
+        burn.leftBy = circle
         statuses.burn = burn
     end
-    if values.poisonDps > 0 then
+    if values.poisonDps > 0 and used ~= "Poison" then
         -- Every poisoned hit adds a stack, up to POISON_MAX_STACKS or more for a Poison rune with dots(poisonMax)
         local poison = statuses.poison or {dps = 0, stacks = 0, tick = 0}
         poison.dps = math.max(poison.dps, values.poisonDps)
@@ -40,9 +48,10 @@ function Statuses.apply(entity, values, source)
         poison.time = math.max(poison.time or 0, values.poisonTime)
         poison.critChance, poison.critMultiplier = critChance, critMultiplier
         poison.setBy = byPlayer or poison.setBy
+        poison.leftBy = circle
         statuses.poison = poison
     end
-    if values.frostSlow > 0 then
+    if values.frostSlow > 0 and used ~= "Frost" then
         -- Frost resistance takes off part of the slow
         local frost = statuses.frost or {slow = 0}
         local resisted = 1 - entity:damageReduction("Frost")
@@ -60,6 +69,7 @@ function Statuses.apply(entity, values, source)
         if not wasFrozen then
             frost.time = math.max(frost.time or 0, values.frostTime)
         end
+        frost.leftBy = circle
         statuses.frost = frost
         if frost.slow ~= before then
             entity.statsDirty = true    -- Its speed comes from the combat stats, only the slow changes it
@@ -87,18 +97,23 @@ function Statuses.update(entity, dt)
     if (entity.freezeImmuneTime or 0) > 0 then
         entity.freezeImmuneTime = entity.freezeImmuneTime - dt
     end
+    if (entity.reactionWait or 0) > 0 then
+        entity.reactionWait = entity.reactionWait - dt
+    end
     local statuses = entity.statuses
     if statuses == nil or entity.dying or entity.body:isDestroyed() then
         return
     end
     local x, y = entity.body:getWorldCenter()
     local spread = (entity.width or TILE_SIZE) / 2
+    -- Gear can make them end sooner(statusTime, the Clear Bell), they hurt as much while they last
+    local passed = dt / (entity.perk ~= nil and entity:perk("statusTime", 1) or 1)
     local burn = statuses.burn
     if burn ~= nil then
         ElementFx.trail({"Fire"}, x, y, spread, PARTICLE_RATE, dt)
         burn.burning = (burn.burning or 0) + dt
         hurt(entity, burn, dt, burn.dps * Statuses.burnFactor(burn), "Fire")
-        burn.time = burn.time - dt
+        burn.time = burn.time - passed
         if burn.time <= 0 then
             statuses.burn = nil
         end
@@ -107,7 +122,7 @@ function Statuses.update(entity, dt)
     if poison ~= nil and not entity.dying then
         ElementFx.trail({"Poison"}, x, y, spread, PARTICLE_RATE * poison.stacks / 2, dt)
         hurt(entity, poison, dt, poison.dps * poison.stacks, "Poison")
-        poison.time = poison.time - dt
+        poison.time = poison.time - passed
         if poison.time <= 0 then
             statuses.poison = nil
         end
@@ -115,7 +130,7 @@ function Statuses.update(entity, dt)
     local frost = statuses.frost
     if frost ~= nil then
         ElementFx.trail({"Frost"}, x, y, spread, PARTICLE_RATE, dt)
-        frost.time = frost.time - dt
+        frost.time = frost.time - passed
         if frost.time <= 0 then
             if frost.slow >= 1 then
                 entity.freezeImmuneTime = FREEZE_IMMUNITY
@@ -124,6 +139,21 @@ function Statuses.update(entity, dt)
             entity.statsDirty = true
         end
     end
+    local brittle = statuses.brittle
+    if brittle ~= nil then
+        ElementFx.trail({"Frost", "Poison"}, x, y, spread, PARTICLE_RATE / 2, dt)
+        brittle.time = brittle.time - passed
+        if brittle.time <= 0 then
+            statuses.brittle = nil
+        end
+    end
+end
+
+
+function Statuses.brittle(entity)
+    -- How much of its armor and resistances a Brittle reaction takes off(0 for none)
+    local brittle = entity.statuses and entity.statuses.brittle
+    return brittle and brittle.amount or 0
 end
 
 

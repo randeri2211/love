@@ -2,6 +2,7 @@
 -- Wood from trees, cactus from the desert, fiber from tall grass(see blocks/floraBlock)
 registerItem("OakWood", {displayName = "Oak Wood", tile = "oakLog"})
 registerItem("PineWood", {displayName = "Pine Wood", tile = "pineLog"})
+registerItem("WillowWood", {displayName = "Willow Wood", tile = "willowLog"})
 registerItem("Cactus", {tile = "cactus"})
 registerItem("PlantFiber", {displayName = "Plant Fiber", tile = "tallGrass"})
 
@@ -67,9 +68,26 @@ registerItem("FrozenEgg", {displayName = "Frozen Egg", icon = "egg", tint = {0.5
         end
         return lines
     end})
+-- Caught at night over the reeds of the marsh(see blocks/floraBlock)
+registerItem("Firefly", {icon = "firefly"})
+-- What summons the Marsh Toad(see structures/toadHollow): fireflies in a woven cage, its bars take arcanite so the golem
+-- comes first
+registerItem("BugTrap", {displayName = "Bug Trap", icon = "bugTrap",
+    recipes = {{tier = 5, category = "Summoning", inputs = {{item = "Firefly", count = 5}, {item = "PlantFiber", count = 8},
+        {group = "Wood", count = 6}, {item = "ArcaniteBar", count = 2}}}},
+    tooltipLines = function()
+        local Structures = require "world_utils.structures"
+        local viewer = require("entities.players").localPlayer
+        local lines = {{text = "Summons the Marsh Toad", good = true}, {text = "Use it on the altar of a toad hollow"}}
+        if map ~= nil and viewer ~= nil and viewer.body ~= nil then
+            local x, y = viewer.body:getWorldCenter()
+            table.insert(lines, {text = Structures.pointTo("ToadHollow", x / TILE_SIZE, y / TILE_SIZE) or "It feels no hollow in this world"})
+        end
+        return lines
+    end})
 -- Wood of any tree counts where a recipe asks for the "Wood" group(see items/crafting), and burns in a station
 -- that has no mana(fuel, seconds of work, see items/processing)
-for i, wood in ipairs({"OakWood", "PineWood"}) do
+for i, wood in ipairs({"OakWood", "PineWood", "WillowWood"}) do
     ITEM_REGISTRY[wood].group = "Wood"
     ITEM_REGISTRY[wood].fuel = WOOD_FUEL
 end

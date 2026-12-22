@@ -785,11 +785,20 @@ function SpellEditor:placeProblem(target, runeName)
         return rune.name .. " doesnt work on " .. target.spell.core
     end
     if rune.element ~= nil then
-        -- One of each element in a circle, another circle(a trigger child) can have its own
+        -- One of each element and MAX_CIRCLE_ELEMENTS in a circle, another circle(a trigger child) can have its own
+        local others, count = {}, 0
         for i, slot in ipairs(target.spell.slots) do
-            if i ~= target.slot and target.spell:readSlot(slot) == rune.name then
+            local name = i ~= target.slot and target.spell:readSlot(slot) or nil
+            if name == rune.name then
                 return "Only one " .. rune.name .. " in a circle"
             end
+            if name and RUNE_REGISTRY[name].element ~= nil and not others[name] and not Spell.isBlocked(target.spell.core, name) then
+                others[name] = true
+                count = count + 1
+            end
+        end
+        if count >= MAX_CIRCLE_ELEMENTS then
+            return "Only " .. MAX_CIRCLE_ELEMENTS .. " elements in a circle, a trigger's circle can hold more"
         end
     end
     if rune.kind == "trigger" and target.depth >= MAX_SPELL_DEPTH then

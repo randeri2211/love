@@ -1,3 +1,4 @@
+local Reactions = require "magic.reactions"
 local Enemy = require "entities.enemy"
 local Entity = require "entities.entity"
 local Movement = require "components.movement"
@@ -7,6 +8,7 @@ local Levels = require "components.stats.levels"
 -- Gravity doesnt pull them, blocks still stop them, out of sight they drift about
 local Bat = Enemy:new()
 registerEntity("Bat", Bat)
+Bat.mireProof = true
 Bat.loot = {{item = "BatWing", chance = 0.5}}   -- For the Echo Charm(see items/trinkets)
 -- Where it appears(see Zombie.spawns): caves only
 Bat.spawns = {
@@ -84,7 +86,7 @@ function Bat:update(dt)
     local d = math.sqrt(dx * dx + dy * dy)
     local speed = self.movement.maxSpeed
     local vx, vy
-    if d <= BAT_SIGHT and d > 1 and not foe:isDead() and map:castRay(x, y, px, py) == nil then
+    if d <= BAT_SIGHT and d > 1 and not foe:isDead() and map:castRay(x, y, px, py) == nil and not Reactions.hides(x, y, px, py) then
         local ux, uy = dx / d, dy / d
         if self.retreat > 0 then
             ux, uy = -ux, -uy * 0.5 - 0.5     -- Away and up

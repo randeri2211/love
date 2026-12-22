@@ -162,6 +162,35 @@ function Equipments.casting(equipment, effects)
 end
 
 
+-- How the perks of several effects add up(see items/sets for what each does): "add" and "multiply" count them all,
+-- "min" is the best of the ones where less is better, "first" is a flag or a table only one item gives at a time
+local PERKS = {airJumps = "add", reach = "add", pushTaken = "multiply", magnet = "multiply", xpGain = "multiply",
+    stillRegen = "multiply", statusTime = "multiply", glide = "min", bloodCast = "min", freeCast = "min",
+    sureFooted = "first", light = "first", oreSight = "first", lastStand = "first"}
+
+function Equipments.perks(equipment, effects)
+    -- Every perk the worn effects give, by name, nothing for the ones nobody gives(see Player:perk)
+    local total = {}
+    for i, effect in ipairs(effects or Equipments.effects(equipment)) do
+        for name, how in pairs(PERKS) do
+            local value, had = effect[name], total[name]
+            if value ~= nil then
+                if had == nil then
+                    total[name] = value
+                elseif how == "add" then
+                    total[name] = had + value
+                elseif how == "multiply" then
+                    total[name] = had * value
+                elseif how == "min" then
+                    total[name] = math.min(had, value)
+                end
+            end
+        end
+    end
+    return total
+end
+
+
 function Equipments.manaShield(equipment, effects)
     -- The mana shield worn({max, rate, cost}, a tome's, see Player:updateShield), nil without one
     if equipment == nil then

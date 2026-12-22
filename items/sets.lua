@@ -4,6 +4,14 @@
 --   manaCost and cooldown(multipliers), complexity and manaRegen(added),
 --   spells = {{form, param, mult, add, when, above}} changes the spells cast(see Spell:shoot),
 --   on = {hit = {...}, kill = {...}, hurt = {...}} what it does when something happens(see magic/gearEvents),
+--   perks, what changes how the wearer moves, sees and lives instead of its numbers(see Equipments.perks for how two add up):
+--     airJumps = jumps in the air(added), glide = the fastest it falls with jump held(tiles a second),
+--     sureFooted = true(bog doesnt slow it), pushTaken = how much of every push it takes(multiplier),
+--     light = {r, g, b} it gives off, reach = tiles further it builds(added), magnet = how much further drops fly to it
+--     (multiplier), oreSight = true(see world_utils/oreSight), xpGain = multiplier,
+--     stillRegen = mana regen multiplier after standing still STILL_TIME, statusTime = how long burns, poison and frost
+--     stay on it(multiplier), bloodCast = HP a missing point of mana costs, freeCast = every how many casts one is free,
+--     lastStand = {heal = part of max HP, cooldown = seconds} a killing hit leaves it at instead of dying
 --   text = {"..."} what the tooltip says about it
 local Sets = {}
 

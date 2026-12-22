@@ -28,16 +28,18 @@ local function buildGrid(x0, y0, w, h)
         -- Open air sees the sky down to the first solid block, until the cave walls start(see Background.drawWalls)
         local wallRow = Generator.surfaceRow(tx, map.seed, map.settings) + WALL_START
         local open = y0 < wallRow
+        local caught = false        -- Something rain lands on was found, solid or a pool
         g.floor[gx] = open and math.min(wallRow, y0 + h) or nil      -- Where rain down this column lands
         for gy = 1, h do
             local ty = y0 + gy - 1
             local i = (gy - 1) * w + gx
             local block = map:get(tx + cx + 1, cy + 1 - ty)    -- The tile at love tx, ty(see Map:mapToTile)
             local solid = block ~= nil and block.solid
+            if open and not caught and block ~= nil and (solid or block.catchesRain) then
+                caught = true
+                g.floor[gx] = math.min(ty, wallRow)
+            end
             if solid then
-                if open then
-                    g.floor[gx] = math.min(ty, wallRow)
-                end
                 open = false
             end
             g.sky[i] = open and ty < wallRow
@@ -164,7 +166,7 @@ function Lighting.update()
     for i, each in ipairs(Players.all) do
         if not each:isDead() then
             local px, py = each.body:getWorldCenter()
-            addLight(px, py, PLAYER_LIGHT, 1)
+            addLight(px, py, each:perk("light", PLAYER_LIGHT), 1)     -- A lantern worn is brighter
         end
     end
     for i, spell in pairs(spells.spells) do

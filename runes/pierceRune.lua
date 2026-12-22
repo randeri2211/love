@@ -3,6 +3,7 @@ local Rune = require "runes.rune"
 local PierceRune = Rune:new("Pierce", "modifier", 4, 3, {0.85, 0.9, 1})
 registerRune("Pierce", PierceRune)
 PierceRune.lore = "Walls are only suggestions."    -- A line of lore, the grimoire shows it
+PierceRune.towerLevel = STRONG_RUNE_LEVEL
 PierceRune.look = {point = 1}     -- A sharp tip(see magic/spellLook)
 
 -- An arrow going through a wall

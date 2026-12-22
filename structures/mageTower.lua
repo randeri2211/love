@@ -51,7 +51,8 @@ registerStructure("MageTower", {
     backWallTile = "stoneBricks",
     guards = {{"ApprenticeMage", 1}},
     -- A tower always gives one wand part and one trinket or focus(they are rare, a tower is worth the climb),
-    -- further out the focuses come up more and gold is surer
+    -- further out the focuses come up more and gold is surer. The mages' own supplies are on top: scrolls, dust and ink,
+    -- sometimes one of their tomes
     loot = {
         {
             levels = {1, 5},
@@ -59,7 +60,9 @@ registerStructure("MageTower", {
             pools = {
                 {{"IronCore", 1, 1, 2}, {"IronMote", 1, 1, 5}},
                 {{"GlassLens", 1, 1, 3}, {"Prism", 1, 1, 2}, {"EmberFocus", 1, 1, 1}, {"LancerFocus", 1, 1, 1},
-                    {"ArcaneFocus", 1, 1, 1}},
+                    {"ArcaneFocus", 1, 1, 1}, {"ScholarsLens", 1, 1, 2}, {"StillwaterPendant", 1, 1, 2}},
+                {{"BlankScroll", 2, 4, 3}, {"ArcaneDust", 2, 4, 3}, {"ArcaneInk", 1, 2, 2}},
+                {chance = 0.2, {"WardingTome", 1, 1, 1}},
             },
         },
         {
@@ -68,7 +71,9 @@ registerStructure("MageTower", {
             pools = {
                 {{"IronCore", 1, 1, 2}, {"IronMote", 1, 1, 2}, {"GoldMote", 1, 1, 1}},
                 {{"GlassLens", 1, 1, 2}, {"Prism", 1, 1, 2}, {"EmberFocus", 1, 1, 2}, {"LancerFocus", 1, 1, 2},
-                    {"ArcaneFocus", 1, 1, 2}},
+                    {"ArcaneFocus", 1, 1, 2}, {"ScholarsLens", 1, 1, 2}, {"StillwaterPendant", 1, 1, 2}},
+                {{"BlankScroll", 3, 5, 2}, {"ArcaneDust", 3, 6, 3}, {"ArcaneInk", 2, 3, 3}},
+                {chance = 0.25, {"WardingTome", 1, 1, 1}, {"ArcaneTome", 1, 1, 2}, {"SiphonFocus", 1, 1, 1}},
                 {chance = 0.25, {"GlassLens", 1, 1, 1}, {"Prism", 1, 1, 1}, {"Feather", 1, 1, 1}, {"SandHourglass", 1, 1, 1}},
             },
         },

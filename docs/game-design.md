@@ -33,6 +33,24 @@ Players can reach the whole skill tree early, but stronger and easier versions o
 | A Word Wall teaches the word | A glyph wall in a boss arena adds the rune to the grimoire |
 | A dragon soul unlocks it | A boss kill or quest unlocks the template |
 
+### Which rune comes from where (Done, the boss gates in part)
+
+| From | Runes |
+|---|---|
+| Start | Bullet, Damage, Dig |
+| Bosses | Laser (Unicorn), Fire (Magma Golem), Lightning (Storm Elemental), Frost (Ice Phoenix), Poison (Marsh Toad) |
+| Mage towers, any level | Speed, Size, Repel, Recoil, Gravity, Light, Decelerate, Weaken |
+| Mage towers from level 10 | The ones above, and Area, Self, Block, Trap, Pierce, Rebound, Focus, Split, Repeat, OnHit, OnExpire |
+
+- **A tower's wall teaches each reader one rune they dont know** (`Structures.glyphFor`), and shows every player the one it
+  has for them. Every tower is worth climbing, exploring both ways or in a group too: 19 towers for all 19, where a random
+  rune in each took about 67. Neighbouring towers start from different runes, so two in a row still differ.
+- **A rune's `towerLevel`** is the lowest tower level that teaches it (1 by default, `STRONG_RUNE_LEVEL` for the strong ones).
+- **Planned gates:** Repeat (the Echoist), Trap (the Trapper), OnHit and OnExpire (the Binder), Split (a slime boss), Pierce or
+  Block (the knight castle). Naming the rune on the boss or its lair is enough, towers stop teaching it. Until then high
+  towers do.
+- **Measured:** the last of the 19 comes from a tower around level 50, too far out. The planned gates leave 12 or 13 for the towers.
+
 ### Templates (Decided)
 - A traced rune always counts as at least **about 70% quality**. Good freehand drawing can still reach 100%.
   New players get spells that reliably work, skilled players stay ahead before and after the template.
@@ -62,7 +80,9 @@ The shapes can reuse the spell editor's rune drawing code.
   where it was found and its lore. Every rune file carries its own page text: `lore`, `markHelp` and `affectsHelp`.
 - **Placeholder:** `GlyphWall` blocks teach their rune when read(interact key). The development key J places one at the mouse and F forgets
   every rune but the starting ones. Real shrines come with boss arenas in world generation.
-- For testing `ALL_RUNES_TEMPLATED` is on: every rune starts templated, `STARTING_RUNES` is what a character starts with once it is off.
+- For testing `ALL_RUNES_TEMPLATED` is on in development: every rune starts templated. A build for testers has the real
+  progression: `STARTING_RUNES`, two spells, the rest from towers and bosses.
+- **Still missing:** nothing unlocks a template yet, so every rune learned after the start is drawn freehand.
 
 ### Building notes
 - Knowledge is per world: `{runeName = "discovered" | "templated"}` on the player, saved with the world.
@@ -349,6 +369,34 @@ More creative bonuses: laser speed and width, area growth rate, Split amplificat
 - **Thorn Charm** (Woodworking Station, 6 cactus and 2 bones, basic tier): deals back 50% of the damage the wearer takes
   (after armor) to whoever did it: a touch, an arrow's archer, an enemy spell's caster (`on.hurt` thorns).
 
+### Trinkets with a perk (Done)
+(`items/trinkets`, `Equipments.perks`, `Player:perk`)
+Every trinket above changes a spell or a combat number. These change how the wearer moves, sees and lives, so with two
+slots they are a choice against damage: one of each is a build. None makes a spell stronger.
+
+| Stage | Trinket | Perk | From |
+|---|---|---|---|
+| Start | **Firefly Lantern** | Gives off light | Woodworking: 4 fireflies, 2 wood, 2 plant fiber |
+| Start | **Magpie Charm** | Items fly to you from 2.5 times as far | Camps up to level 9 |
+| Start | **Marsh Treads** | Bog doesnt slow you | Woodworking: 4 willow, 6 plant fiber |
+| Copper | **Wing Brace** | One more jump in the air | Forge: 8 bat wings, 3 copper bars |
+| Copper | **Drift Seed** | Hold jump to fall slowly (4 tiles a second) | Camps from level 5 |
+| Copper | **Plumb Line** | Place blocks 4 tiles further | Forge: 4 copper bars, 3 plant fiber |
+| Copper | **Prospector's Loupe** | Ores 12 tiles around you glint through the rock | Slime pits |
+| Iron | **Scholar's Lens** | +20% XP | Mage towers |
+| Iron | **Stillwater Pendant** | Mana comes back 2.5 times as fast after a second standing still | Mage towers |
+| Iron | **Anchor Stone** | Pushes move you 70% less, your own recoil too | Forge: 5 iron bars, 10 stone |
+| Gold | **Blood Quill** | Out of mana, spells cost 0.6 HP a point, never the last 20% | Forge: 3 gold bars, 6 cured flesh, 2 bone ink |
+| Gold | **Clear Bell** | Burns, poison and frost leave twice as fast | Forge: 5 gold bars, 4 arcane dust |
+| Arcanite | **Undying Coal** | A killing hit leaves you at 30% health, once every 3 minutes | Forge: 3 arcanite bars, 8 cinders |
+| Arcanite | **Metronome** | Every 5th spell costs no mana | Forge: 3 arcanite bars, 8 arcane dust |
+
+- **Made to meet:** the Anchor Stone weakens the toad's tongue, the Clear Bell its poison, the Marsh Treads cross its
+  bog; the Metronome rewards casting four cheap spells and then the expensive one; the Blood Quill goes with the Ghoul Charm.
+- **In multiplayer** movement perks run on the wearer's own computer, the rest on the host, light shows for everyone and
+  the loupe only for its wearer.
+- **Placeholder art:** the icons (`tools/partart/trinketArt.py`).
+
 ### Gear events (Done)
 Gear can react to what happens, not only change numbers: an effect's `on = {hit, kill, hurt}` (`magic/gearEvents`).
 **hit** fires when a spell of the wearer hits a creature (`Form:hit`, the hit before armor), **kill** when an enemy dies
@@ -360,9 +408,17 @@ back to the source). Not counted yet: status ticks and lightning jumps as hits.
 ### Structure loot by level (Done)
 A structure's `loot` is a list of **level bands** (`Structures.lootBand`): `{levels = {min, max}, always, pools}`.
 `always` entries roll their own chance, a **pool** gives one (or `picks`) of its entries by weight when its chance comes
-up, so a chest never holds two of a pool's rare items. Camp: levels 1-4 copper and charms, no core (it would open iron
-before the forge), 5+ a Copper Core in the pool and some iron. Tower: always one iron part and one trinket or focus,
-from level 6 more gold, a Gold Mote and the focuses more often. `tools/lootGraph` draws every item's sources and uses.
+up, so a chest never holds two of a pool's rare items. A pool with `biomes` is only in structures that stand in one of them.
+- **Camp:** levels 1-4 copper, supplies, and in 60% something to wear or hold (a charm, a Copper Mote, a Wooden Shield,
+  bone armor), no core and no iron (they would open iron before the forge). 5-9 a Copper Core, copper gear and some
+  iron, 10+ iron gear and a little gold. Desert, tundra and marsh camps also hold what their elemental charm is made of,
+  from level 5 sometimes the charm.
+- **Slime pit:** a miner's chest: gel, torches, sometimes ink, wings, a Gel Ring or an Echo Charm. From level 4 iron and,
+  rarely, a Slime Core.
+- **Tower:** always one iron part, one trinket or focus and some of the mages' supplies (scrolls, dust, ink), sometimes a
+  tome. From level 6 more gold, a Gold Mote and the focuses more often.
+
+`tools/lootGraph` draws every item's sources and uses.
 
 ### Boss drops (Open)
 Some set items and trinkets are boss drops. Which ones and why is decided once bosses exist.
@@ -415,7 +471,8 @@ Tying elements to forms would remove a choice, a fire laser and a frost laser sh
   The numbers are in `magic/elements`, the status rules in `magic/statuses`, the look in `magic/spellLook`, the particles in `magic/elementFx`.
 - **Each element at most once per circle:** a second Fire rune in the same circle is refused (shown as blocked in the editor).
   Each trigger circle counts on its own, so an OnHit child circle can have its own Fire.
-- **Different elements can share a circle:** a Fire + Frost bullet burns and slows.
+- **Two different elements can share a circle** (`MAX_CIRCLE_ELEMENTS`): a Fire + Frost bullet burns and slows. The editor refuses a
+  third, and one in an older spell stays drawn but does nothing and costs nothing. More goes in a trigger's circle.
 - **Other runes power up elements through the mana flow,** with the rune-to-rune `affects` that Focus already uses on Split:
   a rune affects the elements placed **after** it, so Damage before Fire makes a stronger burn.
 
@@ -763,7 +820,7 @@ it, and its lair has the glyph wall that teaches it. Every boss has:
 - **A signature rune:** used in the fight, taught by the lair's glyph wall.
 - **A lair:** unbreakable, placed by world generation, with a **summoning altar** inside. The boss only comes when the
   player uses the boss's **summoning item** on the altar, so the player picks when to fight.
-- **A signature drop:** a wand part that moves the build forward.
+- **A set of wand parts:** a core, a rod (for wands and for staves) and a mote, see Boss drops below.
 - **Telegraphed attacks:** its casts show a circle before they go off, like the player's.
 
 **Three families:**
@@ -808,7 +865,7 @@ knowledge.
     bullet ends on the floor, and no Pierce, it would go through blocks.)
   - 450 hp, a health bar across the top of the screen. It leaves when the player dies or goes 45 tiles from its altar,
     and isnt saved (a fight isnt picked up again after loading).
-- **Drop:** a **Unicorn Horn Rod** or a **Large Unicorn Horn Rod** (one of them, half and half), 400 XP,
+- **Drop:** a part of its set (see Boss drops), 400 XP,
   and the lair is cleared (structure XP, the glyph opens). Horn rods are made for Lasers:
   - **Unicorn Horn Rod:** +10% beam damage, x0.9 mana cost, x0.8 held beam mana cost.
   - **Large Unicorn Horn Rod:** the rod's effect squared (+21% beam damage, x0.81 mana cost, x0.64 held beam mana
@@ -819,7 +876,7 @@ knowledge.
 
 ### The second boss: the Magma Golem (elemental) (Done)
 (`entities/magmaGolem`, `structures/golemLair`, `blocks/magmaBlock`; what both bosses share is `entities/boss`)
-- **Rune:** Fire. Only its lair teaches it, mage towers dont any more. Poison still comes from towers.
+- **Rune:** Fire. Only its lair teaches it, mage towers dont any more.
 - **Lair:** an unbreakable basalt hall 420 to 460 tiles under the ground, one per 500 columns, with four pools of magma in
   its floor and a small landing outside the way in. Only worlds made with `STRUCTURES_VERSION` 3 have it.
   - **Magma** is a solid floor that sets whoever stands on it on fire (twice a plain Fire hit, fire resistance helps).
@@ -831,7 +888,7 @@ knowledge.
   - **Eruption:** the magma glows for 1.2 seconds, then every pool throws up fire that rains down beside it.
   - **Crust:** only 40% of a hit gets through. After a slam or an eruption it cracks open for 2.6 seconds and takes all
     of it. Frost on it holds it open up to 2 seconds longer. It resists Fire (80) and is weak to Frost (-50).
-- **Drop:** a **Magmatic Core** for every player in the fight, straight into the bag, 900 XP. Dig cap 36 (arcanite needs
+- **Drop:** a part of its set (see Boss drops), the **Magmatic Core** on a first win, 900 XP. Dig cap 36 (arcanite needs
   more than 35), +20 complexity, Fire burns 15% hotter. No enemy carries one, their tool drop would skip the boss.
 - **Placeholder art:** the golem sheet, basalt and magma (`tools/partart/golemArt.py` draws them).
 
@@ -850,7 +907,7 @@ Arcanite opens two bosses side by side, for the player to pick from: this one, a
     and the elemental is **stunned** for 3 seconds, low enough to reach. One rod for each time it uses this attack.
   - **Bolts:** a cast circle, then a fan of three lightning bullets, they jump on between players standing close.
   - **Dash:** it pulls back along a glowing line, then rushes down it and leaves sparks that hurt for 2 seconds.
-- **Drop:** 1400 XP and the rune, no item yet.
+- **Drop:** 1400 XP, the rune and a part of its set (see Boss drops).
 - **Placeholder art:** its sheet and the rod (`tools/partart/stormArt.py`). An Arcanite Stone is plain stone with a
   glowing noise pattern over it (`world_utils/arcaniteGlow`), it runs on from one stone into the next.
 
@@ -872,8 +929,116 @@ Arcanite opens two bosses side by side, for the player to pick from: this one, a
   - **Icicles:** ice grows on the ceiling over every player for 0.9 seconds, then falls, twice. Always over 2 tiles apart.
   - **Rebirth:** out of health it falls as an egg with 260 hp. Break it in 7 seconds, or it hatches in a burst of shards
     with half its health, the next time a quarter, and so on.
-- **Drop:** 1400 XP and the rune, no item yet.
+- **Drop:** 1400 XP, the rune and a part of its set (see Boss drops).
 - **Placeholder art:** its sheet, the ice, the crystal, the nest and the egg (`tools/partart/phoenixArt.py`).
+
+### The marsh (Done)
+
+A surface biome for the poison boss to come (`biomes/marsh`), only in worlds made from now on.
+
+- **Old worlds stay as they are.** One more biome changes which biome every roll lands on, so a biome added later has a
+  `version` and a world counts it only when its saved `biomes` setting (`BIOMES_VERSION`) reaches it.
+- **Ground:** low, flat mud with moss on top. Its flat stretches have pools of **bog** 1 or 2 tiles deep
+  (`Generator.poolDepth`): walked through, half speed and lower jumps (`mire`, `Entity:updateMire`, each computer for its
+  own player). Bats and bosses dont mind it. A block placed in bog fills it. Caves never open into a pool.
+- **Willows** (Willow Wood counts as Wood), **reeds** (Plant Fiber), and at night **fireflies** over some of the reeds,
+  taken with the interact key. Five of them bait a Bug Trap (see the Marsh Toad).
+- **Rain:** a `drizzle` of its own while the rest of the world is clear, 60% of the thirds of a day (`Weather.at`).
+- **Who lives there:** slimes most of all, Rotting Zombies, some zombies, archers at night. Iron near the surface, copper deeper.
+
+### After the golem: the Marsh Toad (Done)
+(`entities/marshToad`, `structures/toadHollow`)
+The third boss arcanite opens, beside the Storm Elemental and the Ice Phoenix.
+- **Rune:** Poison. Only its lair teaches it, mage towers dont any more in worlds that have the hollow.
+- **Hollow:** an unbreakable hall of packed mud sunk under the marsh, lit by glowcaps, with two pools of bog in its floor
+  and a dry lily pad in the middle of each. A shaft with ledges leads down to it. One per 700 columns that have marsh
+  (6 of 6 seeds had one, the furthest 945 tiles away). Only worlds made with `STRUCTURES_VERSION` 5 have it.
+- **Summoning:** a **Bug Trap**, made by hand from 5 fireflies, 8 plant fiber, 6 wood and 2 arcanite bars. Its tooltip says
+  which way the nearest hollow is.
+- **The fight:** it only moves by leaping, 1600 hp, resists Poison (90), weak to Lightning (-50). Any attack but the last one:
+  - **Leap:** a shadow grows where it will land (24 damage under it), and the landing shakes the floor 4.5 tiles each way
+    (18 damage), jump over that. Two in a row, three below half its health.
+  - **Tongue:** a line follows its player and stops moving 0.35 seconds before the tongue shoots 13 tiles down it. It
+    pulls who it catches to its mouth (8 damage) and bites a moment later (24 damage), get away before that. A block
+    stops it. When it catches nobody it is **stuck** for 2.6 seconds: the toad cant move and takes 1.6 times the damage.
+  - **Spit:** a cast circle, then three globs in arcs. Each leaves a puddle for 7 seconds that poisons who stands in it.
+- **Drop:** 1400 XP, the rune and a part of its set (see Boss drops).
+- **Placeholder art:** its sheet, the mud, the lily pad, the glowcap and the trap (`tools/partart/toadArt.py`).
+
+### Boss drops (Done)
+(`Boss:dropLoot`, `items/wandParts`, a boss lists its set in `lootChoice`)
+- **One part a win, for every player in the fight,** straight into the bag: a core, a rod or a mote, a third each, never
+  two. A rod is a wand rod or a staff rod, half and half. Being near the altar counts as in the fight, hurting the Storm
+  Elemental does from anywhere.
+- **The first win is always the core** (saved with the player, `bossCores`), so bad luck keeps nobody from arcanite.
+- Enemies never carry these parts. Each set suits a way to play, and any part goes with any other:
+
+| Boss | Core | Rod (a large one has it twice over) | Mote (wand / staff) |
+|---|---|---|---|
+| Unicorn: beams | Radiant: +15% beam damage, +14 complexity, digs like iron | Unicorn Horn | Radiant: +6 / +12 complexity, -8 / -15% mana cost |
+| Magma Golem: big hits | Magmatic: burns 15% hotter | Obsidian: +30% damage, +15% cooldown | Ember: +15 / +25% damage, +20 / +35% mana cost |
+| Storm Elemental: fast casting | Storm: lightning jumps to one more | Fulgurite: +15% damage, faster bullets, lightning jumps further | Storm: -35 / -55% cooldown |
+| Ice Phoenix: saving mana | Frozen: frost slows 15% more, 25% longer | Phoenix Feather: +10% damage, -12% mana cost, faster bullets | Rime: -25 / -45% mana cost |
+| Marsh Toad: poison, and a bit of everything | Venom: poison stacks 2 higher | Toadbone: +20% damage, poison lasts 30% longer | Venom: -17 / -30% cooldown, -12 / -23% mana cost |
+
+- Every core but the unicorn's digs arcanite (dig cap 36) and add 20 complexity.
+- **Art:** a file for each part in `assets/art32/tools` (`tools/partart/bossParts.py`).
+
+### After the elementals (Proposed, only the reactions are built)
+**The gap:** the Storm Elemental, the Ice Phoenix and the Marsh Toad open together and lead nowhere: arcanite is the last
+ore, and the runes left (Repeat, Trap, the triggers...) come from towers at any level. **The idea:** the player has all
+four elements by then, so the next part of the game is about **combining** them, against people who did it before.
+
+**1. The convergence.** Each elemental also leaves a **shard of its element** on the first win. Four shards (Fire, Frost,
+Lightning, Poison) and arcanite on a base's mana network make a **Prismatic Conduit**. It shows, like the Ley Goggles but
+on the minimap, where the ley lines are being drained: the sanctums. One goal out of three separate fights, in any order.
+
+**2. Reactions. (Built, `magic/reactions.lua`)** A second element landing on a creature that still has the first one's
+status sets off a reaction. Both are used up, so the next one takes two hits again. The grimoire writes a reaction on both
+elements' pages once a player set it off or had it happen to them, until then only "not seen yet".
+
+| | Frost | Lightning | Poison |
+|---|---|---|---|
+| **Fire** | **Steam:** scalds within 2.5 tiles (half the burn, 40% of the hit), and a cloud for 4 seconds nothing can aim through | **Overload:** the burn and 60% of the hit within 3 tiles (half at the edge), with a big push | **Blight fire:** all the poison left and the burn land at once |
+| **Frost** | | **Conduct:** 80% of the hit to it and up to 5 frosted creatures within 7 tiles | **Brittle:** armor and every resistance down 25 points for 6 seconds, below zero it takes more |
+| **Lightning** | | | **Septic arc:** every stack of poison passes to up to 4 creatures within 6 tiles, alone it keeps its poison |
+
+- **On players** they work at half strength, so mixed groups of enemies are dangerous.
+- **A creature reacts once every 1.5 seconds** at most.
+- **A circle never reacts with itself**, even with two elements in it. A trigger's child spell, another spell, a friend,
+  an enemy, magma and an elemental touch all count as another one.
+- **Allies** are spared like with any spell, unless the world has friendly fire. The caster is never hit by the area ones.
+- Lightning leaves no status, so it is always the one that lands second.
+
+They make the triggers matter (OnHit with another element), give two players in co-op a reason to bring different
+elements, and make every boss set useful after its boss.
+
+**3. Sanctums and the renegade mages** (the third boss family). A sanctum is built like the fortress, an outside, rooms of
+guards and a hall, and its rooms are small spell puzzles: a crystal that wakes only to one element, a door that needs two
+hits at once (Split or a second caster), a shot around a corner (Rebound). Three mages, in any order:
+
+| Mage | Fights with | Teaches | Its own drop |
+|---|---|---|---|
+| **The Echoist** | Every cast comes again a second later from where it stood | **Repeat** | Twin Sigil (one more cast at once) |
+| **The Trapper** | Fills the hall with circles that wait, and lures you over them | **Trap** | A tome whose shield leaves a trap when it breaks |
+| **The Binder** | Spells that turn into other spells when they hit, using reactions | **OnHit and OnExpire** | A focus that makes reactions stronger |
+
+They keep their distance, block with their own mana walls and answer the element you use most, so one strong spell stops
+being enough. In worlds with sanctums the towers stop teaching those runes, as they did for the elements.
+
+**4. Aetherite, the next ore.** Found only where a ley line passes through the deep layer, so the goggles, the loupe and
+the mana network all lead to it. Dig cap 41, from a **Confluence Core** made of the three mages' seals and any boss core,
+which **keeps that boss core's effect**. Aetherite makes: the first **armor set for casters** above iron, a mote with an
+effect chosen from two boss motes at half strength each, and tier 4 turrets.
+
+**5. The last boss of this part: the Ley Wyrm.** A ley beast under the widest crossing in the world, summoned with a seal
+from each mage. It swims through rock along the ley lines, so the fight is in a cavern where the lines show where it comes
+out, and it changes element with the line it is on: hit it with the element that reacts. It teaches a new **form**,
+**Summon** (a small familiar that casts the child spell), which opens a way to play that isnt aiming.
+
+**Order to build, each useful alone:** 1) reactions (done), 2) shards and the conduit, 3) one sanctum with the Echoist,
+4) aetherite, 5) the other two mages, 6) the Wyrm.
+**To decide first:** whether four shards (every elemental) are needed or any three.
 
 ### Weather (Done)
 (`world_utils/weather`, `network/weatherSync`) It comes from the world seed and the day, so it works in old worlds and

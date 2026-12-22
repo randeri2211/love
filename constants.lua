@@ -112,6 +112,7 @@ COOLDOWN_PER_COMPLEXITY = 0.02  -- Seconds of cooldown for each point of spell c
 
 MAX_SPELL_DEPTH = 3     -- How many circles deep triggers can nest(the main circle counts as 1)
 SPELL_SLOTS = 6         -- Rune slots in the ring of every magic circle
+MAX_CIRCLE_ELEMENTS = 2 -- Different elements one circle holds, a trigger's child circle counts on its own
 
 -- Params every form has, so "default" modifier effects can always use them(forms override in their defaults)
 BASE_SPELL_PARAMS = {
@@ -155,6 +156,25 @@ FREEZE_STEP = 0.2
 FREEZE_TIME = 0.75
 SHATTER_STEP = 1.8
 SHATTER_TIME = 0.6
+-- Element reactions(see magic/reactions), damage parts are of the hit that set it off and of the whole burn in it
+REACTION_COOLDOWN = 1.5         -- Seconds before the same creature can react again
+REACTION_ON_PLAYERS = 0.5       -- How strong they are on a player
+REACTION_LOOK = 1.6 * TILE_SIZE -- Half the size of the burst every one shows
+STEAM_RANGE = 2.5 * TILE_SIZE
+STEAM_TIME = 4                  -- Seconds the cloud stays
+STEAM_BURN = 0.5
+STEAM_HIT = 0.4
+OVERLOAD_RANGE = 3 * TILE_SIZE  -- Half as strong at its edge
+OVERLOAD_HIT = 0.6
+OVERLOAD_PUSH = 11 * TILE_SIZE
+BLIGHT_BURN = 1
+CONDUCT_RANGE = 7 * TILE_SIZE
+CONDUCT_TARGETS = 6             -- The one that was hit counts
+CONDUCT_HIT = 0.8
+BRITTLE_TIME = 6
+BRITTLE_AMOUNT = 0.25           -- Taken off its armor and every resistance, under 0 it takes that much more
+SEPTIC_RANGE = 6 * TILE_SIZE
+SEPTIC_TARGETS = 4
 CHAIN_TARGETS = 2               -- Enemies a Lightning hit jumps to
 -- Poison dots: every dot allows one more stack and makes every stack weaker by POISON_DOT_SCALE(a higher cap, a slower ramp)
 POISON_DOT_SCALE = 0.9
@@ -226,6 +246,14 @@ ECHO_RANGE = 22                 -- Tiles
 ECHO_DARK = 0.35                -- Brightest light(the strongest of r, g, b) that still counts as dark
 ECHO_COLOR = {0.62, 0.85, 1}
 ECHO_PULSE = 1.2                -- Seconds a ring takes to grow out
+-- The Prospector's Loupe(oreSight, see world_utils/oreSight)
+ORE_SIGHT_RANGE = 12            -- Tiles
+ORE_SIGHT_REFRESH = 0.4         -- Seconds between looking for ores
+ORE_SIGHT_PULSE = 1.8           -- Seconds a glint takes to run out to the range
+STILL_TIME = 1                  -- Seconds standing still before the Stillwater Pendant works
+BLOOD_CAST_FLOOR = 0.2          -- Part of max HP casting with blood never goes under(the Blood Quill)
+LAST_STAND_COLOR = {1, 0.6, 0.25}
+LAST_STAND_GRACE = 1            -- Seconds nothing hurts the wearer after an Undying Coal saved it
 CAST_CIRCLE_OFFSET = TILE_SIZE  -- Distance in front of the cast point, toward the aim
 
 -- Mana added to the parent spell cost for each trigger it has, by trigger event
@@ -373,6 +401,24 @@ PHOENIX_ARENA = 19
 PHOENIX_LEASH = 45
 PHOENIX_GUARD_LEVEL = 10            -- Its fortress's guards are never weaker than this, however near the start it is
 PHOENIX_LIGHT = {0.6, 0.85, 1}
+-- The Marsh Toad(see entities/marshToad)
+TOAD_HP = 1600
+TOAD_XP = 1400
+TOAD_TOUCH = 10
+TOAD_LEAP_DAMAGE = 24               -- Landed on by it
+TOAD_SHOCK_DAMAGE = 18              -- Standing on the floor near where it lands
+TOAD_SHOCK_RANGE = 4.5 * TILE_SIZE
+TOAD_TONGUE_DAMAGE = 8
+TOAD_TONGUE_RANGE = 13 * TILE_SIZE
+TOAD_BITE_DAMAGE = 24               -- Still at its mouth a moment after the tongue pulled them in
+TOAD_STUCK_TIME = 2.6               -- Seconds its tongue stays stuck out after a miss
+TOAD_STUCK_HURT = 1.6               -- How much harder it is hit then
+TOAD_PUDDLE_TIME = 7                -- Seconds a puddle of its spit lasts
+TOAD_PUDDLE_POISON = 0.75           -- A stack of poison from one, times a plain Poison hit
+TOAD_RESIST = {Poison = 90, Lightning = -50}
+TOAD_ARENA = 18.5
+TOAD_LEASH = 45
+TOAD_LIGHT = {0.7, 1, 0.55}
 UNICORN_LOOK = "noble"                -- Which unicorn is drawn: "ley"(silver blue, dark horn) or "noble"(pearl, gold horn)
 MAGE_HP = 24
 MAGE_TOUCH = 4
@@ -532,6 +578,7 @@ ITEM_PICKUP_SHOW_TIME = 1.2     -- Seconds the "+3 Dirt" line shows over the pla
 -- Weather(see world_utils/weather)
 RAIN_CHANCE = 0.35              -- How often a day without a storm has rain
 WEATHER_SPAN = {0.22, 0.38}     -- Part of the day rain or a storm lasts
+DRIZZLE_SPAN = 1 / 3            -- Part of a day between a wet biome's own chances of rain(a biome's drizzle)
 WEATHER_FADE = 20               -- Seconds it takes to come and go
 RAIN_SHADE = 0.25               -- How much darker rain and storms make the day
 STORM_SHADE = 0.5
@@ -664,20 +711,23 @@ end
 
 -- Rune knowledge(see magic/knowledge): unknown runes cant be drawn, discovered ones are drawn from memory,
 -- templated ones have a trace guide and a quality floor
-ALL_RUNES_TEMPLATED = true      -- Every rune starts templated, for testing, until glyph walls and bosses are in the world
+ALL_RUNES_TEMPLATED = not RELEASE   -- Every rune starts templated, for testing. A build for testers has the real progression
 DEFAULT_INK = "SlimeInk"        -- What spells written without ink count as(see items/inks)
-TESTING_SPELLBOOK = true        -- New characters start with a full book of spells to test with, off for the real start:
+TESTING_SPELLBOOK = not RELEASE -- New characters start with a full book of spells to test with, off for the real start:
                                 -- a Bullet with Dig and a Bullet with Damage(see Spellbooks.default)
 STARTING_RUNES = {"Bullet", "Damage", "Dig"}    -- What a new character knows(templated) once that is off
+STRONG_RUNE_LEVEL = 10          -- Lowest level of a mage tower that teaches the strong runes(a rune's towerLevel)
 TEMPLATE_QUALITY = 0.7          -- A templated rune always counts as drawn at least this well
 
 -- Crafting(see items/crafting and the recipes folder)
 CRAFT_TIERS = {"Basic", "Copper", "Iron", "Gold", "Arcanite"}  -- Recipe tiers in the order the crafting list shows them
 
 -- Trees and plants(see world_utils/flora)
+BIOMES_VERSION = 2      -- Saved with new worlds, a biome with a higher version isnt in a world(2 has the marsh), so the biomes
+                        -- of older worlds stay where they are(see world_utils/biomes)
 FLORA_VERSION = 1       -- Saved with new worlds, worlds without it grow no trees or plants so their saved chunks still match
-STRUCTURES_VERSION = 4  -- The same for structures(see world_utils/structures), 2 has the unicorn lairs, 3 the golem lairs,
-                        -- 4 the phoenix fortresses
+STRUCTURES_VERSION = 5  -- The same for structures(see world_utils/structures), 2 has the unicorn lairs, 3 the golem lairs,
+                        -- 4 the phoenix fortresses, 5 the toad hollows
 CAVES_VERSION = 1       -- The same for the cave network(see world_utils/caveNetwork), older worlds keep their noise caves
 STRUCTURE_SPAWN_CLEAR = 60      -- Tiles around where the world starts that never have a structure
 STRUCTURE_XP = 20               -- XP for clearing a structure, times its level
@@ -690,6 +740,14 @@ LAIR_BELOW = 5
 GOLEM_LAIR_CELL = 500           -- Golem lairs are one per this many tiles along the deep layer(see structures/golemLair)
 FORTRESS_CELL = 700             -- Phoenix fortresses are one per this many columns that have tundra(see structures/phoenixFortress)
 LAIR_ICE_LIGHT = {0.7, 0.9, 1}
+TOAD_HOLLOW_CELL = 700          -- Toad hollows are one per this many columns that have marsh(see structures/toadHollow)
+GLOWCAP_LIGHT = {0.95, 1, 0.75}
+-- The marsh(see biomes/marsh, blocks/bogBlock): how much speed and jump a creature in bog keeps, how much of it the bog hides
+BOG_SPEED = 0.5
+BOG_JUMP = 0.85
+BOG_COVER = 0.75
+FIREFLY_CHANCE = 0.12            -- How many reeds have fireflies over them at night
+FIREFLY_LIGHT = {0.45, 0.5, 0.15}
 NEST_CHANCE = 0.3               -- How many pines have a bird's nest
 CAMPFIRE_LIGHT = {0.95, 0.6, 0.3}
 STRUCTURE_WALL_SHADE = 0.45     -- How dark the walls inside buildings are drawn(cave walls are WALL_SHADE)

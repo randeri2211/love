@@ -20,6 +20,9 @@ function Levels.gain(entity, amount)
     if entity == nil or entity.xp == nil or amount <= 0 then
         return
     end
+    if entity.perk ~= nil then
+        amount = math.floor(amount * entity:perk("xpGain", 1) + 0.5)     -- The Scholar's Lens
+    end
     entity.xp = entity.xp + amount
     while entity.xp >= Levels.xpToNext(entity.level) and entity.level < MAX_LEVEL do
         entity.xp = entity.xp - Levels.xpToNext(entity.level)

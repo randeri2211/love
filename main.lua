@@ -28,6 +28,7 @@ local ManaNetwork = require "world_utils.manaNetwork"
 local Simulation = require "world_utils.simulation"
 local Scrolls = require "items.scrolls"
 local LeyLines = require "world_utils.leyLines"
+local OreSight = require "world_utils.oreSight"
 local Popups = require "world_utils.popups"
 local Humanoid = require "animations.humanoid"
 local Players = require "entities.players"
@@ -332,6 +333,7 @@ function love.draw()
                     each.anim.actor:Draw()
                 end
             end
+            map:drawFront()     -- Bog, over the legs of whoever is in it
             Weather.draw(camX, camY, Lighting.skyFloor)     -- Rain and snow, dark at night like the rest
             Lighting.update()
             Lighting.draw()
@@ -354,6 +356,7 @@ function love.draw()
             spells:draw()
             map.enemies:drawCasting()
             map.enemies:drawEcho()     -- Only while the Echo Charm is worn(see Enemies:drawEcho)
+            OreSight.draw()     -- Only while the Prospector's Loupe is worn(see world_utils/oreSight)
             for i, each in ipairs(Players.all) do
                 PlayerCasting.draw(each)
             end

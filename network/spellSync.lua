@@ -5,6 +5,7 @@ local Players = require "entities.players"
 local Popups = require "world_utils.popups"
 local ElementFx = require "magic.elementFx"
 local SpellLook = require "magic.spellLook"
+local Reactions = require "magic.reactions"
 local Spell = require "magic.spell"
 local Spells = require "magic.spells"
 local binser = require "libraries.binser.binser"
@@ -24,6 +25,7 @@ local lastSnapshot = 0
 local castQueue = {}        -- Host: circles shown this step
 local popupQueue = {}       -- Host: popups shown this step
 local boltQueue = {}        -- Host: lightning bolts of this step
+local cloudQueue = {}       -- Host: steam of this step(see magic/reactions)
 local impactQueue = {}      -- Host: hits of this step, only their look
 local MAX_IMPACTS = 24      -- Most of them sent in a step, more than that is a blur anyway
 local spellIds = setmetatable({}, {__mode = "k"})     -- Host: spell -> {id, data, version} so data goes once
@@ -176,14 +178,21 @@ local function onImpact(elements, color, x, y, size)
 end
 
 
+local function onCloud(x, y, r)
+    if Net.role == "host" then
+        table.insert(cloudQueue, {x, y, r})
+    end
+end
+
+
 function SpellSync.hostStep(dt)
     -- The circles and popups of this step to whoever is near them, and a snapshot of the spells now and then
     local remotes = WorldSync.remotes()
-    if #castQueue > 0 or #popupQueue > 0 or #boltQueue > 0 or #impactQueue > 0 then
+    if #castQueue > 0 or #popupQueue > 0 or #boltQueue > 0 or #cloudQueue > 0 or #impactQueue > 0 then
         for peer, viewer in pairs(remotes) do
             local sent = sentSpells[peer] or {}
             sentSpells[peer] = sent
-            local casts, popups, bolts, impacts = {}, {}, {}, {}
+            local casts, popups, bolts, clouds, impacts = {}, {}, {}, {}, {}
             for i, cast in ipairs(castQueue) do
                 if near(cast.x, cast.y, viewer) then
                     local entry = spellEntry(cast.spell)
@@ -203,6 +212,11 @@ function SpellSync.hostStep(dt)
                     table.insert(bolts, bolt)
                 end
             end
+            for i, cloud in ipairs(cloudQueue) do
+                if near(cloud[1], cloud[2], viewer) then
+                    table.insert(clouds, cloud)
+                end
+            end
             for i, impact in ipairs(impactQueue) do
                 if near(impact.x, impact.y, viewer) then
                     table.insert(impacts, impact)
@@ -211,11 +225,11 @@ function SpellSync.hostStep(dt)
             if #impacts > 0 then
                 Net.send(peer, {type = "impacts", list = impacts}, true)     -- Only a look, a lost one is no harm
             end
-            if #casts > 0 or #popups > 0 or #bolts > 0 then
-                Net.send(peer, {type = "casts", casts = casts, popups = popups, bolts = bolts})      -- Reliable, an event
+            if #casts > 0 or #popups > 0 or #bolts > 0 or #clouds > 0 then
+                Net.send(peer, {type = "casts", casts = casts, popups = popups, bolts = bolts, clouds = clouds})      -- Reliable, an event
             end
         end
-        castQueue, popupQueue, boltQueue, impactQueue = {}, {}, {}, {}
+        castQueue, popupQueue, boltQueue, cloudQueue, impactQueue = {}, {}, {}, {}, {}
     end
 
     sinceSnapshot = sinceSnapshot + dt
@@ -294,6 +308,12 @@ function SpellSync.applyCasts(message)
             ElementFx.bolt(x1, y1, x2, y2, bolt[5] == true)
         end
     end
+    for i, cloud in ipairs(type(message.clouds) == "table" and message.clouds or {}) do
+        local x, y, r = tonumber(cloud[1]), tonumber(cloud[2]), tonumber(cloud[3])
+        if x and y and r then
+            Reactions.cloud(x, y, math.min(r, 10 * TILE_SIZE))
+        end
+    end
 end
 
 
@@ -329,7 +349,7 @@ end)
 
 function SpellSync.reset()
     sinceSnapshot, snapshots, lastSnapshot = 0, 0, 0
-    castQueue, popupQueue, boltQueue, impactQueue, sentSpells, knownSpells = {}, {}, {}, {}, {}, {}
+    castQueue, popupQueue, boltQueue, cloudQueue, impactQueue, sentSpells, knownSpells = {}, {}, {}, {}, {}, {}, {}
 end
 
 -- Every world's spells tell this about their circles, the popups about their words
@@ -337,6 +357,7 @@ Spells.onCircle = onCircle
 Popups.onAdd = onPopup
 ElementFx.onBolt = onBolt
 SpellLook.onImpact = onImpact
+Reactions.onCloud = onCloud
 
 Net.onStop(function() SpellSync.reset() end)
 Net.on("welcome", function() SpellSync.reset() end)

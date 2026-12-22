@@ -85,7 +85,7 @@ function Server.start()
     if hasSave(settings.world) then
         loadScene(settings.world)
     else
-        initVars({biomeWidth = BIOME_SIZES[DEFAULT_BIOME_SIZE][2], dayLength = DAY_LENGTH, flora = FLORA_VERSION,
+        initVars({biomeWidth = BIOME_SIZES[DEFAULT_BIOME_SIZE][2], dayLength = DAY_LENGTH, biomes = BIOMES_VERSION, flora = FLORA_VERSION,
             structures = STRUCTURES_VERSION, caves = CAVES_VERSION, friendlyFire = settings.friendlyFire})
         saveScene(settings.world)
         say("Made a new world: " .. settings.world)

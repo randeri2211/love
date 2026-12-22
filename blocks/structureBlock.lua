@@ -18,6 +18,12 @@ local BLOCKS = {
     -- The phoenix's fortress, the lamp is ice with a cold light in it
     {name = "LairIce", tile = "lairIce", threshold = math.huge, hp = 1, noItem = true},
     {name = "LairIceLamp", tile = "lairIceLamp", threshold = math.huge, hp = 1, noItem = true, light = LAIR_ICE_LIGHT},
+    -- The toad's hollow. A lily pad is a dry spot in a pool, a glowcap grows on the wall behind like the crystal below
+    {name = "LairMud", tile = "lairMud", threshold = math.huge, hp = 1, noItem = true},
+    {name = "LairMudRoots", tile = "lairMudRoots", threshold = math.huge, hp = 1, noItem = true},
+    {name = "LairLilyPad", tile = "lairLilyPad", threshold = math.huge, hp = 1, noItem = true},
+    {name = "LairGlowcap", tile = "lairGlowcap", threshold = math.huge, hp = 1, noItem = true, solid = false, held = true,
+        light = GLOWCAP_LIGHT},
     -- A crystal on the wall behind, it lights a room and holds on by itself
     {name = "LairCrystal", tile = "lairCrystal", threshold = math.huge, hp = 1, noItem = true, solid = false, held = true,
         light = LAIR_ICE_LIGHT},

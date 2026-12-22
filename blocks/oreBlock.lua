@@ -15,11 +15,13 @@ local ORES = {
         {biome = "Plains", order = 1, minDepth = ORE_START_DEPTH, threshold = ORE_THRESHOLD},
         {biome = "Desert", order = 1, minDepth = ORE_START_DEPTH, threshold = 0.77},
         {biome = "Snow", order = 2, minDepth = 25, threshold = 0.8},
+        {biome = "Marsh", order = 2, minDepth = 20, threshold = 0.79},
         {biome = "Caves", order = 1, minDepth = 0, threshold = 0.74},
     }},
     {name = "IronOre", color = {0.82, 0.74, 0.68, 1}, host = "stone", threshold = 20, hp = 14, generates = {
         {biome = "Plains", order = 2, minDepth = 28, threshold = 0.79},
         {biome = "Snow", order = 1, minDepth = ORE_START_DEPTH, threshold = ORE_THRESHOLD},
+        {biome = "Marsh", order = 1, minDepth = ORE_START_DEPTH, threshold = 0.77},
         {biome = "Caves", order = 2, minDepth = 0, threshold = 0.77},
     }},
     {name = "GoldOre", color = {1, 0.82, 0.25, 1}, host = "stone", threshold = 25, hp = 15, generates = {

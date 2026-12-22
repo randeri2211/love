@@ -7,6 +7,8 @@ local CaveNetwork = require "world_utils.caveNetwork"
 -- What the ground looks like comes from the biome(see world_utils/biomes and the biomes folder)
 local Generator = {}
 
+local POOL_FLOOR = 4        -- Tiles under the surface that stay closed around a pool
+
 
 local function offset(seed, salt)
     -- Moves each noise layer to its own spot in the noise field so the layers dont line up
@@ -113,6 +115,45 @@ function Generator.ore(tx, ty, depth, seed, ores)
 end
 
 
+local function wet(tx, surface, pools, seed, settings)
+    -- True when a column of a biome with pools is part of one: the ground on both sides is at least as high, so a pool
+    -- never hangs open at its side
+    return love.math.noise(tx * 0.09, offset(seed, 150.7)) > pools.threshold
+        and Generator.surfaceRow(tx - 1, seed, settings) <= surface and Generator.surfaceRow(tx + 1, seed, settings) <= surface
+end
+
+
+function Generator.poolDepth(tx, seed, settings)
+    -- How many tiles of the ground are pool in a column(see biomes/marsh): 0 for none, 1 at a pool's edge, 2 further in
+    local biome = Biomes.surface(tx, seed, settings)
+    if biome.pools == nil then
+        return 0, biome
+    end
+    local surface = Generator.surfaceRow(tx, seed, settings)
+    if not wet(tx, surface, biome.pools, seed, settings) then
+        return 0, biome
+    end
+    for side = -1, 1, 2 do
+        if Biomes.surface(tx + side, seed, settings) ~= biome
+            or not wet(tx + side, Generator.surfaceRow(tx + side, seed, settings), biome.pools, seed, settings) then
+            return 1, biome
+        end
+    end
+    return 2, biome
+end
+
+
+function Generator.nearPool(tx, seed, settings)
+    -- True for the columns of a pool and the ones beside it
+    for side = -1, 1 do
+        if Generator.poolDepth(tx + side, seed, settings) > 0 then
+            return true
+        end
+    end
+    return false
+end
+
+
 function Generator.tile(tx, ty, seed, bottomRow, settings)
     -- Block name for a tile, nil for air
     if ty > bottomRow - BEDROCK_ROWS then
@@ -125,11 +166,18 @@ function Generator.tile(tx, ty, seed, bottomRow, settings)
         if settings ~= nil and settings.flora ~= nil then
             return Flora.tile(tx, ty, surface, seed, settings,
                 function(column) return (Biomes.surface(column, seed, settings)) end,
-                function(column) return Generator.surfaceRow(column, seed, settings) end)
+                function(column) return Generator.surfaceRow(column, seed, settings) end,
+                function(column) return Generator.poolDepth(column, seed, settings) > 0 end)
         end
         return nil
     end
     local depth = ty - surface
+    if depth < 2 then
+        local pool, wetBiome = Generator.poolDepth(tx, seed, settings)
+        if depth < pool then
+            return depth == 0 and wetBiome.pools.top or wetBiome.pools.deep
+        end
+    end
     local biome, surfaceBiome = biomeAt(tx, ty, seed, settings, surface)
 
     -- Worlds made before the cave network keep their noise caves, so their unvisited chunks match the saved ones
@@ -138,6 +186,9 @@ function Generator.tile(tx, ty, seed, bottomRow, settings)
         open = CaveNetwork.isCave(tx, ty, depth, seed, biome.caves, networkWorld(seed, settings))
     else
         open = Generator.isCave(tx, ty, depth, seed, biome.caves)
+    end
+    if open and depth <= POOL_FLOOR and Generator.nearPool(tx, seed, settings) then
+        open = false        -- A cave never opens into a pool, its bog would hang in the air
     end
     if open then
         return nil

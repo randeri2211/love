@@ -1,7 +1,9 @@
 -- What runes a character knows(see docs/game-design): every rune is unknown, discovered or templated
 -- Unknown runes cant be drawn at all, discovered ones are drawn from memory(a glyph wall shows the shape),
 -- templated ones get the trace guide in the spell editor and never count as drawn worse than TEMPLATE_QUALITY
--- The knowledge is plain data on the player({runes = {name = state}, found = {name = where}, forgot}), saved with it
+-- The knowledge is plain data on the player({runes = {name = state}, found = {name = where}, read = {tower id = the rune
+-- its wall taught},
+-- reactions = {name = true}(element reactions it has seen, see magic/reactions), forgot}), saved with it
 local Knowledge = {}
 
 Knowledge.UNKNOWN = "unknown"
@@ -10,7 +12,7 @@ Knowledge.TEMPLATED = "templated"
 
 
 function Knowledge.new()
-    return {runes = {}, found = {}, forgot = false}
+    return {runes = {}, found = {}, read = {}, reactions = {}, forgot = false}
 end
 
 
@@ -30,6 +32,17 @@ function Knowledge.fromData(data)
         name = RUNE_RENAMES[name] or name
         if RUNE_REGISTRY[name] ~= nil and type(where) == "string" then
             knowledge.found[name] = where
+        end
+    end
+    for id, name in pairs(type(data.read) == "table" and data.read or {}) do
+        name = RUNE_RENAMES[name] or name
+        if type(id) == "string" and RUNE_REGISTRY[name] ~= nil then
+            knowledge.read[id] = name
+        end
+    end
+    for name, seen in pairs(type(data.reactions) == "table" and data.reactions or {}) do
+        if type(name) == "string" and seen == true then
+            knowledge.reactions[name] = true
         end
     end
     knowledge.forgot = data.forgot == true
@@ -107,7 +120,7 @@ end
 
 function Knowledge.forget(knowledge)
     -- Back to only the starting runes, for testing glyph walls while ALL_RUNES_TEMPLATED is on
-    knowledge.runes, knowledge.found, knowledge.forgot = {}, {}, true
+    knowledge.runes, knowledge.found, knowledge.read, knowledge.forgot = {}, {}, {}, true
 end
 
 

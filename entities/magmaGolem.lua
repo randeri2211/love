@@ -20,7 +20,7 @@ registerEntity("MagmaGolem", MagmaGolem)
 MagmaGolem.entityName = "MagmaGolem"
 MagmaGolem.displayName = "Magma Golem"
 MagmaGolem.loot = {}
-MagmaGolem.lootChoice = {"MagmaticCore"}    -- One for every player in the fight(see dropLoot)
+MagmaGolem.lootChoice = {"MagmaticCore", "ObsidianRod", "LargeObsidianRod", "EmberMote"}     -- See Boss:dropLoot
 MagmaGolem.xpReward = GOLEM_XP
 MagmaGolem.resistances = GOLEM_RESIST
 MagmaGolem.contactElement = "Fire"
@@ -164,26 +164,12 @@ function MagmaGolem:fireWave()
 end
 
 
-function MagmaGolem.arc(dx, dy, speed, gravity)
-    -- The direction to throw at speed so it comes down dx, dy away(y down), the flatter of the two ways
-    -- At 45 degrees when that is out of reach
-    local across, up = math.abs(dx), -dy
-    local side = dx < 0 and -1 or 1
-    local under = speed ^ 4 - gravity * (gravity * across ^ 2 + 2 * up * speed ^ 2)
-    local angle = math.pi / 4
-    if under >= 0 and across > 1 then
-        angle = math.atan((speed ^ 2 - math.sqrt(under)) / (gravity * across))
-    end
-    return side * math.cos(angle), -math.sin(angle)
-end
-
-
 function MagmaGolem:throwRocks(foe)
     local x, y = self:castOrigin()
     local px, py = foe.body:getWorldCenter()
     local params = self.rock:getParams()
     for i = -1, 1 do
-        local dx, dy = MagmaGolem.arc(px + i * ROCK_SPREAD - x, py - y, params.speed, GRAVITY * params.gravityScale)
+        local dx, dy = Boss.arc(px + i * ROCK_SPREAD - x, py - y, params.speed, GRAVITY * params.gravityScale)
         self:fire(self.rock, x, y, dx, dy)
     end
 end
@@ -292,26 +278,6 @@ end
 function MagmaGolem:damage(damage, power, kind, source)
     -- Its crust takes most of a hit while it is whole
     Boss.damage(self, damage * (self:isCracked() and 1 or GOLEM_CRUST), power, kind, source)
-end
-
-
-function MagmaGolem:dropLoot()
-    -- A Magmatic Core straight into the bag of every player in the fight(fallen ones too), so nobody has to race for it
-    -- On the ground at their feet when their bag is full, or where it fell when nobody is near
-    local x, y = self.body:getWorldCenter()
-    local given = false
-    for i, player in ipairs(Players.all) do
-        local px, py = player.body:getWorldCenter()
-        if distance(px, py, self.altarX or x, self.altarY or y) <= self.leash * TILE_SIZE then
-            given = true
-            if not map.drops:collect({item = "MagmaticCore", count = 1}, player) then
-                map.drops:spawn("MagmaticCore", 1, px, py)
-            end
-        end
-    end
-    if not given then
-        map.drops:spawn("MagmaticCore", 1, x, y)
-    end
 end
 
 

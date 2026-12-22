@@ -2,6 +2,7 @@ local Slab = require "libraries.Slab"
 local MagicCircle = require "magic.magicCircle"
 local Strokes = require "magic.strokes"
 local Knowledge = require "magic.knowledge"
+local Reactions = require "magic.reactions"
 local PixelFont = require "ui.pixelFont"
 
 -- The grimoire: every rune, the known ones with their shape and what they do, the unknown ones as blanks
@@ -253,6 +254,23 @@ function Grimoire:page(rune, knowledge)
         Slab.Textf(rune.affectsHelp, {W = PAGE_W - 20})
     elseif rune.affects ~= nil then
         Slab.Text("Changes runes after it in the flow", {Color = HINT_COLOR})
+    end
+
+    -- An element's reactions with the others, the ones not seen yet only say with what
+    if rune.element ~= nil then
+        Slab.NewLine()
+        Slab.Text("Reactions", {Color = HEADER_COLOR})
+        for i, reaction in ipairs(Reactions.LIST) do
+            local a, b = reaction.elements[1], reaction.elements[2]
+            if a == rune.element or b == rune.element then
+                local other = a == rune.element and b or a
+                if knowledge.reactions[reaction.name] then
+                    Slab.Textf("With " .. other .. ", " .. reaction.name .. ": " .. reaction.text, {W = PAGE_W - 20})
+                else
+                    Slab.Text("With " .. other .. ": not seen yet", {Color = HINT_COLOR})
+                end
+            end
+        end
     end
 
     Slab.NewLine()

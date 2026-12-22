@@ -31,6 +31,7 @@ function Entity:new(x, y, maxHP)
 end
 
 function Entity:update(dt)
+    self:updateMire()
     -- Recalculate combat stats only when a stat changed
     if self.statsDirty then
         self.combatStats = CombatStats(self)
@@ -57,6 +58,25 @@ function Entity:update(dt)
         end
     end
 end
+
+function Entity:updateMire()
+    -- What its feet are in: a block with a mire(bog, see blocks/bogBlock) slows it and lowers its jumps, the combat stats
+    -- apply it. Every computer does this for its own player, the host for the rest. Fliers and bosses are mireProof
+    local mire = nil
+    if not self.mireProof and self.height ~= nil and map ~= nil and self.body ~= nil and not self.body:isDestroyed() then
+        local x, y = self.body:getWorldCenter()
+        local block = map:blockAt(x, y + self.height / 2 - 2)
+        mire = block ~= nil and block.mire or nil
+        if mire ~= nil and self.perk ~= nil and self:perk("sureFooted") then
+            mire = nil
+        end
+    end
+    if mire ~= self.mire then
+        self.mire = mire
+        self.statsDirty = true
+    end
+end
+
 
 function Entity:push(vx, vy)
     -- Knockback, vertical goes straight into the body and gravity slows it,
@@ -164,14 +184,16 @@ end
 
 function Entity:damageReduction(kind)
     -- Part of incoming damage its armor blocks, or its resistance to the element of the damage
+    -- Brittle takes some of it off(see magic/reactions), below 0 it takes more damage
     local combat = self.combatStats
+    local brittle = Statuses.brittle(self)
     if combat == nil then
-        return 0
+        return -brittle
     end
     if kind ~= nil then
-        return combat.resistReduction[kind] or 0
+        return (combat.resistReduction[kind] or 0) - brittle
     end
-    return combat.damageReduction or 0
+    return (combat.damageReduction or 0) - brittle
 end
 
 function Entity:gravityScale()

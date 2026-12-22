@@ -58,6 +58,7 @@ function Player:new(x, y, name)
     player.equipment = Equipment()      -- Worn armor, adds to the stats(see CombatStats)
     player.level = 1                    -- Experience and stat points to spend(see components/stats/levels)
     player.xp = 0
+    player.bossCores = {}               -- Bosses whose core it was given, by name(see Boss:rollLoot)
     player.statPoints = 0
     player.hotbarSlot = 1               -- Selected hotbar slot, the first row of the inventory
     player.knowledge = Knowledge.new()  -- Runes it knows(see magic/knowledge), saved with the player
@@ -133,6 +134,39 @@ function Player:updateAnimation()
 end
 
 
+function Player:perk(name, none)
+    -- What its gear gives of a perk(see Equipments.perks), none when nothing worn gives it
+    local perks = self.combatStats and self.combatStats.perks
+    local value = perks and perks[name]
+    if value == nil then
+        return none
+    end
+    return value
+end
+
+
+function Player:push(vx, vy)
+    -- Gear can make it stand firmer(pushTaken), before a joined player's computer is told(see Entity:push)
+    local taken = self:perk("pushTaken", 1)
+    Entity.push(self, vx * taken, vy * taken)
+end
+
+
+function Player:updateStill(dt)
+    -- Standing still on the ground for STILL_TIME makes its mana come back faster(stillRegen)
+    local vx = self.body:getLinearVelocity()
+    if not self.grounded or math.abs(vx) > 1 or self:perk("stillRegen") == nil then
+        self.stillFor = 0
+        return
+    end
+    self.stillFor = (self.stillFor or 0) + dt
+    if self.stillFor >= STILL_TIME then
+        local mana = self.manaBar
+        mana.currentMana = math.min(mana.maxMana, mana.currentMana + mana.manaRegen * (self:perk("stillRegen") - 1) * dt)
+    end
+end
+
+
 function Player:move()
     -- Increase linear velocity according to speed(doesn't depend on time since its using world)
     -- What is held comes from its command(see entities/playerInput)
@@ -171,15 +205,28 @@ function Player:move()
 
 
     local x,y = self.body:getLinearVelocity()
+    if self.grounded then
+        self.airJumped = 0
+    end
+    local pressed = command.jump and not self.jumpHeld      -- A jump in the air takes a new press
+    self.jumpHeld = command.jump == true
     if command.jump then
         self.moving = true
-        if self.grounded then
+        if self.grounded or (pressed and (self.airJumped or 0) < self:perk("airJumps", 0)) then
+            if not self.grounded then
+                self.airJumped = (self.airJumped or 0) + 1
+            end
             self.jumping = true
             self.body:setLinearVelocity(x, - self.movement.jumpHeight)
         elseif self.jumping and self.up then
             self.body:setGravityScale(JUMP_GRAVITY_SCALE * self:gravityScale())
         else
             self.body:setGravityScale(self:gravityScale())
+            -- Gliding: with jump held it never falls faster than that(a push down fades into it too)
+            local glide = self:perk("glide")
+            if glide ~= nil and y > glide * TILE_SIZE then
+                self.body:setLinearVelocity(x, glide * TILE_SIZE)
+            end
         end
     else
         self.jumping = false
@@ -245,6 +292,7 @@ function Player:update(dt)
     self:updateCastPose(dt)
     self:checkContactDamage(dt)
     self:updateShield(dt)
+    self:updateStill(dt)
     self:updateHeld()
 end
 
@@ -419,6 +467,10 @@ function Player:load(playerTable)
     self.level = math.max(1, math.floor(tonumber(playerTable.level) or 1))
     self.xp = math.max(0, tonumber(playerTable.xp) or 0)
     self.statPoints = math.max(0, math.floor(tonumber(playerTable.statPoints) or 0))
+    self.bossCores = {}
+    for boss, got in pairs(type(playerTable.bossCores) == "table" and playerTable.bossCores or {}) do
+        self.bossCores[boss] = got == true or nil
+    end
     for stat, value in pairs(self.stats) do
         local saved = playerTable.stats and tonumber(playerTable.stats[stat])
         self.stats[stat] = saved and math.floor(saved) or value
@@ -571,7 +623,7 @@ end
 function Player:damage(damage, power, kind, source)
     -- Takes damage like any entity, but dying respawns instead of destroying the body
     -- source is who did it when that is known(a touch, an arrow's archer, a spell's caster), for the gear's thorns
-    if self.deathTimer ~= nil or DEBUG_GOD then
+    if self.deathTimer ~= nil or DEBUG_GOD or love.timer.getTime() < (self.graceUntil or 0) then
         return
     end
     -- A shield can block the whole hit, then the mana shield takes what is left after armor(see updateShield)
@@ -588,6 +640,19 @@ function Player:damage(damage, power, kind, source)
         self.shield.current = self.shield.current - soaked
         self.shield.wait = MANA_SHIELD_DELAY
         taken = taken - soaked
+    end
+    local lastStand = self:perk("lastStand")
+    if lastStand ~= nil and taken >= self.hpBar.currentHP and love.timer.getTime() >= (self.lastStandAt or 0) then
+        -- The hit would kill it: left standing with some health, what burned it goes out, and a moment to get away
+        -- The cooldown stays with the player, so taking it off and on doesnt reset it
+        self.lastStandAt = love.timer.getTime() + lastStand.cooldown
+        self.graceUntil = love.timer.getTime() + LAST_STAND_GRACE
+        self.hpBar.currentHP = self.hpBar.maxHP * lastStand.heal
+        self.statuses = nil
+        self.statsDirty = true
+        local x, y = self.body:getWorldCenter()
+        Popups.add("Not yet", x, y - PLAYER_HEIGHT * 0.75, LAST_STAND_COLOR)
+        return
     end
     self.hpBar.currentHP = math.max(0, self.hpBar.currentHP - taken)
     self:selfHit()

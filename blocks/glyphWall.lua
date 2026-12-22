@@ -5,9 +5,11 @@ local MagicCircle = require "magic.magicCircle"
 local Knowledge = require "magic.knowledge"
 local Levels = require "components.stats.levels"
 local Biomes = require "world_utils.biomes"
+local Popups = require "world_utils.popups"
 
 -- A wall with a rune carved into it: reading it(the interact key) adds the rune to the grimoire(see magic/knowledge)
--- A placeholder for the shrines and boss arenas the walls will stand in, for now placed with DEBUG_GLYPH_WALL_KEY
+-- A boss lair's teaches that boss's rune. A mage tower's(towerId) teaches every reader one rune they dont know yet, once,
+-- and shows each player the one it has for them. DEBUG_GLYPH_WALL_KEY places one for testing
 -- Its glyph glows until the reader knows the rune
 -- In a boss lair(lairId) it is sealed until the boss is beaten(see world_utils/structures), a dark chain over it
 local GlyphWall = Block:new()
@@ -33,15 +35,31 @@ function GlyphWall:new(x, y, width, height)
 end
 
 
+function GlyphWall:runeFor(who)
+    -- The name of the rune it has for a player: its own, or in a mage tower the one it taught them or would teach them
+    local knowledge = who and who.knowledge
+    if self.towerId == nil then
+        return self.rune
+    end
+    if knowledge ~= nil and knowledge.read[self.towerId] ~= nil then
+        return knowledge.read[self.towerId]
+    end
+    return require("world_utils.structures").glyphFor(self.towerCell, self.towerLevel, function(name)
+        return Knowledge.knows(knowledge, name)
+    end) or self.rune
+end
+
+
 function GlyphWall:draw()
     Block.draw(self)
-    local rune = RUNE_REGISTRY[self.rune]
+    local name = self:runeFor(Players.localPlayer)
+    local rune = RUNE_REGISTRY[name]
     if rune == nil or rune.glyph == nil then
         return
     end
     -- Bright and pulsing while it still has something to teach, faint once the rune is known
     local viewer = Players.localPlayer      -- Faint once this computer's player knows it
-    local known = Knowledge.knows(viewer and viewer.knowledge, self.rune)
+    local known = Knowledge.knows(viewer and viewer.knowledge, name)
     local alpha = known and 0.35 or 0.75 + 0.25 * math.sin(love.timer.getTime() * 3)
     local sealed = self:isSealed()
     if sealed then
@@ -85,10 +103,15 @@ function GlyphWall:interact(who)
         end
         return
     end
-    local rune = self.rune
+    local rune = self:runeFor(who)
     local biome = Biomes.surface(math.floor(self.x / TILE_SIZE), map.seed, map.settings)
     local where = "A glyph wall in the " .. biome.name
     if Knowledge.discover(who.knowledge, rune, where) then
+        if self.towerId ~= nil then
+            who.knowledge.read[self.towerId] = rune
+        end
+        local x, y = who.body:getWorldCenter()
+        Popups.add("Learned " .. rune, x, y - PLAYER_HEIGHT, RUNE_REGISTRY[rune].color)     -- Shows on every computer
         if shown then
             uihandler:toast("You learned the " .. rune .. " rune", RUNE_REGISTRY[rune].color)
         end
@@ -108,6 +131,9 @@ end
 function GlyphWall:load(data)
     Block.load(self, data)
     self.lairId = type(data.lairId) == "string" and data.lairId or nil
+    if type(data.towerId) == "string" and type(data.towerCell) == "number" and type(data.towerLevel) == "number" then
+        self.towerId, self.towerCell, self.towerLevel = data.towerId, data.towerCell, data.towerLevel
+    end
     if RUNE_REGISTRY[data.rune] ~= nil then
         self.rune = data.rune
     end

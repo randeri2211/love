@@ -46,6 +46,9 @@ Everything about a thing goes on the thing. The game's systems collect it:
 | `teaches = "Lightning"` | boss class | A rune only this boss teaches, mage towers skip it |
 | `holdsStorm = true` | entity class | A thunderstorm goes on while it lives |
 | `precipitation = "rain"`, `"snow"` or `false` | surface biome | What falls there in bad weather, rain when left out |
+| `drizzle = 0.6` | surface biome | How often it rains there while the rest of the world is clear |
+| `pools = {top, deep, threshold}` | surface biome | Pools in its flat ground, of these two blocks |
+| `mire = {speed, jump}` | walk-through block | Slows whoever stands in it to this part of their speed and jump |
 | `wears = {set, chance, perLevel, max, drop}` | humanoid entity class | Wears each piece of an armor set with `chance` at level 1 plus `perLevel` a level, up to `max` (shown, real defense), each worn piece drops with `drop` |
 | `holds = {tools = {{kind, level, weight}}, chance, perLevel, max, drop}` | humanoid entity class | Holds a wand or staff built from random parts of its level. Poses for it are in `entities/apprenticeMage.lua` |
 | `part.enemyLevels = {from, to}` | wand or staff part item | Enemies of those levels can have it in the tool they hold. Leave out `to` for no end |
@@ -54,9 +57,12 @@ Everything about a thing goes on the thing. The game's systems collect it:
 | `panel = "ui.chestPanel"` | block class | The screen it opens (a module with `:new(screen)` and `:update(x, y, w, h, block)`) |
 | `fuel = seconds` | item | Burns in a station with no mana |
 | `bindsInto = "ItemName"` / `boundSpell = true` | item | Takes a spell at the Scribe's Desk / holds one |
-| `trinket`, `offHand`, `effect` | item | Gear (see `items/sets.lua` for the effect format). Gear stacks to 1 unless it sets `maxStack` |
+| `trinket`, `offHand`, `effect` | item | Gear (see `items/sets.lua` for the effect format, with perks like `airJumps` or `light`). Gear stacks to 1 unless it sets `maxStack` |
 
 Armor sets are one call each: `registerArmorSet(name, {tint, pieces, tiers})`, see `items/armor.lua`.
+
+Element reactions are a list: `table.insert(require("magic.reactions").LIST, {name, elements, color, text, run})`, see the top
+of `magic/reactions.lua`. The first one in the list that fits two elements is used.
 
 ## Art
 

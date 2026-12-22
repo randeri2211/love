@@ -3,6 +3,7 @@ local Rune = require "runes.rune"
 local FocusRune = Rune:new("Focus", "modifier", 4, 3, {1, 1, 0.6})
 registerRune("Focus", FocusRune)
 FocusRune.lore = "Three paths that meet at a single point."    -- A line of lore, the grimoire shows it
+FocusRune.towerLevel = STRONG_RUNE_LEVEL
 FocusRune.look = {heat = 0.5, stretch = 0.5}     -- Hotter and thinner(see magic/spellLook)
 
 -- Lines converging

@@ -149,15 +149,16 @@ function Drops:update(dt)
         -- It goes to the nearest living player with room for it, whoever gets to it first
         local who, d = Players.nearest(x, y, function(each) return Inventories.canAdd(each.inventory, drop.item) end)
         d = d or math.huge
-        local px, py = x, y
+        local px, py, reach = x, y, ITEM_MAGNET_DISTANCE
         if who ~= nil then
             px, py = who.body:getWorldCenter()
+            reach = reach * who:perk("magnet", 1)
         end
         if drop.age >= ITEM_LIFETIME then
             self:remove(i)
         elseif d <= ITEM_PICKUP_DISTANCE and drop.age >= drop.pickupDelay and self:collect(drop, who) then
             self:remove(i)
-        elseif active and d <= ITEM_MAGNET_DISTANCE and drop.age >= drop.pickupDelay then
+        elseif active and d <= reach and drop.age >= drop.pickupDelay then
             -- Flies to that player through blocks
             if not drop.magnet then
                 drop.magnet = true

@@ -3,15 +3,18 @@ local Entity = require "entities.entity"
 local ManaBar = require "components.manaBar"
 local MagicCircle = require "magic.magicCircle"
 local Structures = require "world_utils.structures"
+local Players = require "entities.players"
+local Popups = require "world_utils.popups"
 
 -- What every boss shares(see docs/game-design: Bosses, entities/unicorn, entities/magmaGolem): summoned at the altar of
 -- its lair, it stays in its arena, leaves when the player dies or goes far from the altar, isnt saved, and opens its
 -- lair when it is beaten. A boss is a list of states(self.state, self.clock the seconds left in it) its update goes through
 -- Its class sets: displayName, arena and leash(tiles from its altar it stays within, and the player can go before it
--- leaves), leaveText, ringTime and runeTime(how slow its cast circles build), and adds stopAttacks to let go of
+-- leaves), lootChoice(its set of wand parts, see dropLoot), leaveText, ringTime and runeTime(how slow its cast circles build), and adds stopAttacks to let go of
 -- anything it is holding
 local Boss = Enemy:new()
 Boss.boss = true
+Boss.mireProof = true       -- Bog doesnt slow it(see Entity:updateMire)
 Boss.loot = {}
 Boss.arena = 18.5
 Boss.leash = 45
@@ -123,6 +126,20 @@ function Boss:startCast(spell, state, least)
 end
 
 
+function Boss.arc(dx, dy, speed, gravity)
+    -- The direction to throw at speed so it comes down dx, dy away(y down), the flatter of the two ways
+    -- At 45 degrees when that is out of reach
+    local across, up = math.abs(dx), -dy
+    local side = dx < 0 and -1 or 1
+    local under = speed ^ 4 - gravity * (gravity * across ^ 2 + 2 * up * speed ^ 2)
+    local angle = math.pi / 4
+    if under >= 0 and across > 1 then
+        angle = math.atan((speed ^ 2 - math.sqrt(under)) / (gravity * across))
+    end
+    return side * math.cos(angle), -math.sin(angle)
+end
+
+
 function Boss:pickAttack(options)
     -- Any attack that fits but the last one, unless it is the only one
     local others = {}
@@ -158,6 +175,80 @@ function Boss:die()
     end
     if uihandler ~= nil then
         uihandler:toast("The " .. self.displayName .. " is beaten", BOSS_COLOR)
+    end
+end
+
+
+-- What each part of a boss's set counts as when it is rolled: a wand rod and a staff rod are one kind, so a set with
+-- both doesnt drop rods twice as often
+local LOOT_KINDS = {core = "core", rod = "rod", largeRod = "rod", mote = "mote"}
+
+
+function Boss.lootKinds(choice)
+    -- A boss's set by kind: a list of {kind, items}, in the order the set names them
+    local kinds, byKind = {}, {}
+    for i, item in ipairs(choice or {}) do
+        local part = ITEM_REGISTRY[item] and ITEM_REGISTRY[item].part
+        local kind = part and LOOT_KINDS[part.kind] or item
+        if byKind[kind] == nil then
+            byKind[kind] = {kind = kind, items = {}}
+            table.insert(kinds, byKind[kind])
+        end
+        table.insert(byKind[kind].items, item)
+    end
+    return kinds
+end
+
+
+function Boss:rollLoot(player)
+    -- One part of its set: every kind as likely, then one of that kind. A player's first win against it is always its
+    -- core(player.bossCores, saved), so nobody is kept from what only that core digs by bad luck
+    local kinds = Boss.lootKinds(self.lootChoice)
+    if #kinds == 0 then
+        return nil
+    end
+    local pick = kinds[love.math.random(#kinds)]
+    if player ~= nil and not player.bossCores[self.entityName] then
+        for i, kind in ipairs(kinds) do
+            if kind.kind == "core" then
+                pick = kind
+                player.bossCores[self.entityName] = true
+            end
+        end
+    end
+    return pick.items[love.math.random(#pick.items)]
+end
+
+
+function Boss:wasFoughtBy(player)
+    -- True for a player that gets a share of its loot: near its altar when it dies, fallen or not
+    local x, y = self.body:getWorldCenter()
+    local px, py = player.body:getWorldCenter()
+    return distance(px, py, self.altarX or x, self.altarY or y) <= self.leash * TILE_SIZE
+end
+
+
+function Boss:dropLoot()
+    -- One part of its set for every player in the fight, straight into the bag so nobody has to race for it
+    -- On the ground at their feet when their bag is full, or where it fell when nobody is near
+    local given = false
+    for i, player in ipairs(Players.all) do
+        if self:wasFoughtBy(player) then
+            local item = self:rollLoot(player)
+            given = true
+            if item ~= nil then
+                local px, py = player.body:getWorldCenter()
+                Popups.add(ITEM_REGISTRY[item].displayName, px, py - PLAYER_HEIGHT * 0.7, BOSS_COLOR)    -- Shows on every computer
+                if not map.drops:collect({item = item, count = 1}, player) then
+                    map.drops:spawn(item, 1, px, py)
+                end
+            end
+        end
+    end
+    local item = not given and self:rollLoot() or nil
+    if item ~= nil then
+        local x, y = self.body:getWorldCenter()
+        map.drops:spawn(item, 1, x, y)
     end
 end
 

@@ -3,6 +3,7 @@ local Rune = require "runes.rune"
 local ReboundRune = Rune:new("Rebound", "modifier", 4, 3, {0.4, 1, 1})
 registerRune("Rebound", ReboundRune)
 ReboundRune.lore = "What is thrown comes back, if the walls agree."    -- A line of lore, the grimoire shows it
+ReboundRune.towerLevel = STRONG_RUNE_LEVEL
 ReboundRune.look = {rings = 1}     -- A ring around it(see magic/spellLook)
 
 -- A path bouncing off walls

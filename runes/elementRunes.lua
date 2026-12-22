@@ -1,7 +1,7 @@
 local Rune = require "runes.rune"
 local Elements = require "magic.elements"
 
--- Element runes(see magic/elements): one modifier per element, at most one of each in a circle
+-- Element runes(see magic/elements): one modifier per element, at most one of each and MAX_CIRCLE_ELEMENTS in a circle
 -- They work on every form that hits something, not on Self(the caster would set itself on fire)
 -- Their settings are power and duration multipliers, runes before them in the flow change those(see Damage, Size, Weaken)
 

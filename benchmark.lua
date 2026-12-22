@@ -40,6 +40,7 @@ local function freshWorld()
     if p_world ~= nil and not p_world:isDestroyed() then
         p_world:destroy()
     end
+    -- No biomes version: the biomes it was first measured with, so its numbers stay comparable
     initVars({biomeWidth = BIOME_SIZES[DEFAULT_BIOME_SIZE][2], dayLength = DAY_LENGTH, flora = FLORA_VERSION,
         structures = STRUCTURES_VERSION, caves = CAVES_VERSION})
     map.seed = Benchmark.SEED

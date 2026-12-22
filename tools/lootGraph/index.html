@@ -122,16 +122,18 @@ for (const e of D.enemies) {
     if (HIDDEN_ENEMIES.has(e.name)) continue;
     for (const entry of e.loot) addSource(entry.item, {type: "enemy", enemy: e, entry});
 }
-for (const s of D.structures) {
-    for (const entry of s.loot) addSource(entry.item, {type: "chest", structure: s, entry});
-    if (s.boss) {
-        const boss = D.enemies.find(e => e.name === s.boss);
-        for (const item of (boss && boss.choice) || []) {
-            addSource(item, {type: "boss", enemy: boss, structure: s, chance: 1 / boss.choice.length});
-            addUse(s.summon, {type: "boss", output: item, structure: s});
-        }
+// A boss of a lair is summoned with what the lair takes, one without a lair(the storm) says it itself
+function addBoss(boss, s) {
+    for (const {item, chance} of (boss && boss.choice) || []) {
+        addSource(item, {type: "boss", enemy: boss, structure: s, chance});
+        addUse(s.summon, {type: "boss", output: item, structure: s});
     }
 }
+for (const s of D.structures) {
+    for (const entry of s.loot) addSource(entry.item, {type: "chest", structure: s, entry});
+    if (s.boss) addBoss(D.enemies.find(e => e.name === s.boss), s);
+}
+for (const e of D.enemies) if (e.summon) addBoss(e, {title: e.name, summon: e.summon});
 // Blocks give their drop when dug: plants and trees(no hardness, they fall when the ground under them goes) and natural
 // blocks. A block that drops itself and is crafted is a placed item, not a source
 const crafted = new Set([...D.recipes.map(r => r.output), ...D.processes.map(p => p.output)]);
@@ -405,7 +407,7 @@ function showPanel(name) {
             (s.process.needsMana ? " (needs a mana network)" : ""));
         if (s.type === "dig") found.push(s.hardness == null ? `Gathered from ${s.block}` : `Dug from ${s.block} (hardness ${s.hardness})`);
         if (s.type === "enemy") found.push(`${s.enemy.name} drops ${amount(s.entry)}${pct(s.entry.chance)}`);
-        if (s.type === "chest") found.push(`${s.structure.title} chest${levelText(s.entry.levels)}: ${amount(s.entry)}${pct(s.entry.chance)}`);
+        if (s.type === "chest") found.push(`${s.structure.title} chest${levelText(s.entry.levels)}${s.entry.biomes ? " (" + s.entry.biomes.join(", ") + ")" : ""}: ${amount(s.entry)}${pct(s.entry.chance)}`);
         if (s.type === "boss") found.push(`${s.enemy.name} drops it${pct(s.chance)}, summoned with ${link(s.structure.summon)}`);
     }
     const usedIn = [...new Set((uses[name] || []).filter(u => u.type !== "station").map(u => u.output))];

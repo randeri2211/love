@@ -228,16 +228,19 @@ Slime.SPAWNS = {
         {biome = "Plains", where = "surface", weight = 4, group = {2, 3}},
         {biome = "Desert", where = "surface", weight = 3, group = {2, 3}},
         {biome = "Snow", where = "surface", weight = 3, group = {2, 3}},
+        {biome = "Marsh", where = "surface", weight = 5, group = {2, 3}},
     },
     medium = {
         {biome = "Plains", where = "surface", weight = 5, group = {1, 2}},
         {biome = "Desert", where = "surface", weight = 4, group = {1, 2}},
         {biome = "Snow", where = "surface", weight = 3, group = {1, 2}},
+        {biome = "Marsh", where = "surface", weight = 5, group = {1, 2}},
     },
     big = {
         {biome = "Plains", where = "surface", weight = 2, group = {1, 1}},
         {biome = "Desert", where = "surface", weight = 2, group = {1, 1}},
         {biome = "Snow", where = "surface", weight = 1, group = {1, 1}},
+        {biome = "Marsh", where = "surface", weight = 3, group = {1, 1}},
     },
 }
 Slime.NAMES = {big = "BigSlime", medium = "Slime", small = "SmallSlime"}

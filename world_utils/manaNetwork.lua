@@ -408,6 +408,11 @@ function ManaNetwork.available(caster)
         for i, battery in ipairs(feeding(caster)) do
             mana = mana + battery.mana
         end
+        -- And its blood(a Blood Quill), down to BLOOD_CAST_FLOOR of its health
+        local blood = caster:perk("bloodCast")
+        if blood ~= nil then
+            mana = mana + math.max(0, caster.hpBar.currentHP - caster.hpBar.maxHP * BLOOD_CAST_FLOOR) / blood
+        end
     end
     return mana
 end
@@ -435,6 +440,13 @@ function ManaNetwork.pay(caster, amount)
                 return
             end
         end
+    end
+    -- What its mana doesnt cover comes out of its health(see available)
+    local blood = Players.isPlayer(caster) and caster:perk("bloodCast")
+    if blood and amount > caster.manaBar.currentMana then
+        local missing = amount - math.max(0, caster.manaBar.currentMana)
+        amount = amount - missing
+        caster.hpBar.currentHP = math.max(1, caster.hpBar.currentHP - missing * blood)
     end
     caster.manaBar.currentMana = caster.manaBar.currentMana - amount
 end

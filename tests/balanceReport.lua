@@ -231,6 +231,62 @@ function Report.phoenix()
 end
 
 
+function Report.toad()
+    title("The Marsh Toad: seconds to beat it, a level 14 player")
+    line("%-34s %6s %7s %9s %9s", "Setup", "Hit", "DPS", "Full mana", "Mana only")
+    for i, setup in ipairs({
+        {"Gold wand, Damage x2", {mainHand = wand("OakRod", "GoldCore")}, {"Damage", "Damage"}},
+        {"Magmatic wand, Damage x2", {mainHand = wand("OakRod", "MagmaticCore")}, {"Damage", "Damage"}},
+        {"Magmatic staff, Damage x3", {mainHand = staff("LargeOakRod", "MagmaticCore")}, {"Damage", "Damage", "Damage"}},
+    }) do
+        local leveled = {stats = zeroStats()}
+        Levels.setLevel(leveled, 14, {intelligence = 1, wisdom = 1})
+        local c = creature(BASE_HP, leveled.stats, equipment(setup[2]))
+        local n = castNumbers(Spell:new("Bullet", slots(setup[3])), c)
+        local rate = 1 / n.cycle
+        local kept = math.min(rate, c.manaBar.manaRegen / n.mana)
+        line("%-34s %6.1f %7.1f %8.0fs %8.0fs", setup[1], n.hit, n.hit * rate, TOAD_HP / (n.hit * rate), TOAD_HP / (n.hit * kept))
+    end
+    line("Stuck tongues(x%.1f) and its weakness to Lightning arent in the numbers.", TOAD_STUCK_HURT)
+    line("Hits to kill 100 hp: leap %d, shock %d, tongue and bite %d. Three puddle stacks: %.1f a second",
+        math.ceil(100 / TOAD_LEAP_DAMAGE), math.ceil(100 / TOAD_SHOCK_DAMAGE), math.ceil(100 / (TOAD_TONGUE_DAMAGE + TOAD_BITE_DAMAGE)),
+        3 * 2 * TOAD_PUDDLE_POISON)
+end
+
+
+function Report.bossParts()
+    title("The bosses' parts: a level 14 player, Bullet with Damage x2")
+    line("%-30s %6s %7s %7s %8s %9s", "Tool", "Hit", "DPS", "Mana", "Cooldown", "Mana only")
+    local spell = {"Damage", "Damage"}
+    for i, setup in ipairs({
+        {"Gold wand", wand("OakRod", "GoldCore", "GoldMote")},
+        {"Unicorn wand", wand("UnicornHornRod", "RadiantCore", "RadiantMote")},
+        {"Golem wand", wand("ObsidianRod", "MagmaticCore", "EmberMote")},
+        {"Storm wand", wand("FulguriteRod", "StormCore", "StormMote")},
+        {"Phoenix wand", wand("PhoenixFeatherRod", "FrozenCore", "RimeMote")},
+        {"Toad wand", wand("ToadboneRod", "VenomCore", "VenomMote")},
+        {"Mixed: Obsidian, Storm mote", wand("ObsidianRod", "MagmaticCore", "StormMote")},
+        {"Mixed: Obsidian, Rime mote", wand("ObsidianRod", "MagmaticCore", "RimeMote")},
+        {"Gold staff", staff("LargeOakRod", "GoldCore", "GoldMote")},
+        {"Unicorn staff", staff("LargeUnicornHornRod", "RadiantCore", "RadiantMote")},
+        {"Golem staff", staff("LargeObsidianRod", "MagmaticCore", "EmberMote")},
+        {"Storm staff", staff("LargeFulguriteRod", "StormCore", "StormMote")},
+        {"Phoenix staff", staff("LargePhoenixFeatherRod", "FrozenCore", "RimeMote")},
+        {"Toad staff", staff("LargeToadboneRod", "VenomCore", "VenomMote")},
+        {"Mixed: Obsidian, Storm mote", staff("LargeObsidianRod", "MagmaticCore", "StormMote")},
+    }) do
+        local leveled = {stats = zeroStats()}
+        Levels.setLevel(leveled, 14, {intelligence = 1, wisdom = 1})
+        local c = creature(BASE_HP, leveled.stats, equipment({mainHand = setup[2]}))
+        local n = castNumbers(Spell:new("Bullet", slots(spell)), c)
+        local kept = math.min(1 / n.cycle, c.manaBar.manaRegen / n.mana)
+        line("%-30s %6.1f %7.1f %7.1f %7.2fs %9.1f", setup[1], n.hit, n.hit / n.cycle, n.mana, n.cycle, n.hit * kept)
+    end
+    line("DPS: at full mana. Mana only: what the regen alone keeps up. The unicorn's set is for beams and the core effects")
+    line("(burn, jumps, frost) arent in the numbers.")
+end
+
+
 function Report.golem()
     title("The Magma Golem: seconds to beat it, a level 10 player")
     line("%-34s %6s %7s %9s %9s", "Setup", "Hit", "DPS", "Full mana", "Mana only")
@@ -437,7 +493,7 @@ end
 
 
 function Report.run()
-    for i, part in ipairs({"setups", "enemies", "mages", "golem", "storm", "phoenix", "levels", "kills", "sustain"}) do
+    for i, part in ipairs({"setups", "enemies", "mages", "golem", "storm", "bossParts", "phoenix", "toad", "levels", "kills", "sustain"}) do
         local ok, err = pcall(Report[part])
         if not ok then
             print("Balance report: " .. part .. " failed: " .. tostring(err))

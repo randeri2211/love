@@ -23,6 +23,8 @@ registerEntity("StormElemental", StormElemental)
 StormElemental.entityName = "StormElemental"
 StormElemental.displayName = "Storm Elemental"
 StormElemental.xpReward = STORM_XP
+StormElemental.lootChoice = {"StormCore", "FulguriteRod", "LargeFulguriteRod", "StormMote"}     -- See Boss:dropLoot
+StormElemental.summon = "LightningRod"      -- It has no lair to say it(see tools/lootGraph)
 StormElemental.resistances = STORM_RESIST
 StormElemental.contactElement = nil
 StormElemental.holdsStorm = true            -- See Weather.update
@@ -376,6 +378,12 @@ function StormElemental:damage(damage, power, kind, source)
         self.fighters[who.name] = true
     end
     Boss.damage(self, damage, power, kind, source)
+end
+
+
+function StormElemental:wasFoughtBy(player)
+    -- Everyone that hurt it, like its rune(see die), it flies far from its altar
+    return self.fighters[player.name] == true or Boss.wasFoughtBy(self, player)
 end
 
 

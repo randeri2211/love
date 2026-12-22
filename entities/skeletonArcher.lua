@@ -1,3 +1,4 @@
+local Reactions = require "magic.reactions"
 local Zombie = require "entities.zombie"
 local Entity = require "entities.entity"
 local Movement = require "components.movement"
@@ -20,6 +21,7 @@ SkeletonArcher.spawns = {
     {biome = "Plains", where = "surface", weight = 4, group = {1, 2}, time = "night"},
     {biome = "Desert", where = "surface", weight = 5, group = {1, 2}, time = "night"},
     {biome = "Snow", where = "surface", weight = 4, group = {1, 2}, time = "night"},
+    {biome = "Marsh", where = "surface", weight = 2, group = {1, 2}, time = "night"},
     {biome = "Caves", where = "cave", weight = 4, group = {1, 2}},
     {biome = "Deep", where = "cave", weight = 6, group = {1, 3}},
 }
@@ -88,6 +90,7 @@ function SkeletonArcher:update(dt)
     local far = math.abs(dx)
     local headY = y - self.height * 0.3
     local sees = not foe:isDead() and distance(x, y, px, py) <= SKELETON_SIGHT and map:castRay(x, headY, px, py) == nil
+        and not Reactions.hides(x, headY, px, py)
     local walking = false
     vx = self.movement.pushX or 0
 

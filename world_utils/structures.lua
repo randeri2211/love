@@ -25,7 +25,8 @@ local Popups = require "world_utils.popups"
 --     {{levels = {min, max}(no max: and up), always = {{item, min, max, chance}...},
 --       pools = {{picks = 1, chance = 1, {item, min, max, weight}...}...}}...}
 --     always entries each roll their own chance, a pool(when its chance comes up) gives picks different entries by
---     weight, so a chest never holds two of a pool's rare items. A plain {{item, min, max, chance}...} is every level
+--     weight, so a chest never holds two of a pool's rare items. A pool with biomes = {Desert = true...} is only in
+--     structures that stand in one of them. A plain {{item, min, max, chance}...} is every level
 --   find(def, cell, seed, settings) = the column it starts at, nil when its cell has none: for a structure placed by
 --     something other than chance(a lair on a ley line crossing), it then sits on the surface like a surface one
 --   version = the lowest STRUCTURES_VERSION a world needs to have it(older worlds already saved chunks without it)
@@ -49,6 +50,32 @@ local function hash(seed, i, salt)
     -- Repeatable number from 0 to 1
     local v = math.sin(i * 12.9898 + (seed % 10007) * 0.731 + salt * 78.233) * 43758.5453
     return v - math.floor(v)
+end
+
+
+local FLAT_STEP = 6         -- Columns between the spots flattest looks at
+
+function Structures.flattest(def, cell, seed, settings, biome, foot)
+    -- For the find of a boss lair: the column it starts at on the flattest spot a cell has in a biome, so its way in isnt
+    -- buried in a hill or high over a valley. nil when the cell has none of it
+    -- foot is the first and last blueprint column that meet the ground
+    -- Kept off the cell edges, so a lair is always found by the chunks it overlaps(see inArea)
+    local w = #def.blueprint[1]
+    local best, bestSlope = nil, math.huge
+    for tx = cell * def.cell + w, (cell + 1) * def.cell - w * 2, FLAT_STEP do
+        local center = tx + math.floor(w / 2)
+        if math.abs(center) >= STRUCTURE_SPAWN_CLEAR and Biomes.surface(center, seed, settings).name == biome then
+            local ground = Generator.surfaceRow(center, seed, settings)
+            local slope = 0
+            for column = tx + foot[1], tx + foot[2], 4 do
+                slope = math.max(slope, math.abs(Generator.surfaceRow(column, seed, settings) - ground))
+            end
+            if slope < bestSlope then
+                best, bestSlope = tx, slope
+            end
+        end
+    end
+    return best
 end
 
 
@@ -448,7 +475,9 @@ function Structures.fillChest(found, chest, index)
         end
     end
     for i, pool in ipairs(band.pools or {}) do
-        rollPool(r, chest, pool)
+        if pool.biomes == nil or pool.biomes[found.biome] then
+            rollPool(r, chest, pool)
+        end
     end
 end
 
@@ -471,25 +500,53 @@ function Structures.bossRunes()
 end
 
 
-function Structures.glyphRune(found)
-    -- The rune its glyph wall teaches: its own(a lair's boss rune), or one the player doesnt start with and no boss
-    -- teaches, the same one every time
-    if found.def.glyph ~= nil then
-        return found.def.glyph
+local dealt = {}            -- towerRunes worked out so far by level, for the world in dealtFor(a wall asks every frame)
+local dealtFor = nil
+
+function Structures.towerRunes(level)
+    -- The runes the glyph wall of a mage tower of this level can teach, in the order this world deals them: not the ones
+    -- the player starts with or a boss teaches, the strong ones only from their towerLevel(see runes/rune)
+    local world = map.seed .. ":" .. tostring(map.settings and map.settings.structures)
+    if dealtFor ~= world then
+        dealt, dealtFor = {}, world
+    end
+    if dealt[level] ~= nil then
+        return dealt[level]
     end
     local boss = Structures.bossRunes()
     local names = {}
-    for name in pairs(RUNE_REGISTRY) do
-        local starting = boss[name] == true
+    for name, rune in pairs(RUNE_REGISTRY) do
+        local left = not boss[name] and (rune.towerLevel or 1) <= level
         for i, start in ipairs(STARTING_RUNES) do
-            starting = starting or start == name
+            left = left and start ~= name
         end
-        if not starting then
+        if left then
             table.insert(names, name)
         end
     end
     table.sort(names)
-    return names[rng(found, 7):random(1, #names)]
+    local deal = love.math.newRandomGenerator((map.seed * 7 + 13) % 2147483647)
+    for i = #names, 2, -1 do
+        local j = deal:random(1, i)
+        names[i], names[j] = names[j], names[i]
+    end
+    dealt[level] = names
+    return names
+end
+
+
+function Structures.glyphFor(cell, level, knows)
+    -- The rune the wall of the mage tower in this grid cell teaches a reader: the first one dealt from its place on that
+    -- knows(name) says they dont know, so no tower is wasted on a rune they have. Towers next to each other start one
+    -- further. The one at its place when they know them all
+    local names = Structures.towerRunes(level)
+    for i = 0, #names - 1 do
+        local name = names[(cell + i) % #names + 1]
+        if not knows(name) then
+            return name
+        end
+    end
+    return names[cell % math.max(1, #names) + 1]
 end
 
 

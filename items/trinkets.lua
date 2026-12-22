@@ -52,6 +52,54 @@ local TRINKETS = {
         recipes = {{station = "Forge", tier = 2, category = "Mana",
             inputs = {{item = "CopperBar", count = 4}, {item = "PlantFiber", count = 2}}}},
         effect = {leySight = true, text = {"Shows ley lines", "and the mana they give"}}},
+
+    -- Trinkets with a perk(see items/sets): they change how the wearer moves, sees and lives, none makes spells stronger,
+    -- so they are a choice against the ones above. icon is each one's own picture(assets/art32/icons)
+    -- Start: from the marsh and the first camps
+    {name = "FireflyLantern", displayName = "Firefly Lantern", icon = "fireflyLantern",
+        recipes = {{station = "WoodworkingStation", tier = 1, category = "Trinkets",
+            inputs = {{item = "Firefly", count = 4}, {group = "Wood", count = 2}, {item = "PlantFiber", count = 2}}}},
+        effect = {light = {0.9, 0.95, 0.6}, text = {"You give off light"}}},
+    {name = "MagpieCharm", displayName = "Magpie Charm", icon = "magpieCharm",
+        effect = {magnet = 2.5, text = {"Items fly to you from", "2.5 times as far"}}},
+    {name = "MarshTreads", displayName = "Marsh Treads", icon = "marshTreads",
+        recipes = {{station = "WoodworkingStation", tier = 1, category = "Trinkets",
+            inputs = {{item = "WillowWood", count = 4}, {item = "PlantFiber", count = 6}}}},
+        effect = {sureFooted = true, text = {"Bog doesnt slow you"}}},
+    -- Copper: getting around
+    {name = "WingBrace", displayName = "Wing Brace", icon = "wingBrace",
+        recipes = {{station = "Forge", tier = 2, category = "Trinkets", inputs = {{item = "BatWing", count = 8}, {item = "CopperBar", count = 3}}}},
+        effect = {airJumps = 1, text = {"Jump once more in the air"}}},
+    {name = "DriftSeed", displayName = "Drift Seed", icon = "driftSeed",
+        effect = {glide = 4, text = {"Hold jump to fall slowly"}}},
+    {name = "PlumbLine", displayName = "Plumb Line", icon = "plumbLine",
+        recipes = {{station = "Forge", tier = 2, category = "Trinkets", inputs = {{item = "CopperBar", count = 4}, {item = "PlantFiber", count = 3}}}},
+        effect = {reach = 4, text = {"Place blocks 4 tiles further"}}},
+    {name = "ProspectorsLoupe", displayName = "Prospector's Loupe", icon = "prospectorsLoupe",
+        effect = {oreSight = true, text = {"Ores near you glint", "through the rock"}}},
+    -- Iron: from the mages, and an anchor to stand against what the bosses do
+    {name = "ScholarsLens", displayName = "Scholar's Lens", icon = "scholarsLens",
+        effect = {xpGain = 1.2, text = {"+20% XP"}}},
+    {name = "StillwaterPendant", displayName = "Stillwater Pendant", icon = "stillwaterPendant",
+        effect = {stillRegen = 2.5, text = {"Stand still for a second and", "mana comes back 2.5 times as fast"}}},
+    {name = "AnchorStone", displayName = "Anchor Stone", icon = "anchorStone",
+        recipes = {{station = "Forge", tier = 3, category = "Trinkets", inputs = {{item = "IronBar", count = 5}, {item = "Stone", count = 10}}}},
+        effect = {pushTaken = 0.3, text = {"Pushes move you 70% less,", "your own recoil too"}}},
+    -- Gold: two ways to live through a long fight
+    {name = "BloodQuill", displayName = "Blood Quill", icon = "bloodQuill",
+        recipes = {{station = "Forge", tier = 4, category = "Trinkets",
+            inputs = {{item = "GoldBar", count = 3}, {item = "CuredFlesh", count = 6}, {item = "BoneInk", count = 2}}}},
+        effect = {bloodCast = 0.6, text = {"Out of mana, spells cost health:", "0.6 HP a point, never your last 20%"}}},
+    {name = "ClearBell", displayName = "Clear Bell", icon = "clearBell",
+        recipes = {{station = "Forge", tier = 4, category = "Trinkets", inputs = {{item = "GoldBar", count = 5}, {item = "ArcaneDust", count = 4}}}},
+        effect = {statusTime = 0.5, text = {"Burns, poison and frost", "leave you twice as fast"}}},
+    -- Arcanite: after the golem, for the bosses it opens
+    {name = "UndyingCoal", displayName = "Undying Coal", icon = "undyingCoal",
+        recipes = {{station = "Forge", tier = 5, category = "Trinkets", inputs = {{item = "ArcaniteBar", count = 3}, {item = "Cinder", count = 8}}}},
+        effect = {lastStand = {heal = 0.3, cooldown = 180}, text = {"A hit that would kill you leaves", "you at 30% health instead", "(once every 3 minutes)"}}},
+    {name = "Metronome", icon = "metronome",
+        recipes = {{station = "Forge", tier = 5, category = "Trinkets", inputs = {{item = "ArcaniteBar", count = 3}, {item = "ArcaneDust", count = 8}}}},
+        effect = {freeCast = 5, text = {"Every 5th spell costs no mana"}}},
 }
 
 local FOCUSES = {
@@ -76,7 +124,7 @@ local FOCUSES = {
 }
 
 for i, info in ipairs(TRINKETS) do
-    registerItem(info.name, {displayName = info.displayName, maxStack = 1, icon = "trinket", tint = info.tint,
+    registerItem(info.name, {displayName = info.displayName, maxStack = 1, icon = info.icon or "trinket", tint = info.tint,
         trinket = true, effect = info.effect, recipes = info.recipes})
 end
 for i, info in ipairs(FOCUSES) do

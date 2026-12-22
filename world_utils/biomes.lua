@@ -42,9 +42,27 @@ local function sortedBiomes(kind)
 end
 
 
-local function pick(seed, cell)
+local byVersion = {}    -- Surface biomes by the biomes setting of a world, built once each
+
+local function surfaceBiomes(version)
+    -- The surface biomes a world was made with. One more changes which biome every roll lands on, so a biome added
+    -- later has a version and only worlds with that setting or a higher one count it(see BIOMES_VERSION)
+    if byVersion[version] == nil then
+        local list = {}
+        for i, biome in ipairs(sortedBiomes("surface")) do
+            if (biome.version or 1) <= version then
+                table.insert(list, biome)
+            end
+        end
+        byVersion[version] = list
+    end
+    return byVersion[version]
+end
+
+
+local function pick(seed, cell, settings)
     -- Surface biome of a cell, biomes with more weight come up more often
-    local list = sortedBiomes("surface")
+    local list = surfaceBiomes(settings.biomes or 1)
     local total = 0
     for i, biome in ipairs(list) do
         total = total + biome.weight
@@ -81,14 +99,14 @@ function Biomes.surface(tx, seed, settings)
     elseif tx >= right then
         cell, left, right = cell + 1, right, border(seed, cell + 2, width)
     end
-    local biome = pick(seed, cell)
+    local biome = pick(seed, cell, settings)
 
     -- Near a border the terrain is half one biome and half the other, fully its own BIOME_BLEND tiles in
     local toLeft, toRight = tx - left, right - tx
     if toLeft < BIOME_BLEND and toLeft <= toRight then
-        return biome, pick(seed, cell - 1), 0.5 + 0.5 * toLeft / BIOME_BLEND
+        return biome, pick(seed, cell - 1, settings), 0.5 + 0.5 * toLeft / BIOME_BLEND
     elseif toRight < BIOME_BLEND then
-        return biome, pick(seed, cell + 1), 0.5 + 0.5 * toRight / BIOME_BLEND
+        return biome, pick(seed, cell + 1, settings), 0.5 + 0.5 * toRight / BIOME_BLEND
     end
     return biome, biome, 1
 end

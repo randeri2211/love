@@ -158,7 +158,7 @@ function Elements.onHit(form, entity, x, y)
         return
     end
     Statuses.apply(entity, values, form)
-    if values.chainDamage > 0 then
+    if values.chainDamage > 0 and not entity.body:isDestroyed() then      -- A reaction can have killed it
         local ex, ey = entity.body:getWorldCenter()
         chain(form, entity, ex, ey)
     end

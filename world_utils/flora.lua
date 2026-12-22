@@ -8,7 +8,7 @@ local TREE_EDGE = 2     -- Columns kept free at each side of a tree spot(TREE_CE
 
 -- What grows, by species: the blocks it is made of, how tall it gets, how far its blocks reach from the trunk
 -- shape(dx, up, height, rand) says which part a cell is: dx is the columns from the trunk, up the rows above the ground,
--- it returns the part("trunk", "leaves", "core", "nest") or nil, rand(0-1) is the same for the whole tree so trees of a species differ
+-- it returns the part("trunk", "leaves", "vines", "core", "nest") or nil, rand(0-1) is the same for the whole tree so trees of a species differ
 Flora.SPECIES = {
     Oak = {
         trunk = "OakLog", leaves = "OakLeaves", height = {4, 6}, radius = 2,
@@ -49,6 +49,31 @@ Flora.SPECIES = {
             return nil
         end,
     },
+    Willow = {
+        trunk = "WillowLog", leaves = "WillowLeaves", vines = "WillowVines", height = {5, 7}, radius = 2,
+        shape = function(dx, up, height, rand)
+            if dx == 0 and up < height - 1 then
+                return "trunk"
+            end
+            -- A flat crown, from its edges the branches hang down, a different length on each side
+            local out = math.abs(dx)
+            if up >= height - 1 and (up <= height and out <= 2 or up == height + 1 and out <= 1) then
+                return "leaves"
+            end
+            local lowest = (dx < 0) == (rand < 0.5) and 1 or 2
+            if up < height - 1 and (out == 2 and up >= lowest or out == 1 and up >= height - 3) then
+                return "vines"
+            end
+            return nil
+        end,
+    },
+    Reeds = {
+        -- Some have fireflies over them(rare, see blocks/floraBlock)
+        trunk = "Reeds", rare = "FireflyReeds", rareChance = FIREFLY_CHANCE, height = {1, 1}, radius = 0,
+        shape = function(dx, up)
+            return dx == 0 and up == 0 and "trunk" or nil
+        end,
+    },
     Cactus = {
         -- A single column for now, arms need a tile that joins them to the trunk
         trunk = "Cactus", height = {2, 4}, radius = 0,
@@ -76,7 +101,7 @@ local function hash(seed, i, salt)
 end
 
 
-local function treeSpot(cell, seed, settings, biomeAt, surfaceRow)
+local function treeSpot(cell, seed, settings, biomeAt, surfaceRow, isPool)
     -- The tree of a spot: {column, ground row, species, height, rand}, or false when nothing grows there
     if cacheSeed ~= seed or cacheSettings ~= settings or cacheSize > 4096 then
         cache, cacheSeed, cacheSettings, cacheSize = {}, seed, settings, 0
@@ -88,7 +113,7 @@ local function treeSpot(cell, seed, settings, biomeAt, surfaceRow)
     spot = false
     local column = cell * TREE_CELL + TREE_EDGE + math.floor(hash(seed, cell, 1) * (TREE_CELL - TREE_EDGE * 2))
     local flora = biomeAt(column).flora
-    if flora ~= nil and flora.tree ~= nil and hash(seed, cell, 2) < flora.treeChance then
+    if flora ~= nil and flora.tree ~= nil and hash(seed, cell, 2) < flora.treeChance and not isPool(column) then
         local species = Flora.SPECIES[flora.tree]
         local low, high = species.height[1], species.height[2]
         spot = {
@@ -105,14 +130,14 @@ local function treeSpot(cell, seed, settings, biomeAt, surfaceRow)
 end
 
 
-function Flora.tile(tx, ty, surface, seed, settings, biomeAt, surfaceRow)
+function Flora.tile(tx, ty, surface, seed, settings, biomeAt, surfaceRow, isPool)
     -- Block name of a tree or plant in an air tile above the ground, nil for none
-    -- surface is the ground row of this column, biomeAt and surfaceRow come from the generator
+    -- surface is the ground row of this column, biomeAt, surfaceRow and isPool(nothing grows on a pool) come from the generator
     if surface - ty > MAX_REACH then
         return nil
     end
     for cell = math.floor((tx - TREE_EDGE) / TREE_CELL), math.floor((tx + TREE_EDGE) / TREE_CELL) do
-        local tree = treeSpot(cell, seed, settings, biomeAt, surfaceRow)
+        local tree = treeSpot(cell, seed, settings, biomeAt, surfaceRow, isPool)
         if tree then
             local dx = tx - tree.column
             local up = tree.ground - 1 - ty
@@ -128,8 +153,9 @@ function Flora.tile(tx, ty, surface, seed, settings, biomeAt, surfaceRow)
     -- Small plants sit right on the ground
     if ty == surface - 1 then
         local flora = biomeAt(tx).flora
-        if flora ~= nil and flora.plant ~= nil and hash(seed, tx, 5) < flora.plantChance then
-            return Flora.SPECIES[flora.plant].trunk
+        if flora ~= nil and flora.plant ~= nil and hash(seed, tx, 5) < flora.plantChance and not isPool(tx) then
+            local species = Flora.SPECIES[flora.plant]
+            return species.rare ~= nil and hash(seed, tx, 6) < species.rareChance and species.rare or species.trunk
         end
     end
     return nil
@@ -140,10 +166,10 @@ function Flora.fell(map, x, y)
     -- Map cell x, y lost its block: whatever grew on it comes down, every part dropping its item
     -- Only when its trunk stood there, leaves of a tree on a slope can rest on the hill beside it without growing from it
     local base = map:get(x, y + 1)
-    if base == nil or base.species == nil or base.name ~= Flora.SPECIES[base.species].trunk then
+    local species = base ~= nil and Flora.SPECIES[base.species]
+    if not species or (base.name ~= species.trunk and base.name ~= species.rare) then
         return
     end
-    local species = Flora.SPECIES[base.species]
     -- Tree spots are TREE_CELL apart and their parts stay within radius, so this box only holds this tree
     for dx = -species.radius, species.radius do
         for up = 1, MAX_REACH + 1 do

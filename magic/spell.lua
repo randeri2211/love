@@ -107,19 +107,32 @@ function Spell.isBlocked(formName, runeName)
 end
 
 
-function Spell:isRepeatedElement(index)
-    -- True for an element rune whose element is already earlier in the circle, only the first of each element counts
+function Spell:elementsBefore(index)
+    -- The elements that count in the slots before this one, {name = true}, and how many
+    local found, count = {}, 0
+    for i = 1, index - 1 do
+        local name = self:readSlot(self.slots[i])
+        local rune = name and RUNE_REGISTRY[name]
+        if rune ~= nil and rune.element ~= nil and not found[name] and count < MAX_CIRCLE_ELEMENTS
+            and not Spell.isBlocked(self.core, name) then
+            found[name] = true
+            count = count + 1
+        end
+    end
+    return found, count
+end
+
+
+function Spell:isExtraElement(index)
+    -- True for an element rune that does nothing here: its element is already earlier in the circle, or the circle has
+    -- its MAX_CIRCLE_ELEMENTS. It stays drawn, inactive like a rune the form blocks
     local name = self:readSlot(self.slots[index])
     local rune = name and RUNE_REGISTRY[name]
     if rune == nil or rune.element == nil then
         return false
     end
-    for j = 1, index - 1 do
-        if self:readSlot(self.slots[j]) == name then
-            return true
-        end
-    end
-    return false
+    local found, count = self:elementsBefore(index)
+    return found[name] == true or count >= MAX_CIRCLE_ELEMENTS
 end
 
 
@@ -216,7 +229,7 @@ function Spell:compile(depth)
     for i, slot in ipairs(self.slots) do
         local runeName, _, drawing = self:readSlot(slot)
         local rune = runeName and RUNE_REGISTRY[runeName]
-        if rune and not Spell.isBlocked(self.core, runeName) and not self:isRepeatedElement(i) then
+        if rune and not Spell.isBlocked(self.core, runeName) and not self:isExtraElement(i) then
             settings[i] = rune:settings(drawing and drawing.marks)
         end
     end
@@ -503,7 +516,14 @@ function Spell:shoot(caster, x, y, dirX, dirY, triggered, target)
         self.cooldownEnd = spells.time + self:getCooldown(caster)
         self.cooldownClock = spells
     end
-    ManaNetwork.pay(caster, self:getManaCost(caster))     -- The player's batteries pay first(see world_utils/manaNetwork)
+    -- Every few casts one is free(a Metronome's freeCast), the spells it triggers and a held beam still pay
+    local free = false
+    local every = not triggered and caster.perk ~= nil and caster:perk("freeCast")
+    if every then
+        caster.castsMade = (caster.castsMade or 0) + 1
+        free = caster.castsMade % every == 0
+    end
+    ManaNetwork.pay(caster, free and 0 or self:getManaCost(caster))     -- The player's batteries pay first(see world_utils/manaNetwork)
 
     -- The caster goes with the circle of casts it makes, so other computers raise its hands too(see network/spellSync)
     spells:addCircle(self, x, y, dirX, dirY, caster.castBuilt, not triggered and caster or nil)

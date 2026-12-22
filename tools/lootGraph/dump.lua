@@ -3,6 +3,7 @@
 -- Nothing is decided here, only read: recipes, processes, block drops and hardness, wand core dig caps, enemy loot and
 -- structure chests. The page works out the order(see tierOf in index.html)
 local Dump = {}
+local Boss = require "entities.boss"
 
 local OUT_FILE = "tools/lootGraph/data.js"
 local ICON_SIZE = 32        -- Pixels each icon is drawn at, the page shows them pixelated
@@ -60,7 +61,8 @@ end
 
 
 local function structureLoot(loot)
-    -- Structure loot(see world_utils/structures: loot) flattened to {item, min, max, chance, levels = {min, max}}
+    -- Structure loot(see world_utils/structures: loot) flattened to {item, min, max, chance, levels = {min, max}},
+    -- biomes = the names a pool is kept to
     -- A pool entry's chance is about how often a chest has it: the pool's chance times its share of the picks
     local list = {}
     if loot == nil or loot[1] == nil then
@@ -73,14 +75,21 @@ local function structureLoot(loot)
             table.insert(list, {item = e[1], min = e[2], max = e[3], chance = e[4] or 1, levels = levels})
         end
         for j, pool in ipairs(band.pools or {}) do
-            local total = 0
+            local total, biomes = 0, nil
+            for name in pairs(pool.biomes or {}) do
+                biomes = biomes or {}
+                table.insert(biomes, name)
+            end
+            if biomes ~= nil then
+                table.sort(biomes)
+            end
             for k, e in ipairs(pool) do
                 total = total + (e[4] or 1)
             end
             for k, e in ipairs(pool) do
                 local share = math.min(1, (pool.picks or 1) * (e[4] or 1) / total)
                 table.insert(list, {item = e[1], min = e[2], max = e[3], chance = (pool.chance or 1) * share,
-                    levels = levels, pool = j})
+                    levels = levels, pool = j, biomes = biomes})
             end
         end
     end
@@ -198,7 +207,15 @@ function Dump.data()
         if type(class) == "table" and (class.loot ~= nil or class.lootChoice ~= nil) then
             local loot = lootList(class.loot)
             if #loot > 0 or class.lootChoice ~= nil then
-                table.insert(data.enemies, {name = name, loot = loot, choice = class.lootChoice, boss = class.boss or false})
+                -- A boss gives one part of its set, every kind as likely(see Boss:rollLoot)
+                local choice, kinds = nil, Boss.lootKinds(class.lootChoice)
+                for i, kind in ipairs(kinds) do
+                    for j, item in ipairs(kind.items) do
+                        choice = choice or {}
+                        table.insert(choice, {item = item, chance = 1 / #kinds / #kind.items})
+                    end
+                end
+                table.insert(data.enemies, {name = name, loot = loot, choice = choice, boss = class.boss or false, summon = class.summon})
             end
         end
     end

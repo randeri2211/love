@@ -19,6 +19,7 @@ registerEntity("IcePhoenix", IcePhoenix)
 IcePhoenix.entityName = "IcePhoenix"
 IcePhoenix.displayName = "Ice Phoenix"
 IcePhoenix.xpReward = PHOENIX_XP
+IcePhoenix.lootChoice = {"FrozenCore", "PhoenixFeatherRod", "LargePhoenixFeatherRod", "RimeMote"}     -- See Boss:dropLoot
 IcePhoenix.resistances = PHOENIX_RESIST
 IcePhoenix.contactElement = "Frost"
 IcePhoenix.arena, IcePhoenix.leash = PHOENIX_ARENA, PHOENIX_LEASH

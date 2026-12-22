@@ -20,7 +20,7 @@ registerEntity("Unicorn", Unicorn)
 Unicorn.entityName = "Unicorn"
 Unicorn.displayName = "Unicorn"
 Unicorn.loot = {}
-Unicorn.lootChoice = {"UnicornHornRod", "LargeUnicornHornRod"}    -- It drops one of these, picked evenly(see dropLoot)
+Unicorn.lootChoice = {"RadiantCore", "UnicornHornRod", "LargeUnicornHornRod", "RadiantMote"}     -- See Boss:dropLoot
 Unicorn.xpReward = UNICORN_XP
 Unicorn.arena, Unicorn.leash = UNICORN_ARENA, UNICORN_LEASH
 Unicorn.ringTime, Unicorn.runeTime = UNICORN_RING_TIME, UNICORN_RUNE_TIME
@@ -267,14 +267,6 @@ function Unicorn:update(dt)
     if self.walking then
         self.walkClock = self.walkClock + dt
     end
-end
-
-
-function Unicorn:dropLoot()
-    -- One of its horns, a wand rod or a staff rod
-    local x, y = self.body:getWorldCenter()
-    local rod = self.lootChoice[love.math.random(#self.lootChoice)]
-    map.drops:spawn(rod, 1, x, y)
 end
 
 

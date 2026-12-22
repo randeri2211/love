@@ -17,6 +17,7 @@ function Rune:new(name, kind, complexity, manaCost, color)
     rune.color = color or {1, 1, 1}  -- Used to color the spell and the magic circle
     rune.glyph = nil                -- Symbol drawn in the circle slot, set by each rune file
     rune.lore = nil                 -- A line of lore the grimoire shows
+    rune.towerLevel = 1             -- Lowest level of a mage tower whose glyph wall teaches it(see Structures.glyphFor)
     -- Modifiers set effects to a function per form name, "default" works on any form
     -- Forms without an effect(and no default) cant use the modifier, false blocks a form the default would cover
     rune.effects = nil

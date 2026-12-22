@@ -21,6 +21,7 @@ Zombie.spawns = {
     {biome = "Plains", where = "surface", weight = 10, group = {1, 2}},
     {biome = "Desert", where = "surface", weight = 3, group = {1, 1}},
     {biome = "Snow", where = "surface", weight = 3, group = {1, 2}},
+    {biome = "Marsh", where = "surface", weight = 3, group = {1, 2}},
     {biome = "Caves", where = "cave", weight = 6, group = {1, 2}},
     {biome = "Deep", where = "cave", weight = 4, group = {2, 3}},
 }
@@ -502,7 +503,7 @@ local VARIANTS = {
         spawns = {{biome = "Snow", where = "surface", weight = 8, group = {1, 3}}, {biome = "Deep", where = "cave", weight = 4, group = {1, 2}}}},
     {name = "RottingZombie", skin = "zombie_rotting", hp = 30, element = "Poison", touch = {Poison = 1}, resistances = {Poison = 50, Fire = -25},
         drop = {item = "BlightShard", chance = 0.35},
-        spawns = {{biome = "Caves", where = "cave", weight = 8, group = {1, 2}}, {biome = "Deep", where = "cave", weight = 6, group = {2, 3}}}},
+        spawns = {{biome = "Marsh", where = "surface", weight = 7, group = {1, 2}}, {biome = "Caves", where = "cave", weight = 8, group = {1, 2}}, {biome = "Deep", where = "cave", weight = 6, group = {2, 3}}}},
 }
 for i, variant in ipairs(VARIANTS) do
     local class = Zombie:new()

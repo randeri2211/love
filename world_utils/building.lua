@@ -80,7 +80,7 @@ function Building.target(player, x, y)
     elseif blockedBy ~= nil then
         -- Small plants make way, a tree is in the way like any block
         target.reason = blockedBy.solid and "Already a block there" or "A tree is in the way"
-    elseif distance(px, py, box[1] + box[3] / 2, box[2] + box[4] / 2) > PLACE_REACH then
+    elseif distance(px, py, box[1] + box[3] / 2, box[2] + box[4] / 2) > PLACE_REACH + player:perk("reach", 0) * TILE_SIZE then
         target.reason = "Too far"
     elseif not supported then
         target.reason = "Needs a block next to it"

@@ -14,7 +14,7 @@ function initVars(settings)
 
     game_cam = camera()
     -- New random seed, loading a world replaces it with the saved one
-    map = Map:new(MAP_Y, nil, settings or {biomeWidth = BIOME_SIZES[DEFAULT_BIOME_SIZE][2], dayLength = DAY_LENGTH, flora = FLORA_VERSION,
+    map = Map:new(MAP_Y, nil, settings or {biomeWidth = BIOME_SIZES[DEFAULT_BIOME_SIZE][2], dayLength = DAY_LENGTH, biomes = BIOMES_VERSION, flora = FLORA_VERSION,
         structures = STRUCTURES_VERSION, caves = CAVES_VERSION})
     spells = Spells:new()
     -- Physics init

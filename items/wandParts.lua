@@ -43,7 +43,7 @@ local HORNS = {
 local HORN_TINT = {0.96, 0.9, 1, 1}
 for i, horn in ipairs(HORNS) do
     local damage, hold = 1.1 ^ horn.power, 0.8 ^ horn.power
-    registerItem(horn.name, {displayName = horn.displayName, icon = horn.icon, tint = HORN_TINT,
+    registerItem(horn.name, {displayName = horn.displayName, icon = horn.icon, tint = HORN_TINT, spriteIcon = true,
         part = {kind = horn.kind, enemyLevels = {14}, wood = "Unicorn Horn", tint = HORN_TINT, bonus = {manaCost = 0.9 ^ horn.power},
             spells = {
                 {form = "Laser", param = "damage", mult = damage},
@@ -95,6 +95,73 @@ registerItem("MagmaticCore", {displayName = "Magmatic Core", icon = "core", tint
     part = {kind = "core", tint = {1, 0.42, 0.15, 1}, digCap = 36, bonus = {complexity = 20},
         spells = {{param = "burnDps", mult = 1.15, when = "burnDps"}},
         text = {"Fire burns 15% hotter"}}})
+
+-- The rest of the bosses' sets: every boss has a core, a rod(for wands and staves) and a mote, a win gives one of them
+-- (lootChoice, see Boss:dropLoot). The Unicorn's rods are the horns above, the Golem's core is the Magmatic Core
+-- Each set suits a way to play instead of being better than the last: beams, big hits, fast casting, saving mana
+-- Enemies carry none of them
+local BOSS_CORES = {
+    -- The Unicorn comes before gold, so its core digs what iron does
+    {name = "RadiantCore", displayName = "Radiant Core", tint = {1, 0.85, 1, 1}, digCap = 26, complexity = 14,
+        spells = {{form = "Laser", param = "damage", mult = 1.15}}, text = {"+15% beam damage"}},
+    {name = "StormCore", displayName = "Storm Core", tint = {1, 0.92, 0.4, 1}, digCap = 36, complexity = 20,
+        spells = {{param = "chainTargets", add = 1, when = "chainTargets"}}, text = {"Lightning jumps to one more"}},
+    {name = "FrozenCore", displayName = "Frozen Core", tint = {0.6, 0.88, 1, 1}, digCap = 36, complexity = 20,
+        spells = {{param = "frostTime", mult = 1.25, when = "frostSlow"}, {param = "frostSlow", mult = 1.15, when = "frostSlow"}},
+        text = {"Frost slows 15% more", "Frost lasts 25% longer"}},
+    {name = "VenomCore", displayName = "Venom Core", tint = {0.6, 0.9, 0.3, 1}, digCap = 36, complexity = 20,
+        spells = {{param = "poisonMax", add = 2, when = "poisonDps"}}, text = {"Poison stacks 2 higher"}},
+}
+for i, core in ipairs(BOSS_CORES) do
+    registerItem(core.name, {displayName = core.displayName, icon = "core", tint = core.tint, spriteIcon = true,
+        part = {kind = "core", tint = core.tint, digCap = core.digCap, bonus = {complexity = core.complexity},
+            spells = core.spells, text = core.text}})
+end
+
+-- trait(power) is what a rod does, twice over on a large one like the woods
+local BOSS_RODS = {
+    -- Heavy volcanic glass: fewer, bigger hits
+    {name = "Obsidian", wood = "Obsidian", tint = {0.42, 0.3, 0.52, 1}, trait = function(power)
+        return {damage = 1.3 ^ power, cooldown = 1.15 ^ power}, nil, {}
+    end},
+    -- Sand a lightning strike melted into glass
+    {name = "Fulgurite", wood = "Fulgurite", tint = {0.95, 0.88, 0.6, 1}, trait = function(power)
+        local speed, range = 1.2 ^ power, 1.25 ^ power
+        return {damage = 1.15 ^ power}, {{form = "Bullet", param = "speed", mult = speed}, {param = "chainRange", mult = range, when = "chainTargets"}},
+            {string.format("Bullets fly %d%% faster", math.floor((speed - 1) * 100 + 0.5)),
+                string.format("Lightning jumps %d%% further", math.floor((range - 1) * 100 + 0.5))}
+    end},
+    {name = "PhoenixFeather", wood = "Phoenix Feather", tint = {0.55, 0.8, 1, 1}, trait = function(power)
+        local speed = 1.15 ^ power
+        return {damage = 1.1 ^ power, manaCost = 0.88 ^ power}, {{form = "Bullet", param = "speed", mult = speed}},
+            {string.format("Bullets fly %d%% faster", math.floor((speed - 1) * 100 + 0.5))}
+    end},
+    {name = "Toadbone", wood = "Toadbone", tint = {0.86, 0.88, 0.68, 1}, trait = function(power)
+        local time = 1.3 ^ power
+        return {damage = 1.2 ^ power}, {{param = "poisonTime", mult = time, when = "poisonDps"}},
+            {string.format("Poison lasts %d%% longer", math.floor((time - 1) * 100 + 0.5))}
+    end},
+}
+for i, rod in ipairs(BOSS_RODS) do
+    for power, size in ipairs({{kind = "rod", prefix = "", word = ""}, {kind = "largeRod", prefix = "Large", word = "Large "}}) do
+        local bonus, spells, text = rod.trait(power)
+        registerItem(size.prefix .. rod.name .. "Rod", {displayName = size.word .. rod.wood .. " Rod", icon = size.kind, tint = rod.tint, spriteIcon = true,
+            part = {kind = size.kind, wood = rod.wood, tint = rod.tint, bonus = bonus, spells = spells, text = text}})
+    end
+end
+
+local BOSS_MOTES = {
+    {name = "Radiant", tint = {1, 0.85, 1, 1}, wand = {complexity = 6, manaCost = 0.92}, staff = {complexity = 12, manaCost = 0.85}},
+    {name = "Ember", tint = {1, 0.5, 0.2, 1}, wand = {damage = 1.15, manaCost = 1.2}, staff = {damage = 1.25, manaCost = 1.35}},
+    {name = "Storm", tint = {1, 0.92, 0.4, 1}, wand = {cooldown = 0.65}, staff = {cooldown = 0.45}},
+    {name = "Rime", tint = {0.6, 0.88, 1, 1}, wand = {manaCost = 0.75}, staff = {manaCost = 0.55}},
+    -- A bit of the storm's and the phoenix's, for a tool that does both
+    {name = "Venom", tint = {0.6, 0.9, 0.3, 1}, wand = {cooldown = 0.83, manaCost = 0.88}, staff = {cooldown = 0.7, manaCost = 0.77}},
+}
+for i, mote in ipairs(BOSS_MOTES) do
+    registerItem(mote.name .. "Mote", {displayName = mote.name .. " Mote", icon = "mote", tint = mote.tint, spriteIcon = true,
+        part = {kind = "mote", tint = mote.tint, bonus = mote.wand, staffBonus = mote.staff}})
+end
 
 -- Motes: a spark of wood or metal that circles the core of a wand or staff, one per material(they took the place of
 -- wand caps and staff tips, see ITEM_RENAMES). On a staff it does twice what it does on a wand(staffBonus)

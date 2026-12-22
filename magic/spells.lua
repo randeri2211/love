@@ -1,10 +1,12 @@
 local MagicCircle = require "magic.magicCircle"
 local ElementFx = require "magic.elementFx"
+local Reactions = require "magic.reactions"
 local SpellLook = require "magic.spellLook"
 
 local Spells = {}
 
 function Spells:new()
+    Reactions.clear()       -- No steam from the last world
     local spells = {}
     setmetatable(spells,self)
     self.__index = self
@@ -49,6 +51,7 @@ function Spells:update(dt)
     end
     ElementFx.update(dt)
     SpellLook.update(dt)
+    Reactions.update(dt)
 
     -- Age the cast circles and remove the faded ones
     for i = #self.circles, 1, -1 do
@@ -173,6 +176,7 @@ function Spells:draw()
         ghost:draw()
     end
     SpellLook.drawImpacts()
+    Reactions.draw()
     ElementFx.draw()
 end
 

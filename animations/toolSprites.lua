@@ -54,6 +54,15 @@ ToolSprites.RODS = {
     LargeCactusRod = {line = {{0, 7.5}, {64, 7.5}},                                -- A column with an arm
         thick = {{0, 1.9}, {64, 1.9}}},
     LargeUnicornHornRod = {line = {{0, 7.5}, {64, 7.5}}, thick = {{0, 0.7}, {64, 2.0}}},   -- Spiked foot, wide head
+    -- The bosses' rods, their pictures are files of their own(assets/art32/tools, tools/partart/bossParts.py makes them)
+    ObsidianRod = {line = {{0, 5.5}, {32, 5.5}}, thick = {{0, 1.6}, {32, 1.6}}, style = "prongs"},
+    FulguriteRod = {line = {{0, 5.5}, {32, 5.5}}, thick = {{0, 1.2}, {32, 1.2}}, style = "tendrils"},
+    PhoenixFeatherRod = {line = {{0, 5.5}, {32, 5.5}}, thick = {{0, 1}, {32, 2}}, style = "tendrils"},
+    ToadboneRod = {line = {{0, 5.5}, {32, 5.5}}, thick = {{0, 1.4}, {32, 1.6}}, style = "prongs"},
+    LargeObsidianRod = {line = {{0, 7.5}, {64, 7.5}}, thick = {{0, 1.6}, {64, 1.6}}},
+    LargeFulguriteRod = {line = {{0, 7.5}, {64, 7.5}}, thick = {{0, 1.3}, {64, 1.3}}},
+    LargePhoenixFeatherRod = {line = {{0, 7.5}, {64, 7.5}}, thick = {{0, 1.2}, {64, 1.8}}},
+    LargeToadboneRod = {line = {{0, 7.5}, {64, 7.5}}, thick = {{0, 1.5}, {64, 1.6}}},
 }
 for name, rod in pairs(ToolSprites.RODS) do
     local size = rod.line[#rod.line][1] > 40 and STAFF or WAND
@@ -105,6 +114,25 @@ ToolSprites.LIST = {
     {name = "WoodenShield", kind = "shield", look = "wood"},
     {name = "CopperShield", kind = "shield", look = "copper"},
     {name = "IronShield", kind = "shield", look = "iron"},
+    -- The bosses' parts, last so every place before them stays
+    {name = "ObsidianRod", kind = "rod", look = "obsidian"},
+    {name = "FulguriteRod", kind = "rod", look = "fulgurite"},
+    {name = "PhoenixFeatherRod", kind = "rod", look = "feather"},
+    {name = "LargeObsidianRod", kind = "largeRod", look = "obsidian"},
+    {name = "LargeFulguriteRod", kind = "largeRod", look = "fulgurite"},
+    {name = "LargePhoenixFeatherRod", kind = "largeRod", look = "feather"},
+    {name = "MagmaticCore", kind = "core", look = "ember"},
+    {name = "RadiantCore", kind = "core", look = "radiant"},
+    {name = "StormCore", kind = "core", look = "storm"},
+    {name = "FrozenCore", kind = "core", look = "frozen"},
+    {name = "RadiantMote", kind = "mote", look = "radiant"},
+    {name = "EmberMote", kind = "mote", look = "ember"},
+    {name = "StormMote", kind = "mote", look = "storm"},
+    {name = "RimeMote", kind = "mote", look = "frozen"},
+    {name = "ToadboneRod", kind = "rod", look = "toadbone"},
+    {name = "LargeToadboneRod", kind = "largeRod", look = "toadbone"},
+    {name = "VenomCore", kind = "core", look = "venom"},
+    {name = "VenomMote", kind = "mote", look = "venom"},
 }
 
 

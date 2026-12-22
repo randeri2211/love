@@ -3,6 +3,7 @@ local HPBar = require "components.hpBar"
 local Players = require "entities.players"
 local Inventories = require "items.inventories"
 local Items = require "items.items"
+local WorldClock = require "world_utils.worldClock"
 
 -- Trees and plants(see world_utils/flora): scenery you walk through, spells and dropped items pass through them too
 -- They cant be hit, they come down when the ground block they grow on breaks, every part dropping its item
@@ -13,6 +14,7 @@ FloraBlock.noItem = true    -- Not placeable, they drop materials instead(see it
 -- Parts by block name: the species they belong to(Flora.SPECIES), their tile, what they drop(false for nothing)
 -- rootScale makes the ground block under them that many times slower to break, so a tree base isnt plain dirt
 -- gives is an item a player can take from it(the interact key), it is the part becomes after
+-- night parts only have it after dark, fireflies then circle over them(fireflies)
 -- replaceable parts make way for a placed block(see world_utils/building)
 local PARTS = {
     {name = "OakLog", species = "Oak", tile = "oakLog", drop = "OakWood", rootScale = ROOT_HP_SCALE},
@@ -22,6 +24,12 @@ local PARTS = {
     {name = "PineCore", species = "Pine", tile = "pineLeaves", drop = "PineWood"},     -- The trunk inside the needles
     {name = "BirdNest", species = "Pine", tile = "birdNest", drop = "Egg", gives = "Egg", becomes = "PineLeaves",
         tooltip = "Bird's Nest"},      -- Its egg can be taken with the tree still standing
+    {name = "WillowLog", species = "Willow", tile = "willowLog", drop = "WillowWood", rootScale = ROOT_HP_SCALE},
+    {name = "WillowLeaves", species = "Willow", tile = "willowLeaves", drop = false},
+    {name = "WillowVines", species = "Willow", tile = "willowVines", drop = false},
+    {name = "Reeds", species = "Reeds", tile = "reeds", drop = "PlantFiber", replaceable = true},
+    {name = "FireflyReeds", species = "Reeds", tile = "reeds", drop = "PlantFiber", replaceable = true, gives = "Firefly",
+        becomes = "Reeds", tooltip = "Fireflies", night = true, fireflies = true, light = FIREFLY_LIGHT},
     {name = "Cactus", species = "Cactus", tile = "cactus", drop = "Cactus", rootScale = ROOT_HP_SCALE},
     {name = "TallGrass", species = "TallGrass", tile = "tallGrass", drop = "PlantFiber", replaceable = true},
 }
@@ -52,6 +60,9 @@ end
 
 local function take(self, who)
     -- Hands what the part holds to the player using it(onto the ground without room), the plain part stays
+    if self.part.night and not WorldClock.isNight() then
+        return
+    end
     who = who or Players.localPlayer
     if Inventories.add(who.inventory, self.part.gives, 1) > 0 then
         map.drops:spawn(self.part.gives, 1, self.x + self.width / 2, self.y + self.height / 2)
@@ -61,7 +72,31 @@ end
 
 
 local function takeTooltip(self)
+    if self.part.night and not WorldClock.isNight() then
+        return "Reeds\nSomething glows here at night"
+    end
     return string.format("%s\n%s to take the %s", self.part.tooltip, INTERACT_KEY:upper(), Items.displayName(self.part.gives):lower())
+end
+
+
+local function drawFireflies(self)
+    -- After the light(see Map:drawGlow), so they shine: a few blinking dots on lazy loops
+    if not WorldClock.isNight() then
+        return
+    end
+    local time = love.timer.getTime()
+    for i = 1, 4 do
+        local phase = self:variant(628, i) / 100
+        local x = self.x + self.width / 2 + math.sin(time * (0.5 + i * 0.13) + phase) * TILE_SIZE * 0.8
+        local y = self.y + math.sin(time * (0.8 + i * 0.11) + phase * 2) * TILE_SIZE * 0.45
+        local blink = 0.35 + 0.65 * math.max(0, math.sin(time * 1.7 + phase * 3))
+        x, y = math.floor(x / 2) * 2, math.floor(y / 2) * 2
+        love.graphics.setColor(0.8, 0.95, 0.3, blink * 0.25)
+        love.graphics.rectangle("fill", x - 2, y - 2, 6, 6)
+        love.graphics.setColor(0.95, 1, 0.55, blink)
+        love.graphics.rectangle("fill", x, y, 2, 2)
+    end
+    love.graphics.setColor(1, 1, 1, 1)
 end
 
 
@@ -72,6 +107,11 @@ for i, part in ipairs(PARTS) do
     class.drop = part.drop
     class.rootScale = part.rootScale
     class.replaceable = part.replaceable
+    class.light = part.light
+    if part.fireflies then
+        class.drawGlow = drawFireflies
+        class.addToBatch = function() return false end      -- Drawn on its own, only those get their glow drawn
+    end
     if part.gives ~= nil then
         class.interact, class.tooltip = take, takeTooltip
     end

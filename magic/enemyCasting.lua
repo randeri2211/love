@@ -1,5 +1,6 @@
 local MagicCircle = require "magic.magicCircle"
 local Statuses = require "magic.statuses"
+local Reactions = require "magic.reactions"
 local ElementFx = require "magic.elementFx"
 local Spell = require "magic.spell"
 local binser = require "libraries.binser.binser"
@@ -91,7 +92,7 @@ function EnemyCasting.canSee(enemy, who)
     if distance(x, y, tx, ty) > ENEMY_CAST_RANGE * TILE_SIZE then
         return false
     end
-    return map:castRay(x, y, tx, ty) == nil
+    return map:castRay(x, y, tx, ty) == nil and not Reactions.hides(x, y, tx, ty)     -- Nor steam
 end
 
 

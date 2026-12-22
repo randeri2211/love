@@ -91,7 +91,10 @@ function ScreenSync.applyOwn(who, own)
     end
     fill(who.inventory, Inventories.fromData(own.inventory))
     fill(who.equipment, (Equipments.fromData(own.equipment)))
-    fill(who.spellbook, Spellbooks.fromData(own.spellbook))
+    if not same(copyOf(Spellbooks.toData(who.spellbook)), own.spellbook) then
+        -- Only when it changed: a spell stays the same circle otherwise(a circle doesnt react with itself, see magic/reactions)
+        fill(who.spellbook, Spellbooks.fromData(own.spellbook))
+    end
     fill(who.knowledge, Knowledge.fromData(own.knowledge))
     for stat, value in pairs(own.stats) do
         if who.stats[stat] ~= nil and type(value) == "number" then

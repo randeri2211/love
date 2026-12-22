@@ -7,6 +7,7 @@ local ElementFx = require "magic.elementFx"
 -- every five days have a thunderstorm, some of the others have rain, a world's first day is always clear
 -- What falls is up to the biome(its precipitation: "rain" by default, "snow", or false for none, a desert's storms are
 -- dry). The Storm Elemental holds a storm over the world while it is fought(a boss with holdsStorm)
+-- A wet biome has rain of its own on top(its drizzle, see Weather.at)
 -- The host decides(map.stormHold, map.forcedWeather) and tells the joined computers with its clock(see
 -- network/weatherSync), everyone draws their own rain
 local Weather = {}
@@ -76,6 +77,43 @@ function Weather.now()
 end
 
 
+local function drizzle(chance)
+    -- Strength of a wet biome's own rain now, from the seed and the clock like the rest
+    local length = WorldClock.dayLength() * DRIZZLE_SPAN
+    local index = math.floor((map.time or 0) / length)
+    if hash(index, 7) >= chance then
+        return 0
+    end
+    local into = (map.time or 0) - index * length
+    return math.max(0, math.min(1, into / WEATHER_FADE, (length - into) / WEATHER_FADE))
+end
+
+
+function Weather.at(tx)
+    -- The weather over a column: the world's, and in a biome with a drizzle(a marsh) its own rain on top, fading in
+    -- from the biome's border. Returns the kind, strength and the biome
+    local kind, strength = Weather.now()
+    local biome, _, share = Biomes.surface(tx, map.seed, map.settings)
+    if biome.drizzle ~= nil and kind ~= "storm" and map.forcedWeather == nil then
+        local own = drizzle(biome.drizzle) * (share * 2 - 1)
+        if own > strength then
+            return "rain", own, biome
+        end
+    end
+    return kind, strength, biome
+end
+
+
+local function onScreen()
+    -- The weather over the middle of the screen, what the sky and the daylight look like
+    if map == nil or game_cam == nil then
+        return Weather.now()
+    end
+    local x = game_cam:position()
+    return Weather.at(math.floor(x / TILE_SIZE))
+end
+
+
 function Weather.isStorm()
     -- True while a thunderstorm is strong enough to call lightning down
     local kind, strength = Weather.now()
@@ -135,7 +173,7 @@ end
 
 function Weather.shade(color)
     -- A sky, hill or daylight color under the clouds, lit up by lightning
-    local kind, strength = Weather.now()
+    local kind, strength = onScreen()
     local dark = kind ~= nil and 1 - strength * (kind == "storm" and STORM_SHADE or RAIN_SHADE) or 1
     local flash = Weather.flash() * STORM_FLASH
     if dark == 1 and flash == 0 then
@@ -154,7 +192,7 @@ end
 
 function Weather.starShade()
     -- How much of the stars shows through the clouds
-    local kind, strength = Weather.now()
+    local kind, strength = onScreen()
     return kind ~= nil and 1 - strength or 1
 end
 
@@ -185,22 +223,19 @@ end
 function Weather.draw(camX, camY, floorOf)
     -- World space, under the light(so rain at night is dark): what falls in every column on the screen, down to the
     -- first solid block in it. floorOf(tx) is that row(see Lighting.skyFloor), nil when the column has no open sky
-    local kind, strength = Weather.now()
-    if kind == nil then
-        return
-    end
     local w, h = love.graphics.getDimensions()
     local top, bottom = camY - h / 2 - TILE_SIZE, camY + h / 2
     local time = love.timer.getTime()
-    local drops = math.ceil(strength * (kind == "storm" and 4 or 2))
     local tx1, tx2 = math.floor((camX - w / 2) / TILE_SIZE) - 1, math.floor((camX + w / 2) / TILE_SIZE) + 1
     love.graphics.push("all")
     love.graphics.setLineWidth(1.5)
     for tx = tx1, tx2 do
-        local row = floorOf(tx)
+        local kind, strength, biome = Weather.at(tx)
+        local row = kind ~= nil and floorOf(tx)
         local floor = row and math.min(bottom, row * TILE_SIZE)
         if floor and floor > top then
-            local falls = Biomes.surface(tx, map.seed, map.settings).precipitation
+            local drops = math.ceil(strength * (kind == "storm" and 4 or 2))
+            local falls = biome.precipitation
             if falls == "snow" then
                 for i = 1, drops * 2 do      -- Slow and small, so more of them
                     local speed = SNOW_FALL * (0.7 + 0.6 * column(tx, i + 20))
