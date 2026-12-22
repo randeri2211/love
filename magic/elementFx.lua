@@ -7,11 +7,11 @@ local STYLES = {
     -- Flames rise and fade from yellow to red
     Fire = {colors = {{1, 0.9, 0.4}, {1, 0.45, 0.1}, {0.6, 0.1, 0.05}}, vx = {-15, 15}, vy = {-80, -40}, life = {0.35, 0.65}, size = 3},
     -- Frost flakes drift down slowly and twinkle
-    Frost = {colors = {{0.95, 1, 1}, {0.6, 0.85, 1}}, vx = {-12, 12}, vy = {8, 26}, life = {0.7, 1.1}, size = 2, twinkle = true},
+    Frost = {colors = {{0.85, 0.97, 1}, {0.6, 0.85, 1}, {0.25, 0.6, 1}}, vx = {-12, 12}, vy = {8, 26}, life = {0.7, 1.1}, size = 2, twinkle = true},
     -- Bubbles rise slowly and sway
     Poison = {colors = {{0.7, 1, 0.4}, {0.3, 0.7, 0.15}}, vx = {-6, 6}, vy = {-30, -12}, life = {0.8, 1.2}, size = 3, sway = true},
     -- Sparks shoot out fast in every direction and are gone at once
-    Lightning = {colors = {{1, 1, 0.85}, {1, 0.9, 0.35}}, speed = {80, 150}, life = {0.12, 0.25}, size = 2, streak = true},
+    Lightning = {colors = {{1, 1, 0.85}, {1, 0.9, 0.35}, {1, 0.6, 0.05}}, speed = {80, 150}, life = {0.12, 0.25}, size = 2, streak = true},
     -- Not an element: the white and gold burst of a critical hit(see magic/crit)
     Crit = {colors = {{1, 1, 1}, {1, 0.85, 0.35}}, speed = {60, 120}, life = {0.15, 0.3}, size = 3, streak = true},
 }
@@ -141,11 +141,11 @@ local BOLT = {elements = {"Lightning"}, color = {1, 0.9, 0.4}}
 
 function ElementFx.draw()
     love.graphics.push("all")
-    love.graphics.setBlendMode("add")
+    -- They cover what is behind them: adding their light instead turns every color white over a bright place
     for i, p in ipairs(particles) do
         local t = 1 - p.life / p.maxLife
         local r, g, b = colorAt(p.style.colors, t)
-        local alpha = 1 - t
+        local alpha = 1 - t * t     -- Solid for most of its life, so its color shows
         if p.style.twinkle then
             alpha = alpha * (0.5 + 0.5 * math.sin(p.phase + t * 20))
         end
