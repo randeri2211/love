@@ -268,12 +268,31 @@ function registerStructure(name, def)
     def.name = name
     def.title = def.title or name
     def.priority = def.priority or 0
-    def.guardCount = 0
-    for i, row in ipairs(def.blueprint) do
-        for c = 1, #row do
-            local entry = def.legend[row:sub(c, c)]
-            if type(entry) == "table" and entry.guard then
-                def.guardCount = def.guardCount + 1
+    def.blueprint = def.blueprint or def.layouts[1].blueprint
+    def.ground = def.ground or (def.layouts and def.layouts[1].ground)
+    -- Its other layouts, and all of them the other way around when it has mirror
+    local layouts = {}
+    for i, layout in ipairs(def.layouts or {}) do
+        table.insert(layouts, layout)
+        if def.mirror ~= nil then
+            local rows = {}
+            for r, row in ipairs(layout.blueprint) do
+                rows[r] = row:reverse():gsub(".", def.mirror)
+            end
+            table.insert(layouts, {blueprint = rows, ground = layout.ground, maxSlope = layout.maxSlope})
+        end
+    end
+    def.layouts = #layouts > 0 and layouts or nil
+    def.widest = #def.blueprint[1]
+    for i, layout in ipairs({def, unpack(layouts)}) do
+        layout.guardCount = 0
+        def.widest = math.max(def.widest, #layout.blueprint[1])
+        for r, row in ipairs(layout.blueprint) do
+            for c = 1, #row do
+                local entry = def.legend[row:sub(c, c)]
+                if type(entry) == "table" and entry.guard then
+                    layout.guardCount = layout.guardCount + 1
+                end
             end
         end
     end

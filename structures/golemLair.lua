@@ -27,6 +27,32 @@ registerStructure("GolemLair", {
         "LLLLLMMMLLLLMMMLLLLLLLLLMMMLLLLMMMLLLLLLLLLL",
         "LLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLL",
     },
+    -- The shapes new worlds have(see layouts in world_utils/structures)
+    layouts = {
+        -- A jagged dome with magma in its roof
+        {blueprint = {
+            "              LLLLLLLLLLLLL                 ",
+            "         LLLLLm,,,,,,,L,,,LLLLL             ",
+            "        LL,,,L,,,,,,,,m,,,,LL,LLLL          ",
+            "     LLLL,,,,L,,,,,,,,,,,,,Lm,,,,L          ",
+            "    LL,mL,,,,L,,,,,,,,,,,,,L,,,,,LLL        ",
+            "   LL,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,LL       ",
+            "  LL,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,LL      ",
+            "  L,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,L      ",
+            "LLL,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,LLL    ",
+            "L,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,L    ",
+            "L,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,L    ",
+            "m,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,m    ",
+            "m,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,m    ",
+            "L,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,L... ",
+            "L,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,L....",
+            "L,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,D....",
+            "G,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,D....",
+            "L,,,,,,,,,,,,,,,,,,A,,,,,,,,,,,,,,,,,,,D....",
+            "LLLLLMMMLLLLMMMLLLLLLLLLMMMLLLLMMMLLLLLLLLLL",
+            "LLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLL",
+        }},
+    },
     legend = {
         ["."] = false,
         [","] = false,

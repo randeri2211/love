@@ -10,7 +10,7 @@ local Sound = require "world_utils.sound"
 -- Every type has its own grid of cells along the world: the seed decides if a cell has one and where in the cell,
 -- like tree spots(see world_utils/flora). A chunk being made asks which structures overlap it and writes in its part
 -- of their blueprints, so a structure across several chunks always comes out whole and the same
--- A structure is {def, id, tx, ty(top left tile), w, h, level}, its guards spawn when their chunk is made,
+-- A structure is {def, layout(the def itself or one of its layouts), id, tx, ty(top left tile), w, h, level}, its guards spawn when their chunk is made,
 -- the map remembers how many died(map.structures[id]), when the last one does the structure is cleared for good
 --
 -- A def is registered with:
@@ -19,7 +19,10 @@ local Sound = require "world_utils.sound"
 --   ground = the blueprint row that sits on the surface, maxSlope = how uneven the ground under it may be
 --   blueprint = rows of characters, legend = what each character is:
 --     a block name, false for air(carved out), nothing for keeping what the world has there,
---     {chest = block name}, {glyph = true}, {guard = true}(air with a guard standing in it, {guard = entity} always that one), {ore = true}(def.ore(depth))
+--     {filler = true}(the ground of the biome it stands in), {chest = block name}, {glyph = true}, {guard = true}(air with a guard standing in it, {guard = entity} always that one), {ore = true}(def.ore(depth))
+--   layouts = {{blueprint, ground, maxSlope}...}: other shapes of it with the same legend, each place picks one that fits its
+--     ground(in worlds from STRUCTURE_LAYOUT_VERSION, older ones keep the def's own blueprint). With a find they are all as
+--     wide as the blueprint. mirror = {[character] = the one it turns into}: every layout is also there the other way around
 --   decays = {[character] = chance} blocks of ruins left out, guards = {{entity, weight}} or by biome name,
 --   backWall = {[character] = true} cells with a wall drawn behind them(backWallTile, see Structures.drawBackWalls),
 --   loot = what its chests hold, by the structure's level(see Structures.lootBand), title = its name in messages:
@@ -116,6 +119,8 @@ local function saltOf(index)
 end
 
 
+local place
+
 local function build(def, index, cell)
     -- The structure of one grid cell, false when the cell has none
     local seed, settings = map.seed, map.settings
@@ -123,7 +128,26 @@ local function build(def, index, cell)
     if hash(seed, cell, salt) >= def.chance then
         return false
     end
-    local w, h = #def.blueprint[1], #def.blueprint
+    if def.layouts == nil or (settings.structures or 0) < STRUCTURE_LAYOUT_VERSION then
+        return place(def, def, cell, salt)
+    end
+    -- The layout this place picks, or the next one that fits its ground
+    local first = math.floor(hash(seed, cell, salt + 3) * #def.layouts)
+    for i = 0, #def.layouts - 1 do
+        local found = place(def, def.layouts[(first + i) % #def.layouts + 1], cell, salt)
+        if found then
+            return found
+        end
+    end
+    return false
+end
+
+
+function place(def, layout, cell, salt)
+    -- A structure with this layout in a grid cell, false when it doesnt fit there
+    local seed, settings = map.seed, map.settings
+    local w, h = #layout.blueprint[1], #layout.blueprint
+    local maxSlope = layout.maxSlope or def.maxSlope
     local margin = 4
     local tx = cell * def.cell + margin + math.floor(hash(seed, cell, salt + 1) * math.max(1, def.cell - w - margin * 2))
     if def.find ~= nil then
@@ -145,16 +169,16 @@ local function build(def, index, cell)
         end
         -- Only where the ground is flat enough under it
         for column = tx, tx + w - 1 do
-            if def.maxSlope ~= nil and math.abs(Generator.surfaceRow(column, seed, settings) - ground) > def.maxSlope then
+            if maxSlope ~= nil and math.abs(Generator.surfaceRow(column, seed, settings) - ground) > maxSlope then
                 return false
             end
         end
-        ty = ground - (def.ground - 1)
+        ty = ground - (layout.ground - 1)
     else
         local depth = def.depth[1] + math.floor(hash(seed, cell, salt + 2) * (def.depth[2] - def.depth[1]))
         ty = ground + depth
     end
-    local found = {def = def, id = def.name .. ":" .. cell, tx = tx, ty = ty, w = w, h = h, cell = cell,
+    local found = {def = def, layout = layout, id = def.name .. ":" .. cell, tx = tx, ty = ty, w = w, h = h, cell = cell,
         biome = Biomes.surface(center, seed, settings).name, depth = ty - ground, extra = 0}
     if def.fill ~= nil then
         -- Where the ground is under every column, the fill goes down to it
@@ -209,7 +233,7 @@ function Structures.inArea(tx1, ty1, tx2, ty2)
         return list     -- Worlds made before structures dont get them, their saved chunks were made without
     end
     for index, def in ipairs(STRUCTURE_REGISTRY) do
-        local w = #def.blueprint[1]
+        local w = def.widest
         -- A type newer than the world isnt in it
         local cells = inWorld(def) and math.floor(tx2 / def.cell) or math.floor((tx1 - w) / def.cell) - 1
         for cell = math.floor((tx1 - w) / def.cell), cells do
@@ -227,7 +251,7 @@ local function decayed(found, c, r)
     -- True when the ruin is missing this blueprint cell: by its own chance, or because the block under it in the same
     -- wall is missing, so ruins crumble from the top down instead of leaving bricks floating in the air
     local def = found.def
-    local char = def.blueprint[r]:sub(c, c)
+    local char = found.layout.blueprint[r]:sub(c, c)
     local decay = def.decays and def.decays[char]
     if decay == nil then
         return false
@@ -235,7 +259,7 @@ local function decayed(found, c, r)
     if hash(map.seed, (found.tx + c) * 311 + found.ty + r, 7.7) < decay then
         return true
     end
-    local below = def.blueprint[r + 1]
+    local below = found.layout.blueprint[r + 1]
     return below ~= nil and below:sub(c, c) == char and decayed(found, c, r + 1)
 end
 
@@ -246,7 +270,7 @@ function Structures.cells(found, tx1, ty1, tx2, ty2)
     local cells = {}
     local def = found.def
     for r = math.max(1, ty1 - found.ty + 1), math.min(found.h, ty2 - found.ty + 1) do
-        local row = def.blueprint[r]
+        local row = found.layout.blueprint[r]
         for c = math.max(1, tx1 - found.tx + 1), math.min(found.w, tx2 - found.tx + 1) do
             local char = row:sub(c, c)
             local entry = def.legend[char]
@@ -255,6 +279,8 @@ function Structures.cells(found, tx1, ty1, tx2, ty2)
                 -- Ruins miss some of their blocks, always the same ones
                 if decayed(found, c, r) then
                     entry = false
+                elseif type(entry) == "table" and entry.filler then
+                    entry = BIOME_REGISTRY[found.biome].blocks.filler
                 end
                 table.insert(cells, {tx = tx, ty = ty, entry = entry})
             end
@@ -262,7 +288,7 @@ function Structures.cells(found, tx1, ty1, tx2, ty2)
     end
     -- The fill under it, down to the ground
     if found.fill ~= nil then
-        local bottom = def.blueprint[found.h]
+        local bottom = found.layout.blueprint[found.h]
         for c = math.max(1, tx1 - found.tx + 1), math.min(found.w, tx2 - found.tx + 1) do
             local block = def.fill[bottom:sub(c, c)]
             if block ~= nil then
@@ -322,7 +348,7 @@ end
 function Structures.cellsOf(found, char)
     -- The tiles of a blueprint character, {tx, ty}
     local list = {}
-    for r, row in ipairs(found.def.blueprint) do
+    for r, row in ipairs(found.layout.blueprint) do
         for c = 1, #row do
             if row:sub(c, c) == char then
                 table.insert(list, {tx = found.tx + c - 1, ty = found.ty + r - 1})
@@ -336,7 +362,7 @@ end
 function Structures.doors(found)
     -- The tiles of its {door = true} and {gate = true} cells, {tx, ty}
     local list = {}
-    for r, row in ipairs(found.def.blueprint) do
+    for r, row in ipairs(found.layout.blueprint) do
         for c = 1, #row do
             local entry = found.def.legend[row:sub(c, c)]
             if type(entry) == "table" and (entry.door or entry.gate) then
@@ -394,7 +420,7 @@ function Structures.drawBackWalls(camX, camY)
         local quad = def.backWall ~= nil and BLOCK_TILES[def.backWallTile]
         if quad then
             for r = math.max(1, ty1 - found.ty + 1), math.min(found.h, ty2 - found.ty + 1) do
-                local row = def.blueprint[r]
+                local row = found.layout.blueprint[r]
                 for c = math.max(1, tx1 - found.tx + 1), math.min(found.w, tx2 - found.tx + 1) do
                     if def.backWall[row:sub(c, c)] then
                         love.graphics.draw(TILESHEET, quad, (found.tx + c - 1) * TILE_SIZE, (found.ty + r - 1) * TILE_SIZE, 0, ART_SCREEN, ART_SCREEN)
@@ -592,7 +618,7 @@ function Structures.state(id, found)
     -- What the map remembers about a structure: how many guards it has, how many died, whether it is cleared
     local state = map.structures[id]
     if state == nil and found ~= nil then
-        state = {guards = found.def.guardCount, killed = 0, cleared = false, title = found.def.title, level = Structures.level(found)}
+        state = {guards = found.layout.guardCount, killed = 0, cleared = false, title = found.def.title, level = Structures.level(found)}
         map.structures[id] = state
     end
     return state

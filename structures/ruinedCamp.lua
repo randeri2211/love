@@ -1,4 +1,4 @@
--- A ruined camp on the surface: broken stone walls, a plank lean-to over a campfire, a wooden chest, three guards
+-- A ruined camp on the surface: broken stone walls, a thatched shelter open at the sides over a campfire, a wooden chest, three guards
 -- The everyday structure, about one every 250 tiles(see world_utils/structures)
 registerStructure("RuinedCamp", {
     title = "ruined camp",
@@ -8,31 +8,107 @@ registerStructure("RuinedCamp", {
     priority = 1,
     ground = 6,         -- The stone floor sits on the surface
     maxSlope = 4,       -- The foundation fills dips under the floor, the air rows clear bumps over it
-    -- # cracked walls(some missing), B the floor, P planks, F campfire, C chest, z a guard, d foundation
+    -- # cracked walls(some missing), B the floor, ^ thatch, | posts, w the plank wall behind it, F campfire, C chest, z a
+    -- guard, y one under the roof, k crates, b a bedroll, o bones, d foundation, of the ground around it
+    -- S walls that all still stand, P planks, f and e a campfire and a bedroll in the open, T a torch
     -- . air(clears trees and hills inside), a space keeps what the world has
     blueprint = {
         ".#.............#.",
-        ".#....PPPPPP...#.",
-        "##...P......P..##",
-        "##...P......P..##",
-        "##.zCP.z.F..Pz.##",
+        ".#...^^^^^^^^..#.",
+        "##...|wwwwww|..##",
+        "##...|wwwwww|..##",
+        "##kzC|bywFwo|z.##",
         "BBBBBBBBBBBBBBBBB",
         "ddddddddddddddddd",
         "ddddddddddddddddd",
         "ddddddddddddddddd",
         "ddddddddddddddddd",
     },
+    -- The shapes new worlds have(see layouts in world_utils/structures)
+    layouts = {
+        -- A house of two floors with half its wall gone, the chest upstairs
+        {ground = 12, blueprint = {
+            ".......^^^...........",
+            ".....^^^w^^^.........",
+            "...^^^wwwww^^^.......",
+            "...SwwwwwwwwwS.......",
+            "...Swwwwwwwww........",
+            "...SCkwywwwww........",
+            "...SPPPPPPPww........",
+            "...wwwwwwwwww........",
+            "...wwwwwwwwPP........",
+            ".#.wwwwwwwwww....#...",
+            "##zwwFwwbwwkw..z.##..",
+            "BBBBBBBBBBBBBBBBBBBBB",
+            "ddddddddddddddddddddd",
+            "ddddddddddddddddddddd",
+            "ddddddddddddddddddddd",
+            "ddddddddddddddddddddd",
+        }},
+        -- A lookout on stilts, the chest up in it, and a shelter next to it
+        {ground = 14, blueprint = {
+            "...^^^^^................",
+            "..^^^^^^^...............",
+            "...|...|................",
+            "...|...|................",
+            "...|Cz.|................",
+            "..PPPPPPP...............",
+            "...|...|................",
+            "...|...|.PP.............",
+            "...|...|..|......^^^....",
+            "...|...|..|.....^^^^^^..",
+            "...|...|..|PP...|ww^^^^.",
+            ".#.|...|..|.|...|www^^^#",
+            "##.|k.k|z.|.|f..|bywo^##",
+            "BBBBBBBBBBBBBBBBBBBBBBBB",
+            "dddddddddddddddddddddddd",
+            "dddddddddddddddddddddddd",
+            "dddddddddddddddddddddddd",
+            "dddddddddddddddddddddddd",
+        }},
+        -- What is left of a tower, a hole in the floor leads down to the cellar with the chest
+        {ground = 7, blueprint = {
+            "................#...#....",
+            ".#..............SwwwS....",
+            ".#..............Swwww....",
+            ".##....^^^^^^...SwwwS....",
+            ".##....|..|.....wwwwS#...",
+            "###.z..|fe|.....wywkS##..",
+            "BBBBBBBBBBB..BBBBBBBBBBBB",
+            "ddddddBwwwwwwwwwwwwBddddd",
+            "ddddddBwwwwwwwwwwwwBddddd",
+            "ddddddBwwwwPwwwwwwwBddddd",
+            "ddddddBCkwwwwwTywowBddddd",
+            "ddddddBBBBBBBBBBBBBBddddd",
+            "ddddddddddddddddddddddddd",
+        }},
+    },
+    mirror = {},
     legend = {
         ["."] = false,
         ["#"] = "CrackedStoneBricks",
         ["B"] = "StoneBricks",
+        ["^"] = "CampThatch",
+        ["|"] = "CampPost",
+        ["w"] = false,
+        ["S"] = "CrackedStoneBricks",
         ["P"] = "Planks",
+        ["f"] = "Campfire",
+        ["e"] = "CampBedroll",
+        ["T"] = "Torch",
+        ["k"] = "CampCrates",
+        ["b"] = "CampBedroll",
+        ["o"] = "CampBones",
         ["F"] = "Campfire",
         ["C"] = {chest = "WoodenChest"},
         ["z"] = {guard = true},
-        ["d"] = "Dirt",
+        ["y"] = {guard = true},
+        ["d"] = {filler = true},
     },
-    decays = {["#"] = 0.35, ["P"] = 0.15},
+    decays = {["#"] = 0.35, ["^"] = 0.12},
+    backWall = {["w"] = true, ["b"] = true, ["y"] = true, ["F"] = true, ["o"] = true, ["C"] = true,
+        ["k"] = true, ["T"] = true},
+    backWallTile = "planks",
     -- Zombies of the biome or skeleton archers
     guards = {
         default = {{"Zombie", 3}, {"SkeletonArcher", 2}},

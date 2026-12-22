@@ -35,7 +35,7 @@ StormElemental.arena, StormElemental.leash = STORM_ARENA, STORM_LEASH
 StormElemental.ringTime, StormElemental.runeTime = 0.35, 0.15
 StormElemental.leaveText = "The Storm Elemental is gone with the wind"
 
--- Frames from creatures/stormElemental.png(tools/partart/stormArt.py makes it), facing right
+-- Frames from creatures/stormElemental.png(tools/partart/creatureArt.py makes it), facing right
 local SHEET_CELL = {64, 64}
 local FRAMES = {hoverA = 1, hoverB = 2, cast = 3, dash = 4, stunned = 5}
 local sheet, quad = nil, nil

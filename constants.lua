@@ -806,8 +806,10 @@ CRAFT_TIERS = {"Basic", "Copper", "Iron", "Gold", "Arcanite"}  -- Recipe tiers i
 BIOMES_VERSION = 2      -- Saved with new worlds, a biome with a higher version isnt in a world(2 has the marsh), so the biomes
                         -- of older worlds stay where they are(see world_utils/biomes)
 FLORA_VERSION = 1       -- Saved with new worlds, worlds without it grow no trees or plants so their saved chunks still match
-STRUCTURES_VERSION = 7  -- The same for structures(see world_utils/structures), 2 has the unicorn lairs, 3 the golem lairs,
-                        -- 4 the phoenix fortresses, 5 the toad hollows, 6 the castles, 7 keeps the late ones away from the start
+STRUCTURES_VERSION = 8  -- The same for structures(see world_utils/structures), 2 has the unicorn lairs, 3 the golem lairs,
+                        -- 4 the phoenix fortresses, 5 the toad hollows, 6 the castles, 7 keeps the late ones away from the start,
+                        -- 8 has several layouts of them
+STRUCTURE_LAYOUT_VERSION = 8    -- Worlds from this version on pick from a structure's layouts, older ones keep its blueprint
 STRUCTURE_AWAY_VERSION = 7      -- Worlds from this version on keep them away(CASTLE_AWAY, FORTRESS_AWAY, TOAD_HOLLOW_AWAY)
 CAVES_VERSION = 1       -- The same for the cave network(see world_utils/caveNetwork), older worlds keep their noise caves
 STRUCTURE_SPAWN_CLEAR = 60      -- Tiles around where the world starts that never have a structure
@@ -836,6 +838,11 @@ BOG_COVER = 0.75
 FIREFLY_CHANCE = 0.12            -- How many reeds have fireflies over them at night
 FIREFLY_LIGHT = {0.45, 0.5, 0.15}
 NEST_CHANCE = 0.3               -- How many pines have a bird's nest
+SLIME_LIGHT = {0.12, 0.3, 0.1}      -- Slime on the floor and ceiling of a pit, faint
+SLIME_SHROOM_LIGHT = {0.35, 0.7, 0.3}
+TOWER_WINDOW_LIGHT = {0.45, 0.52, 0.65}
+TOWER_CRYSTAL_LIGHT = {0.6, 0.4, 0.9}
+LAIR_MOON_LIGHT = {0.85, 0.75, 1}
 CAMPFIRE_LIGHT = {0.95, 0.6, 0.3}
 STRUCTURE_WALL_SHADE = 0.45     -- How dark the walls inside buildings are drawn(cave walls are WALL_SHADE)
 TREE_CELL = 8           -- Columns per tree spot, each spot has at most one tree so canopies never touch

@@ -44,7 +44,7 @@ local TRINKETS = {
         recipes = {{station = "WoodworkingStation", tier = 1, category = "Trinkets",
             inputs = {{item = "Cactus", count = 6}, {item = "Bone", count = 2}}}},
         effect = {on = {hurt = {{thorns = 0.5}}}, text = {"Deals back 50% of the damage", "you take to whoever did it"}}},
-    -- One more cast at once(see magic/playerCasting), a placeholder until where it comes from is decided
+    -- One more cast at once(see magic/playerCasting), a rare find in high level mage towers and the phoenix fortress
     {name = "TwinSigil", displayName = "Twin Sigil", tint = {1, 0.75, 0.4, 1},
         effect = {castSlots = 1, text = {"Cast one more spell at once"}}},
     -- Shows the ley lines(see world_utils/leyLines), for finding where a mana network can tap one

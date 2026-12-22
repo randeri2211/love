@@ -32,6 +32,36 @@ local BLOCKS = {
     -- A crystal on the wall behind, it lights a room and holds on by itself
     {name = "LairCrystal", tile = "lairCrystal", threshold = math.huge, hp = 1, noItem = true, solid = false, held = true,
         light = LAIR_ICE_LIGHT},
+    -- Walk-through pieces that dress up the early structures(tools/partart/structureArt.py draws them). A placed block
+    -- takes their place, the ones that arent on a wall behind fall off with what holds them
+    {name = "CampThatch", tile = "campThatch", threshold = 5, hp = 15, sound = "Wood", drop = "PlantFiber"},
+    {name = "CampPost", tile = "campPost", decor = true},
+    {name = "CampBedroll", tile = "campBedroll", decor = true},
+    {name = "CampCrates", tile = "campCrates", decor = true},
+    {name = "CampBones", tile = "campBones", decor = true},
+    {name = "SlimeDrip", tile = "slimeDrip", decor = true, light = SLIME_LIGHT},
+    {name = "SlimePuddle", tile = "slimePuddle", decor = true, light = SLIME_LIGHT},
+    {name = "SlimeShroom", tile = "slimeShroom", decor = true, light = SLIME_SHROOM_LIGHT},
+    {name = "MineLintel", tile = "mineLintel", decor = true, held = true},
+    {name = "MinePick", tile = "minePick", decor = true},
+    {name = "TowerRoof", tile = "towerRoof", threshold = 22, hp = 35},
+    {name = "TowerRoofLeft", tile = "towerRoofLeft", threshold = 22, hp = 35, drop = "TowerRoof"},
+    {name = "TowerRoofRight", tile = "towerRoofRight", threshold = 22, hp = 35, drop = "TowerRoof"},
+    {name = "TowerRoofTip", tile = "towerRoofTip", threshold = 22, hp = 35, drop = "TowerRoof"},
+    {name = "TowerFinial", tile = "towerFinial", decor = true, light = TOWER_CRYSTAL_LIGHT},
+    {name = "TowerWindow", tile = "towerWindow", decor = true, held = true, light = TOWER_WINDOW_LIGHT},
+    {name = "TowerShelf", tile = "towerShelf", decor = true, held = true},
+    {name = "TowerDesk", tile = "towerDesk", decor = true},
+    {name = "TowerBanner", tile = "towerBanner", decor = true, held = true},
+    {name = "LairPillar", tile = "lairPillar", decor = true, held = true},
+    {name = "LairPillarTop", tile = "lairPillarTop", decor = true, held = true},
+    {name = "LairPillarBase", tile = "lairPillarBase", decor = true, held = true},
+    {name = "LairMoonlamp", tile = "lairMoonlamp", decor = true, held = true, light = LAIR_MOON_LIGHT},
+    {name = "LairTapestry", tile = "lairTapestry", decor = true, held = true},
+    {name = "LairMoon1", tile = "lairMoon1", decor = true, held = true, light = LAIR_MOON_LIGHT},
+    {name = "LairMoon2", tile = "lairMoon2", decor = true, held = true, light = LAIR_MOON_LIGHT},
+    {name = "LairMoon3", tile = "lairMoon3", decor = true, held = true, light = LAIR_MOON_LIGHT},
+    {name = "LairMoon4", tile = "lairMoon4", decor = true, held = true, light = LAIR_MOON_LIGHT},
 }
 
 
@@ -53,10 +83,17 @@ end
 
 -- One block class per kind, they only differ in their info table
 for i, info in ipairs(BLOCKS) do
+    if info.decor then
+        info.threshold, info.hp, info.noItem, info.solid = math.huge, 1, true, false
+    end
     local class = StructureBlock:new()
     class.info = info
     class.light = info.light
     class.sound = info.sound        -- Stone when it doesnt say(see Block)
+    class.replaceable = info.decor
+    if info.drop ~= nil then
+        class.drop = info.drop
+    end
     if info.noItem then
         class.noItem = true     -- Part of a lair, not something to carry
         class.drop = false

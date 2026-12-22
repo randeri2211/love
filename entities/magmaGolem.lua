@@ -29,7 +29,7 @@ MagmaGolem.arena, MagmaGolem.leash = GOLEM_ARENA, GOLEM_LEASH
 MagmaGolem.ringTime, MagmaGolem.runeTime = 0.35, 0.1      -- Quick circles, its spells have many runes
 MagmaGolem.leaveText = "The Magma Golem sinks back into the rock"
 
--- Frames from creatures/magmaGolem.png(tools/partart/golemArt.py makes it), facing right
+-- Frames from creatures/magmaGolem.png(tools/partart/creatureArt.py makes it), facing right
 local SHEET_CELL = {64, 64}         -- Cell size at the 16 pixel layout, the feet at the bottom middle
 local FRAMES = {idle = 1, walkA = 2, walkB = 3, raise = 4, slam = 5, throw = 6, erupt = 7, cracked = 8}
 local sheet, quad = nil, nil

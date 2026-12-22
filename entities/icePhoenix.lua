@@ -27,7 +27,7 @@ IcePhoenix.arena, IcePhoenix.leash = PHOENIX_ARENA, PHOENIX_LEASH
 IcePhoenix.ringTime, IcePhoenix.runeTime = 0.35, 0.15
 IcePhoenix.leaveText = "The Ice Phoenix flies off into the snow"
 
--- Frames from creatures/icePhoenix.png(tools/partart/phoenixArt.py makes it), facing right
+-- Frames from creatures/icePhoenix.png(tools/partart/creatureArt.py makes it), facing right
 local SHEET_CELL = {64, 64}
 local FRAMES = {flyA = 1, flyB = 2, flyC = 3, dive = 4, cast = 5, egg = 6, eggCracked = 7}
 local FLAP = {"flyA", "flyB", "flyC", "flyB"}

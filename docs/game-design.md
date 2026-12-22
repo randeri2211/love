@@ -225,7 +225,8 @@ This is the same for every block with a screen and slots (arcane table, future s
 - **Aim per spell:** Mouse, or WASD: the movement keys and their diagonals, the way the player faces when none is held.
   A held laser aimed by keys follows the keys. Opens movement spells (recoil jets, jump boosts) without the mouse.
 - **The cast queue:** every input (the cast button, the scroll button, each quick-cast key) runs a cast of its own. A
-  caster has **one cast slot**, more from gear (`castSlots`, the placeholder **Twin Sigil** trinket gives +1).
+  caster has **one cast slot**, more from gear (`castSlots`, the **Twin Sigil** trinket gives +1, a rare
+  find in mage towers of level 6 and up and in the phoenix fortress).
   Starting a cast when every slot is taken **halts the oldest**, which stays halted until its input is let go: with two
   slots, click, then Q, then R halts the click.
 
@@ -594,6 +595,18 @@ structures placed by world generation.
   - **Slime pit** (caves): a cave pocket full of slimes with an ore vein.
   - **Mage tower** (surface): a stone tower with apprentice mages on its floors and a glyph wall at the top, clearing it teaches a rune.
   - **Knights' castle** (plains): zombie knights in pairs and the Knight Lord in his hall, see Bosses.
+- **Dressed-up early structures**: the camp has a thatched shelter open at the sides, a bedroll, crates and bones, and stands on
+  its biome's own ground (`{filler = true}`). The slime pit has slime on the floor and ceiling, glowing mushrooms and an old mine's
+  beams. The mage tower has a pointed slate roof, windows, bookshelves, desks and banners. The unicorn lair has pillars, moon
+  crystals, tapestries and a round window. The pieces are walk-through blocks in `blocks/structureBlock` (`decor = true`), drawn by
+  `tools/partart/structureArt.py`. A blueprint keeps its width when it changes, that decides where it stands in every world. New
+  rows go on top.
+- **Shapes, not boxes**(worlds from structures version 8): a structure can have `layouts`, and each place picks one that fits its
+  ground. Camps are a two-floor house, a lookout on stilts or a ruin with a cellar. Slime pits are a winding shaft, two caverns
+  joined by a mine or a dome with a rock in the middle. Mage towers are a slim tower with a wide top, two towers with a bridge or a
+  stepped keep. Each also comes mirrored. The unicorn, golem, toad and phoenix halls got a vaulted roof over the same floor, so
+  their fights have at least the room they had. Every layout has the guards, chests and glyph walls of the first shape. A test
+  walks all of them(jumps of 4 up and 4 across) and fails when something cant be reached or left.
 - **Late structures stay away from the start** (`away` on the structure, `STRUCTURE_AWAY_VERSION`): the castle at least 600
   tiles, the phoenix fortress and the toad hollow at least 1000. Measured on 40 worlds, the nearest is usually about 770, 1140
   and 1290 tiles away (before, a quarter of worlds had a fortress within 220). Only worlds made with `STRUCTURES_VERSION` 7.
@@ -949,7 +962,7 @@ knowledge.
     of it. Frost on it holds it open up to 2 seconds longer. It resists Fire (80) and is weak to Frost (-50).
 - **Drop:** a part of its set (see Boss drops), the **Magmatic Core** on a first win, 900 XP. Dig cap 36 (arcanite needs
   more than 35), +20 complexity, Fire burns 15% hotter. No enemy carries one, their tool drop would skip the boss.
-- **Placeholder art:** the golem sheet, basalt and magma (`tools/partart/golemArt.py` draws them).
+- **Art:** its sheet comes from `tools/partart/creatureArt.py`, basalt and magma are placeholders (`tools/partart/golemArt.py`).
 
 ### After the golem: the Storm Elemental (Done)
 (`entities/stormElemental`, `blocks/stormAltar`, `world_utils/weather`)
@@ -967,7 +980,7 @@ Arcanite opens two bosses side by side, for the player to pick from: this one, a
   - **Bolts:** a cast circle, then a fan of three lightning bullets, they jump on between players standing close.
   - **Dash:** it pulls back along a glowing line, then rushes down it and leaves sparks that hurt for 2 seconds.
 - **Drop:** 1400 XP, the rune and a part of its set (see Boss drops).
-- **Placeholder art:** its sheet and the rod (`tools/partart/stormArt.py`). An Arcanite Stone is plain stone with a
+- **Art:** its sheet comes from `tools/partart/creatureArt.py`, the rod is a placeholder (`tools/partart/stormArt.py`). An Arcanite Stone is plain stone with a
   glowing noise pattern over it (`world_utils/arcaniteGlow`), it runs on from one stone into the next.
 
 ### After the golem: the Ice Phoenix (Done)
@@ -989,7 +1002,8 @@ Arcanite opens two bosses side by side, for the player to pick from: this one, a
   - **Rebirth:** out of health it falls as an egg with 260 hp. Break it in 7 seconds, or it hatches in a burst of shards
     with half its health, the next time a quarter, and so on.
 - **Drop:** 1400 XP, the rune and a part of its set (see Boss drops).
-- **Placeholder art:** its sheet, the ice, the crystal, the nest and the egg (`tools/partart/phoenixArt.py`).
+- **Art:** its sheet comes from `tools/partart/creatureArt.py`. The ice, the crystal, the nest and the egg item are placeholders
+  (`tools/partart/phoenixArt.py`).
 
 ### The marsh (Done)
 
@@ -1079,7 +1093,7 @@ hits at once (Split or a second caster), a shot around a corner (Rebound). Three
 
 | Mage | Fights with | Teaches | Its own drop |
 |---|---|---|---|
-| **The Echoist** | Every cast comes again a second later from where it stood | **Repeat** | Twin Sigil (one more cast at once) |
+| **The Echoist** | Every cast comes again a second later from where it stood | **Repeat** | Twin Sigil (one more cast at once, until then only a rare chest find) |
 | **The Trapper** | Fills the hall with circles that wait, and lures you over them | **Trap** | A tome whose shield leaves a trap when it breaks |
 | **The Binder** | Spells that turn into other spells when they hit, using reactions | **OnHit and OnExpire** | A focus that makes reactions stronger |
 

@@ -352,7 +352,7 @@ function Tests.chests()
 
         local parts = {IronCore = true, IronMote = true, GoldMote = true}
         local accessories = {GlassLens = true, Prism = true, EmberFocus = true, LancerFocus = true, ArcaneFocus = true,
-            ScholarsLens = true, StillwaterPendant = true}
+            ScholarsLens = true, StillwaterPendant = true, TwinSigil = true}
         for _, level in ipairs({1, 6}) do
             local _, chests = fillMany(tower, level, N)
             local wrong = 0
@@ -1152,7 +1152,7 @@ function Tests.golem()
     check("a lair is near the start", found ~= nil and math.abs(found.tx) < 2 * GOLEM_LAIR_CELL, found and found.tx)
     check("it is in the deep layer", found.depth >= DEEP_DEPTH + 8)
     check("rows are one width", (function()
-        for i, row in ipairs(found.def.blueprint) do if #row ~= found.w then return false end end
+        for i, row in ipairs(found.layout.blueprint) do if #row ~= found.w then return false end end
         return true
     end)())
     check("a Molten Heart points at it", Structures.pointTo("GolemLair", 0, 0):find("down") ~= nil)
@@ -1161,16 +1161,18 @@ function Tests.golem()
     check("an older world has none", Structures.nearest("GolemLair", 0) == nil)
     map.settings.structures = kept
 
+    -- Its other layouts only add rows on top, so everything is counted from where its first row would be
+    local top = found.ty + found.h - #found.def.blueprint
     -- Stand in it, call it with the altar
     local player = Players.localPlayer
-    local floor = (found.ty + 10) * TILE_SIZE
+    local floor = (top + 10) * TILE_SIZE
     local altarX = (found.tx + 19.5) * TILE_SIZE
     player.body:setPosition(altarX - 5 * TILE_SIZE, floor - PLAYER_HEIGHT / 2 - 1)
     manageHitbox()
     local function blockAt(tx, ty) return map:get(tx + map.center.x + 1, map.center.y + 1 - ty) end
-    local altar, magma = blockAt(found.tx + 19, found.ty + 9), blockAt(found.tx + 5, found.ty + 10)
+    local altar, magma = blockAt(found.tx + 19, top + 9), blockAt(found.tx + 5, top + 10)
     check("the altar and the magma are there", altar and altar.name == "SummoningAltar" and magma and magma.name == "Magma")
-    check("the glyph wall teaches Fire", (blockAt(found.tx, found.ty + 8) or {}).rune == "Fire")
+    check("the glyph wall teaches Fire", (blockAt(found.tx, top + 8) or {}).rune == "Fire")
     local realUi = uihandler
     uihandler = {toast = function() end}
     altar:interact(player)
@@ -1181,7 +1183,7 @@ function Tests.golem()
     local golem = altar:bossHere()
     check("the Molten Heart calls the golem", golem ~= nil and golem.name == "MagmaGolem")
     check("it finds the magma of its lair", #golem:findVents() == 12, #golem:findVents())
-    check("the door is sealed", (blockAt(found.tx + 39, found.ty + 9) or {}).name == "LairSeal")
+    check("the door is sealed", (blockAt(found.tx + 39, top + 9) or {}).name == "LairSeal")
 
     -- Magma burns who stands on it and nobody else
     magma:update(0)
@@ -1436,7 +1438,7 @@ function Tests.toad()
         found = Structures.nearest("ToadHollow", 0)
     end
     check("rows are one width", (function()
-        for i, row in ipairs(found.def.blueprint) do if #row ~= found.w then return false end end
+        for i, row in ipairs(found.layout.blueprint) do if #row ~= found.w then return false end end
         return true
     end)())
     check("a Bug Trap points at it", Structures.pointTo("ToadHollow", 0, 0) ~= nil)
@@ -1444,9 +1446,11 @@ function Tests.toad()
     for i, input in ipairs(ITEM_REGISTRY.BugTrap.recipes[1].inputs) do recipe = recipe or input.item == "ArcaniteBar" end
     check("the trap takes arcanite, so it comes after the golem", recipe)
 
+    -- Its other layouts only add rows on top, so everything is counted from where its first row would be
+    local top = found.ty + found.h - #found.def.blueprint
     -- Call it
     local player = Players.localPlayer
-    local floor, altarX = (found.ty + 16) * TILE_SIZE, (found.tx + 19.5) * TILE_SIZE
+    local floor, altarX = (top + 16) * TILE_SIZE, (found.tx + 19.5) * TILE_SIZE
     local function stand(who, tiles)
         who.body:setPosition(altarX + tiles * TILE_SIZE, floor - who.height / 2 - 1)
         who.body:setLinearVelocity(0, 0)
@@ -1455,16 +1459,17 @@ function Tests.toad()
     stand(player, -6)
     manageHitbox()
     local function blockAt(tx, ty) return map:get(tx + map.center.x + 1, map.center.y + 1 - ty) end
-    local function named(c, r) return (blockAt(found.tx + c, found.ty + r) or {}).name end
+    local function named(c, r) return (blockAt(found.tx + c, top + r) or {}).name end
     check("its blocks are there", named(19, 15) == "SummoningAltar" and named(5, 16) == "Bog" and named(8, 16) == "LairLilyPad" and named(20, 16) == "LairMud")
-    check("the glyph wall teaches Poison", (blockAt(found.tx, found.ty + 14) or {}).rune == "Poison")
+    check("the glyph wall teaches Poison", (blockAt(found.tx, top + 14) or {}).rune == "Poison")
     -- Every ledge of the shaft can be jumped to: at most three rows apart, open over it
     local rows = {}
-    for r = 4, 15 do if named(40, r) == "LairMud" or named(45, r) == "LairMud" then table.insert(rows, r) end end
-    local climb = #rows > 0 and 16 - rows[#rows] <= 3 and rows[1] <= 5
+    local first = 4 - (top - found.ty)
+    for r = first, 15 do if named(40, r) == "LairMud" or named(45, r) == "LairMud" then table.insert(rows, r) end end
+    local climb = #rows > 0 and 16 - rows[#rows] <= 3 and rows[1] <= first + 1
     for i = 2, #rows do climb = climb and rows[i] - rows[i - 1] <= 3 end
     check("the shaft can be climbed", climb, table.concat(rows, " "))
-    local altar = blockAt(found.tx + 19, found.ty + 15)
+    local altar = blockAt(found.tx + 19, top + 15)
     altar:interact(player)
     check("the altar wants its Bug Trap", altar:bossHere() == nil)
     Inventories.add(player.inventory, "BugTrap", 1)
@@ -1554,7 +1559,7 @@ function Tests.toad()
     place(-2)
     stand(player, 7)
     heal()
-    local wallX, wallY = found.tx + 22, found.ty + 14
+    local wallX, wallY = found.tx + 22, top + 14
     local built = {}
     for r = 0, 1 do
         local x, y = wallX + map.center.x + 1, map.center.y + 1 - (wallY + r)
@@ -1609,7 +1614,7 @@ function Tests.toad()
         stand(player, math.sin(t * 0.5) * 14)
         seen[toad.state] = true
         local tx, ty = toad.body:getWorldCenter()
-        out = out or math.abs(tx - altarX) > TOAD_ARENA * TILE_SIZE or toad:floorY() > floor + TILE_SIZE + 4 or ty < (found.ty + 6) * TILE_SIZE
+        out = out or math.abs(tx - altarX) > TOAD_ARENA * TILE_SIZE or toad:floorY() > floor + TILE_SIZE + 4 or ty < (top + 6) * TILE_SIZE
     end)
     check("it leaps, spits and uses its tongue", seen.leap and seen.spit and seen.tongue)
     check("its attacks hurt", hurtBy > 0, hurtBy)
@@ -2017,12 +2022,14 @@ function Tests.phoenix()
     for i, each in ipairs(RECIPE_REGISTRY) do if each.output == "FrozenEgg" then recipe = each end end
     check("the Frozen Egg is made by hand", recipe ~= nil and recipe.station == nil and #recipe.inputs == 3)
 
+    -- Its other layouts only add rows on top, so everything is counted from where its first row would be
+    local top = found.ty + found.h - #found.def.blueprint
     -- The hall: closed until the guards are dead
-    local floor = (found.ty + 13) * TILE_SIZE
+    local floor = (top + 13) * TILE_SIZE
     local altarX = (found.tx + 21.5) * TILE_SIZE
-    local function blockAt(c, r) return map:get(found.tx + c + map.center.x + 1, map.center.y + 1 - (found.ty + r)) end
+    local function blockAt(c, r) return map:get(found.tx + c + map.center.x + 1, map.center.y + 1 - (top + r)) end
     local function near(c, r)
-        player.body:setPosition((found.tx + c + 0.5) * TILE_SIZE, (found.ty + r) * TILE_SIZE)
+        player.body:setPosition((found.tx + c + 0.5) * TILE_SIZE, (top + r) * TILE_SIZE)
         manageHitbox()
     end
     for r = 48, 4, -8 do near(22, r) end
@@ -3820,6 +3827,161 @@ function Tests.enemyLevels()
 end
 
 
+function Tests.structureLooks()
+    section = "structureLooks"
+    -- The pieces that dress the early structures up: nothing in the way, and what they stand on is there
+    local Structures = require "world_utils.structures"
+    initVars()
+    local bad, uneven, floating, stuck, holes, tight = {}, {}, {}, {}, {}, {}
+    local function look(def, layout, label)
+        local rows = layout.blueprint
+        local w, h = #rows[1], #rows
+        local function entryAt(c, r) return rows[r] and def.legend[rows[r]:sub(c, c)] end
+        local function solid(c, r)
+            local char = rows[r] and rows[r]:sub(c, c) or ""
+            local entry = def.legend[char]
+            if entry == nil then     -- What the world has there: rock around a cave, the ground under a surface one
+                return def.where == "cave" or r >= (layout.ground or 1)
+            elseif type(entry) == "table" then
+                return (entry.ore or entry.filler or entry.glyph) and true or false
+            end
+            return entry == "Bog" or (entry and BLOCK_REGISTRY[entry].solid ~= false) or false
+        end
+        for r, row in ipairs(rows) do
+            if #row ~= w then table.insert(uneven, label .. " " .. r) end
+            for c = 1, w do
+                local name = entryAt(c, r)
+                if type(name) == "string" then
+                    local class = BLOCK_REGISTRY[name]
+                    if class == nil or BLOCK_TILES[map:newBlock(name, 1, 1).tile] == nil then table.insert(bad, name) end
+                    -- On the floor: a solid block under it, on the ceiling over it
+                    if class ~= nil and class.replaceable and class.needsSupport and name ~= "CampPost" and not solid(c, name == "SlimeDrip" and r - 1 or r + 1) then
+                        table.insert(floating, label .. " " .. name .. " " .. c .. "," .. r)
+                    end
+                    if name == "Torch" and not (solid(c - 1, r) or solid(c + 1, r) or solid(c, r + 1)) then
+                        table.insert(floating, label .. " Torch " .. c .. "," .. r)
+                    end
+                end
+                if def.boss ~= nil and row:sub(c, c) == "," and c < 40 then
+                    for dr = -1, 1 do for dc = -1, 1 do
+                        if rows[r + dr] and rows[r + dr]:sub(c + dc, c + dc) == " " then table.insert(holes, label .. " " .. c .. "," .. r) end
+                    end end
+                end
+            end
+        end
+        -- On foot: walk, fall, or jump at most 4 up and 4 across, two tiles tall
+        local function free(c, r) return c >= 1 and c <= w and not solid(c, r) and not solid(c, r - 1) end
+        local function stands(c, r) return free(c, r) and solid(c, r + 1) end
+        local out, back = {}, {}
+        local function key(c, r) return r * 1000 + c end
+        for r = 1, h do for c = 1, w do
+            if stands(c, r) then
+                -- A jump rises and drifts sideways in any order, then falls
+                local air, seen = {{c, r}}, {[key(c, r)] = true}
+                while #air > 0 do
+                    local at = table.remove(air)
+                    local fall = at[2]
+                    while fall < h and free(at[1], fall + 1) do fall = fall + 1 end
+                    if at[1] ~= c and stands(at[1], fall) then
+                        local a, b = key(c, r), key(at[1], fall)
+                        out[a], back[b] = out[a] or {}, back[b] or {}
+                        table.insert(out[a], b)
+                        table.insert(back[b], a)
+                    end
+                    for i, step in ipairs({{0, -1}, {-1, 0}, {1, 0}}) do
+                        local x, y = at[1] + step[1], at[2] + step[2]
+                        if math.abs(x - c) <= 4 and r - y <= 4 and not seen[key(x, y)] and free(x, y) then
+                            seen[key(x, y)] = true
+                            table.insert(air, {x, y})
+                        end
+                    end
+                end
+            end
+        end end
+        local function spread(links)
+            local seen, queue = {}, {}
+            for r = 1, h do for i, c in ipairs({1, w}) do
+                if stands(c, r) and (def.where == "cave" or r <= layout.ground) then seen[key(c, r)] = true table.insert(queue, key(c, r)) end
+            end end
+            for r = 1, layout.ground or 0 do for c = 1, w do      -- A shaft is walked into from above
+                if stands(c, r) and def.where == "surface" and rows[r]:sub(c, c) == "." and not seen[key(c, r)] then seen[key(c, r)] = true table.insert(queue, key(c, r)) end
+            end end
+            if def.name == "ToadHollow" then for r = 1, h do if stands(42, r) then seen[key(42, r)] = true table.insert(queue, key(42, r)) break end end end
+            if #queue == 0 then      -- A pocket closed off by the rock is dug into: from its middle
+                for r = 1, h do for c = math.floor(w / 2) - 3, math.floor(w / 2) + 3 do
+                    if stands(c, r) then seen[key(c, r)] = true table.insert(queue, key(c, r)) end
+                end end
+            end
+            while #queue > 0 do
+                for i, next in ipairs(links[table.remove(queue)] or {}) do
+                    if not seen[next] then seen[next] = true table.insert(queue, next) end
+                end
+            end
+            return seen
+        end
+        local there, home = spread(out), spread(back)
+        for r = 1, h do for c = 1, w do
+            local entry = entryAt(c, r)
+            if type(entry) == "table" and (entry.chest or entry.glyph or entry.guard or entry.altar) then
+                local ok = false
+                for dr = -1, 2 do for dc = -2, 2 do ok = ok or (there[key(c + dc, r + dr)] and home[key(c + dc, r + dr)]) end end
+                if not ok then table.insert(stuck, label .. " " .. rows[r]:sub(c, c) .. " " .. c .. "," .. r) end
+            end
+        end end
+        if def.boss ~= nil and layout ~= def and def.find ~= nil or def.name == "GolemLair" then
+            for r, row in ipairs(def.blueprint) do for c = 1, w do
+                local lower = r + h - #def.blueprint
+                if row:sub(c, c) == "," and c < 40 and solid(c, lower) then table.insert(tight, label .. " " .. c .. "," .. lower) end
+            end end
+        end
+    end
+    for i, def in ipairs(STRUCTURE_REGISTRY) do
+        look(def, def, def.name)
+        for j, layout in ipairs(def.layouts or {}) do
+            look(def, layout, def.name .. " " .. j)
+            local function chests(rows)
+                local n = 0
+                for r, row in ipairs(rows) do for c = 1, #row do
+                    local entry = def.legend[row:sub(c, c)]
+                    if type(entry) == "table" and (entry.chest or entry.glyph or entry.altar) then n = n + 1 end
+                end end
+                return n
+            end
+            check(def.name .. " " .. j .. " has the guards and rewards of its first shape", layout.guardCount == def.guardCount and chests(layout.blueprint) == chests(def.blueprint), layout.guardCount .. " guards")
+            if def.find ~= nil then check(def.name .. "'s layouts are as wide as it", #layout.blueprint[1] == #def.blueprint[1]) end
+        end
+    end
+    check("every blueprint block has its art", #bad == 0, table.concat(bad, " "))
+    check("every blueprint is a rectangle", #uneven == 0, table.concat(uneven, ", "))
+    check("nothing in them floats", #floating == 0, table.concat(floating, ", "))
+    check("everything in them can be walked to and left again", #stuck == 0, table.concat(stuck, ", "))
+    check("no hall has a hole in its walls", #holes == 0, table.concat(holes, ", "))
+    check("a boss hall never has less room than its first shape", #tight == 0, table.concat(tight, ", "))
+
+    -- The ground under a camp is the one around it
+    local camp
+    for i, def in ipairs(STRUCTURE_REGISTRY) do if def.name == "RuinedCamp" then camp = def end end
+    local function under(biome)
+        local found = {def = camp, layout = camp, id = "Camp:1", tx = 0, ty = 0, w = 17, h = 10, cell = 1, biome = biome, depth = 0, extra = 0}
+        return Structures.cells(found, 3, 7, 3, 7)[1].entry
+    end
+    check("a desert camp stands on sand", under("Desert") == "Sand")
+    check("a plains camp on dirt", under("Plains") == "Dirt")
+
+    -- A crate falls away with the floor under it, a block can be put where a shelf hangs
+    map:emptyMap()
+    for x = 49, 51 do for y = 50, 52 do map:set(x, y, nil) end end
+    map:set(50, 50, map:newBlock("StoneBricks", 50, 50))
+    map:set(50, 51, map:newBlock("CampCrates", 50, 51))
+    map:get(50, 50):breakApart()
+    check("a crate falls with its floor", map:get(50, 51) == nil)
+    check("roof edges drop roof slates, thatch its straw", map:newBlock("TowerRoofLeft", 1, 1):dropItem() == "TowerRoof"
+        and map:newBlock("CampThatch", 1, 1):dropItem() == "PlantFiber" and map:newBlock("CampPost", 1, 1):dropItem() == nil)
+    check("shelves make way for blocks", BLOCK_REGISTRY.TowerShelf.replaceable == true)
+    initVars()
+end
+
+
 function Tests.structuresAway()
     section = "structuresAway"
     -- The late structures stay away from the start in new worlds, an older world keeps them where they were
@@ -4364,7 +4526,7 @@ function Tests.perks()
         player.statuses, player.graceUntil = nil, nil
     end
 
-    -- Every trinket can be had: made, in a chest or dropped. The Twin Sigil waits for its place
+    -- Every trinket can be had: made, in a chest or dropped.
     local sources = {}
     for i, def in ipairs(STRUCTURE_REGISTRY) do
         for j, band in ipairs(def.loot or {}) do
@@ -4375,7 +4537,7 @@ function Tests.perks()
     end
     local nowhere, plain = {}, {}
     for name, item in pairs(ITEM_REGISTRY) do
-        if item.trinket and name ~= "TwinSigil" and not sources[name] and #(item.recipes or {}) == 0 then table.insert(nowhere, name) end
+        if item.trinket and not sources[name] and #(item.recipes or {}) == 0 then table.insert(nowhere, name) end
         if item.trinket and #(item.effect.text or {}) == 0 then table.insert(plain, name) end
     end
     check("every trinket comes from somewhere", #nowhere == 0, table.concat(nowhere, " "))
@@ -4919,7 +5081,7 @@ end
 
 
 function Tests.run()
-    for _, name in ipairs({"registry", "chests", "drops", "sets", "accessories", "offHand", "rods", "events", "echo", "poses", "origins", "toolLook", "graph", "shiftClick", "enemyArmor", "enemyTools", "golem", "storm", "bossLoot", "castle", "phoenix", "marsh", "toad", "perks", "towerGlyphs", "guides", "reactions", "speedups", "players", "anchors", "foes", "credit", "actors", "sides", "networks", "commands", "smoothing", "multiplayerMenu", "network", "spellGhosts", "spellLook", "ownState", "screens", "windups", "chat", "session", "enemyLevels", "dayAndNight", "explored", "rootedFlora", "structuresAway", "sounds", "portForward", "server", "saves"}) do
+    for _, name in ipairs({"registry", "chests", "drops", "sets", "accessories", "offHand", "rods", "events", "echo", "poses", "origins", "toolLook", "graph", "shiftClick", "enemyArmor", "enemyTools", "golem", "storm", "bossLoot", "castle", "phoenix", "marsh", "toad", "perks", "towerGlyphs", "guides", "reactions", "speedups", "players", "anchors", "foes", "credit", "actors", "sides", "networks", "commands", "smoothing", "multiplayerMenu", "network", "spellGhosts", "spellLook", "ownState", "screens", "windups", "chat", "session", "enemyLevels", "dayAndNight", "explored", "rootedFlora", "structuresAway", "structureLooks", "sounds", "portForward", "server", "saves"}) do
         local ok, err = pcall(Tests[name])
         if not ok then
             table.insert(failed, name .. ": crashed: " .. tostring(err))
