@@ -18,7 +18,7 @@ local Popups = require "world_utils.popups"
 --   ground = the blueprint row that sits on the surface, maxSlope = how uneven the ground under it may be
 --   blueprint = rows of characters, legend = what each character is:
 --     a block name, false for air(carved out), nothing for keeping what the world has there,
---     {chest = block name}, {glyph = true}, {guard = true}(air with a guard standing in it), {ore = true}(def.ore(depth))
+--     {chest = block name}, {glyph = true}, {guard = true}(air with a guard standing in it, {guard = entity} always that one), {ore = true}(def.ore(depth))
 --   decays = {[character] = chance} blocks of ruins left out, guards = {{entity, weight}} or by biome name,
 --   backWall = {[character] = true} cells with a wall drawn behind them(backWallTile, see Structures.drawBackWalls),
 --   loot = what its chests hold, by the structure's level(see Structures.lootBand), title = its name in messages:
@@ -36,6 +36,7 @@ local Popups = require "world_utils.popups"
 --     closes while the boss is fought(see blocks/lairSeal)
 --     {gate = true} cells are doors too, closed by a Lair Gate until every guard is dead(see blocks/lairGate). In a
 --     structure with a boss the guards only open the gate, the boss is what clears it
+--     {throne = true}: a boss that isnt summoned, it waits there until a player comes in(see blocks/throne)
 --   minLevel = its guards and loot are never of a lower level than this
 --   fill = {[character] = block name}: under a column whose bottom blueprint cell is that character, the block fills
 --     down to the ground, so it never stands over a slope with air under it(found.fill = the ground row per column,

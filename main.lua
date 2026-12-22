@@ -42,6 +42,7 @@ local StateSync = require "network.stateSync"
 local ScreenSync = require "network.screenSync"
 local WeatherSync = require "network.weatherSync"
 local Session = require "network.session"
+local PortForward = require "network.portForward"
 local Chat = require "ui.chat"
 local Server = require "network.server"
 MultiplayerMenu.start = Session.start       -- Host and Join on the multiplayer screen start the game(see network/session)
@@ -159,7 +160,13 @@ local function drawNetStatus()
     if game_state == IN_WORLD_STATE and #Net.roster > 0 and love.keyboard.isDown(PLAYER_LIST_KEY)
         and not Slab.IsAnyInputFocused() then
         local lineH = PixelFont.height(3) + 12
-        local boxW, boxH = 360, 70 + #Net.roster * lineH
+        -- For a host, whether the port is open to the internet and the address friends use(see network/portForward)
+        local noteH = PixelFont.height(2) + 8
+        local noteLines = PortForward.lines
+        local boxW, boxH = 360, 70 + #Net.roster * lineH + (#noteLines > 0 and #noteLines * noteH + 10 or 0)
+        for i, line in ipairs(noteLines) do
+            boxW = math.max(boxW, PixelFont.width(line, 2) + 40)
+        end
         local x, y = w / 2 - boxW / 2, 80
         Theme.panel(x, y, boxW, boxH)
         love.graphics.setColor(Theme.COLORS.gold)
@@ -167,6 +174,10 @@ local function drawNetStatus()
         for i, name in ipairs(Net.roster) do
             love.graphics.setColor(name == Net.name and Theme.COLORS.gold or Theme.COLORS.text)
             PixelFont.print(name .. (i == 1 and "  (host)" or ""), w / 2, y + 60 + (i - 1) * lineH, 3, "center")
+        end
+        love.graphics.setColor(Theme.COLORS.text)
+        for i, line in ipairs(noteLines) do
+            PixelFont.print(line, w / 2, y + 66 + #Net.roster * lineH + (i - 1) * noteH, 2, "center")
         end
     end
     love.graphics.setColor(1, 1, 1, 1)
@@ -178,6 +189,7 @@ function love.quit()
         Server.stop()       -- A dedicated server saves before it lets its players go(see network/server)
     end
     Net.stop()      -- Tells the others this computer left
+    PortForward.finish()    -- Closes the port on the router, if hosting opened it
 end
 
 local function gameStep(dt)
@@ -237,6 +249,7 @@ end
 
 function love.update(dt)
     Net.update()        -- What arrived from the other computers, before the game uses it
+    PortForward.update()    -- Whether the router opened the host's port(see network/portForward)
     if SERVER then
         Server.update(dt)       -- Typed commands and its own saves
     end

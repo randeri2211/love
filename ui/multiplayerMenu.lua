@@ -14,7 +14,7 @@ local MultiplayerMenu = {}
 MultiplayerMenu.request = nil   -- What Host or Join last asked for: {mode, name, world or address, port, maxPlayers}
 
 local NAME_MAX = 16             -- Letters in a player name, it is also their save folder(see playerFolder)
-local FORM_W, FORM_H = 460, 430
+local FORM_W, FORM_H = 460, 460
 local ERROR_COLOR = {1, 0.4, 0.4, 1}
 
 local form = nil                -- What is typed, read from the save folder the first time the screen opens
@@ -26,7 +26,7 @@ MultiplayerMenu.start = nil     -- fn(request) returns ok, problem: starts what 
 
 local function defaults()
     return {name = "Player", mode = "host", world = nil, hostPort = tostring(DEFAULT_PORT),
-        maxPlayers = DEFAULT_MAX_PLAYERS, address = "localhost", joinPort = tostring(DEFAULT_PORT)}
+        forward = true, maxPlayers = DEFAULT_MAX_PLAYERS, address = "localhost", joinPort = tostring(DEFAULT_PORT)}
 end
 
 
@@ -101,7 +101,8 @@ end
 function MultiplayerMenu.requestOf(f)
     -- What Host or Join asks the network layer for
     if f.mode == "host" then
-        return {mode = "host", name = f.name, world = f.world, port = tonumber(f.hostPort), maxPlayers = f.maxPlayers}
+        return {mode = "host", name = f.name, world = f.world, port = tonumber(f.hostPort), maxPlayers = f.maxPlayers,
+            forward = f.forward == true}
     end
     return {mode = "join", name = f.name, address = f.address, port = tonumber(f.joinPort)}
 end
@@ -222,6 +223,9 @@ local function formWindow()
             end
             Slab.Text("Port")
             form.hostPort = input("HostPort", form.hostPort, 120)
+            if Slab.CheckBox(form.forward, "Open the port to the internet(asks your router)") then
+                form.forward = not form.forward
+            end
             Slab.Text("Players")
             for i = 2, MAX_PLAYERS do
                 if i > 2 then

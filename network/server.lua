@@ -1,6 +1,7 @@
 local Net = require "network.net"
 local Players = require "entities.players"
 local Chat = require "ui.chat"
+local PortForward = require "network.portForward"
 
 -- A dedicated server(see docs/multiplayer-network.md, milestone 2 step 3): the game started with --server runs one
 -- world for the players who join, with no player of its own and nothing drawn. Its settings are in server.txt in the
@@ -10,8 +11,8 @@ local Server = {}
 
 Server.SETTINGS_FILE = "server.txt"
 local DEFAULTS = {world = "Server world", port = DEFAULT_PORT, players = MAX_PLAYERS, name = "Server",
-    friendlyFire = false}
-local ORDER = {"world", "port", "players", "name", "friendlyFire"}
+    friendlyFire = false, openPort = true}      -- openPort: ask the router to forward the port(see network/portForward)
+local ORDER = {"world", "port", "players", "name", "friendlyFire", "openPort"}
 local HELP = "Commands: players, say <text>, save, kick <name>, stop"
 
 local settings = nil
@@ -104,6 +105,9 @@ function Server.start()
     game_state = IN_WORLD_STATE
     say(string.format("%s is running on port %d for up to %d players", settings.world, settings.port, settings.players))
     say(HELP)
+    if settings.openPort then
+        PortForward.open(settings.port)
+    end
 
     -- Typed lines come from a thread, reading the console would stop the game while it waits
     console = love.thread.getChannel("serverConsole")

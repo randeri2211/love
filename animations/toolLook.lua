@@ -8,7 +8,7 @@ local ToolLook = {}
 
 ToolLook.SCALE = TILE_SIZE / ToolSprites.PIXELS    -- Screen pixels per sprite pixel, the sprites are 32 to a tile
 
-local sprites = ToolSprites.pack()
+local sprites, sheetH = ToolSprites.pack()
 local sheet = nil       -- The sheet image, loaded the first time a tool is shown
 local icons = {}        -- Icons already drawn, by the parts they show(see drawIcon)
 local quads = {}        -- Sprite quads by name, made the first time an off hand icon is drawn
@@ -73,9 +73,14 @@ function ToolLook.image()
     -- The game's tools.png, with the sprites that are files of their own drawn over it(see ownSprites) and the rods'
     -- core holes cut(see carve)
     if sheet == nil then
-        sheet = artImage(ART_FOLDER .. "tools.png", function(data)
+        sheet = builtArtImage(ART_FOLDER .. "tools.png and tools/", function()
+            local packed = love.image.newImageData(ART_FOLDER .. "tools.png")
+            -- Sprites listed since the sheet was packed have no room on it, their place is under it
+            local data = love.image.newImageData(packed:getWidth(), math.max(packed:getHeight(), sheetH))
+            data:paste(packed, 0, 0, 0, 0, packed:getDimensions())
             ownSprites(data)
             carve(data)
+            return data
         end)
     end
     return sheet

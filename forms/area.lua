@@ -3,6 +3,7 @@ local Players = require "entities.players"
 local SpellLook = require "magic.spellLook"
 
 local Area = Form:new()
+Area.aroundShields = true      -- See Form:hit
 
 function Area:new(caster, params, x, y, dirX, dirY)
     local area = Form:new(caster)

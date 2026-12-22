@@ -180,10 +180,14 @@ function Map:stampStructures(chunk, cx, cy)
                     elseif entry.altar then
                         block = self:newBlock("SummoningAltar", x, y)
                         block.lairId, block.boss, block.summon = found.id, found.def.boss, found.def.summon
+                    elseif entry.throne then
+                        block = self:newBlock("Throne", x, y)
+                        block.lairId, block.boss = found.id, found.def.boss
                     elseif entry.ore then
                         block = self:newBlock(found.def.ore(found.depth), x, y)
                     elseif entry.guard and not state.cleared then
-                        table.insert(self.pendingGuards, {entity = Structures.guardFor(found, cell.tx * 1000 + cell.ty),
+                        table.insert(self.pendingGuards, {entity = type(entry.guard) == "string" and entry.guard
+                            or Structures.guardFor(found, cell.tx * 1000 + cell.ty),
                             tx = cell.tx, ty = cell.ty, id = found.id, level = state.level})
                     end
                 end

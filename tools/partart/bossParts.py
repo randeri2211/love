@@ -27,6 +27,10 @@ BONE = [rgb(c) for c in ("4a4a2a", "8a8a58", "c0c08a", "e2e2b8", "fbfbe6")]
 VENOM = [rgb(c) for c in ("1c3010", "3e7420", "74b832", "b0e65a", "efffc0")]
 ROCK = [rgb(c) for c in ("1c0e0c", "3a1c18", "5a2e26", "7a4438", "a86a56")]
 
+WOOD = [rgb(c) for c in ("2a0e0e", "5e1e1c", "8a302a", "ae4a3c", "d87a62")]
+GOLD = [rgb(c) for c in ("4a2e08", "a06a18", "d89a2c", "f4c854", "fff0b0")]
+STEEL = [rgb(c) for c in ("14161e", "4a5060", "747c90", "a8b0c2", "e8ecf6")]
+
 
 class Grid:
     def __init__(self, w, h):
@@ -192,7 +196,26 @@ def toadbone(g, cy, x1, cores, large):
     g.outline(BONE[0])
 
 
-for name, look in (("ObsidianRod", obsidian), ("FulguriteRod", fulgurite), ("PhoenixFeatherRod", feather), ("ToadboneRod", toadbone)):
+def lancewood(g, cy, x1, cores, large):
+    # A painted lance shaft: red wood with a gold band wound around it, a leather grip and a steel guard at the head
+    g.stroke([(1, cy, 2.8), (x1, cy, 2.4)], WOOD)
+    for x in range(20 if large else 14, int(cores[0]) - 12, 7):
+        g.line([(x, cy + 2), (x + 4, cy - 3)], GOLD[3])
+        g.line([(x + 1, cy + 2), (x + 5, cy - 3)], GOLD[1])
+    for x in range(3, 18 if large else 12, 3):
+        g.line([(x, cy - 2), (x, cy + 2)], WOOD[0])
+    for cx in cores:
+        g.stroke([(cx - .5, cy, 7.4), (cx + .5, cy, 7.4)], STEEL)
+    if large:
+        guard = [(86, cy - 1, 2.6), (92, cy - 9, 2.4), (108, cy - 11.6, 2), (126, cy - 8, .8)]
+    else:
+        guard = [(39, cy - 1, 2.4), (44, cy - 7.4, 2.1), (54, cy - 8.4, 1.8), (62, cy - 5, .8)]
+    g.stroke(guard, STEEL)
+    g.stroke(flip(guard, cy), STEEL)
+    g.outline(STEEL[0])
+
+
+for name, look in (("LancewoodRod", lancewood), ("ObsidianRod", obsidian), ("FulguriteRod", fulgurite), ("PhoenixFeatherRod", feather), ("ToadboneRod", toadbone)):
     g = Grid(64, 22)
     look(g, 11, 50, [52], False)
     g.save(name)
@@ -279,3 +302,12 @@ mote("EmberMote", ("..........", ".....2....", "....22....", "...232.2..", "..23
 mote("StormMote", ("..........", "......3...", ".....32...", "....32....", "...34442..", ".....32...", "....32....", "...3......", "..........", ".........."), SPARK)
 mote("RimeMote", ("..........", "....4.....", "..3.4.3...", "...343....", ".4444444..", "...343....", "..3.4.3...", "....4.....", "..........", ".........."), ICE)
 mote("VenomMote", ("..........", "....3.....", "....3.....", "...232....", "...343....", "..23432...", "..24432...", "...232....", "..........", ".........."), VENOM)
+mote("BannerMote", ("..........", "..33......", "..3224....", "..32222...", "..322224..", "..3222....", "..32......", "..3.......", "..3.......", ".........."), WOOD)
+
+g = ball(GOLD)          # A gold seal with a shield pressed into it
+for y, (a, b) in enumerate(((4, 9), (4, 9), (4, 9), (5, 8), (5, 8), (6, 7))):
+    for x in range(a, b + 1):
+        g.put(x, y + 4, WOOD[3] if x < 7 else WOOD[2])
+g.line([(6.5, 4), (6.5, 9)], GOLD[4])
+g.outline(GOLD[0])
+g.save("OathCore")

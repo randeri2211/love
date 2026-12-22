@@ -24,6 +24,11 @@ local BLOCKS = {
     {name = "LairLilyPad", tile = "lairLilyPad", threshold = math.huge, hp = 1, noItem = true},
     {name = "LairGlowcap", tile = "lairGlowcap", threshold = math.huge, hp = 1, noItem = true, solid = false, held = true,
         light = GLOWCAP_LIGHT},
+    -- The knights' castle, a sconce and a banner on the wall behind
+    {name = "CastleStone", tile = "castleStone", threshold = math.huge, hp = 1, noItem = true},
+    {name = "CastleSconce", tile = "castleSconce", threshold = math.huge, hp = 1, noItem = true, solid = false, held = true,
+        light = CASTLE_LIGHT},
+    {name = "CastleBanner", tile = "castleBanner", threshold = math.huge, hp = 1, noItem = true, solid = false, held = true},
     -- A crystal on the wall behind, it lights a room and holds on by itself
     {name = "LairCrystal", tile = "lairCrystal", threshold = math.huge, hp = 1, noItem = true, solid = false, held = true,
         light = LAIR_ICE_LIGHT},

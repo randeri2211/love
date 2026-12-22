@@ -3,6 +3,7 @@ local MagicCircle = require "magic.magicCircle"
 local SpellLook = require "magic.spellLook"
 
 local Trap = Form:new()
+Trap.aroundShields = true      -- It goes off under them(see Form:hit)
 
 local TRAP_BODY_RADIUS = 6      -- Size of the trap itself, the trigger zone is params.triggerRadius
 local TRAP_GLYPH_RADIUS = 9

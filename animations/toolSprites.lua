@@ -55,6 +55,8 @@ ToolSprites.RODS = {
         thick = {{0, 1.9}, {64, 1.9}}},
     LargeUnicornHornRod = {line = {{0, 7.5}, {64, 7.5}}, thick = {{0, 0.7}, {64, 2.0}}},   -- Spiked foot, wide head
     -- The bosses' rods, their pictures are files of their own(assets/art32/tools, tools/partart/bossParts.py makes them)
+    LancewoodRod = {line = {{0, 5.5}, {32, 5.5}}, thick = {{0, 1.8}, {32, 1.2}}, style = "prongs"},
+    LargeLancewoodRod = {line = {{0, 7.5}, {64, 7.5}}, thick = {{0, 1.6}, {64, 1.4}}},
     ObsidianRod = {line = {{0, 5.5}, {32, 5.5}}, thick = {{0, 1.6}, {32, 1.6}}, style = "prongs"},
     FulguriteRod = {line = {{0, 5.5}, {32, 5.5}}, thick = {{0, 1.2}, {32, 1.2}}, style = "tendrils"},
     PhoenixFeatherRod = {line = {{0, 5.5}, {32, 5.5}}, thick = {{0, 1}, {32, 2}}, style = "tendrils"},
@@ -133,6 +135,10 @@ ToolSprites.LIST = {
     {name = "LargeToadboneRod", kind = "largeRod", look = "toadbone"},
     {name = "VenomCore", kind = "core", look = "venom"},
     {name = "VenomMote", kind = "mote", look = "venom"},
+    {name = "LancewoodRod", kind = "rod", look = "lancewood"},
+    {name = "LargeLancewoodRod", kind = "largeRod", look = "lancewood"},
+    {name = "OathCore", kind = "core", look = "oath"},
+    {name = "BannerMote", kind = "mote", look = "banner"},
 }
 
 

@@ -38,16 +38,15 @@ Players can reach the whole skill tree early, but stronger and easier versions o
 | From | Runes |
 |---|---|
 | Start | Bullet, Damage, Dig |
-| Bosses | Laser (Unicorn), Fire (Magma Golem), Lightning (Storm Elemental), Frost (Ice Phoenix), Poison (Marsh Toad) |
+| Bosses | Laser (Unicorn), Fire (Magma Golem), Lightning (Storm Elemental), Frost (Ice Phoenix), Poison (Marsh Toad), Block (Knight Lord) |
 | Mage towers, any level | Speed, Size, Repel, Recoil, Gravity, Light, Decelerate, Weaken |
-| Mage towers from level 10 | The ones above, and Area, Self, Block, Trap, Pierce, Rebound, Focus, Split, Repeat, OnHit, OnExpire |
+| Mage towers from level 10 | The ones above, and Area, Self, Trap, Pierce, Rebound, Focus, Split, Repeat, OnHit, OnExpire |
 
 - **A tower's wall teaches each reader one rune they dont know** (`Structures.glyphFor`), and shows every player the one it
   has for them. Every tower is worth climbing, exploring both ways or in a group too: 19 towers for all 19, where a random
   rune in each took about 67. Neighbouring towers start from different runes, so two in a row still differ.
 - **A rune's `towerLevel`** is the lowest tower level that teaches it (1 by default, `STRONG_RUNE_LEVEL` for the strong ones).
-- **Planned gates:** Repeat (the Echoist), Trap (the Trapper), OnHit and OnExpire (the Binder), Split (a slime boss), Pierce or
-  Block (the knight castle). Naming the rune on the boss or its lair is enough, towers stop teaching it. Until then high
+- **Planned gates:** Repeat (the Echoist), Trap (the Trapper), OnHit and OnExpire (the Binder), Split (a slime boss). Naming the rune on the boss or its lair is enough, towers stop teaching it. Until then high
   towers do.
 - **Measured:** the last of the 19 comes from a tower around level 50, too far out. The planned gates leave 12 or 13 for the towers.
 
@@ -60,7 +59,8 @@ Players can reach the whole skill tree early, but stronger and easier versions o
 | Boss | Tracing guides |
 |---|---|
 | Unicorn | Laser, Speed, Size, Light, Recoil |
-| Magma Golem | Fire, Area, Block, Gravity, Repel |
+| Knight Lord (optional) | Block |
+| Magma Golem | Fire, Area, Gravity, Repel |
 | Storm Elemental | Lightning, Pierce, Rebound, Repeat, OnHit |
 | Ice Phoenix | Frost, Decelerate, Split, Self, OnExpire |
 | Marsh Toad | Poison, Trap, Weaken, Focus |
@@ -577,7 +577,7 @@ structures placed by world generation.
   - **Ruined camp** (surface): broken walls and a campfire, zombies or skeleton archers around a wooden chest.
   - **Slime pit** (caves): a cave pocket full of slimes with an ore vein.
   - **Mage tower** (surface): a stone tower with apprentice mages on its floors and a glyph wall at the top, clearing it teaches a rune.
-  - **Later: a castle** with zombie knights, a large structure once the system has proven itself.
+  - **Knights' castle** (plains): zombie knights in pairs and the Knight Lord in his hall, see Bosses.
 - **Build order:** 1) XP, levels and enemy levels, 2) slime, bat and skeleton archer in the open world, 3) the structure system
   (blueprints, new blocks, guards and cleared state, chest loot), 4) the camp, slime pit and mage tower.
 
@@ -887,6 +887,30 @@ knowledge.
 - **Not from the unicorn:** the arcanite tier's cap 36 core, it comes from the Magma Golem.
 - **Placeholder art:** the unicorn sheet, the Infusion Table, Lair Stone, the altar and the hay icon.
 
+### An optional boss: the Knight Lord and his castle (Done)
+(`entities/knightLord`, `entities/castleKnights`, `structures/knightCastle`, `blocks/throne`)
+- **Where it fits:** early game, between the unicorn and the golem, in iron and gold gear. A side stop with bonus loot and a
+  glyph: nothing after it needs it. (Mid-game starts after the golem.)
+- **Castle:** in the plains, about one per 900 columns that have them, two floors of unbreakable stone. Three pairs of
+  knights and an archer, never under level 7, and two iron chests with iron, gold, and a chance of gold wand parts, a shield,
+  a focus or a trinket. Only worlds made with `STRUCTURES_VERSION` 6 have it.
+- **Rune:** Block. In worlds with castles mage towers dont teach it.
+- **Shield knight:** its raised shield lets only 15% of a hit from the front through. It turns slowly, and lowers the
+  shield to bash (14 damage) and for 1.2 seconds after. Hit it from behind, from above, around a bash, or with areas, traps
+  and burns, which go around the shield.
+- **Lancer:** stays behind its shield knight and thrusts a lance that stretches to 5.5 tiles, past the shield (13 damage).
+  It stops aiming 0.3 seconds before it comes, and a block stops the lance.
+- **Knight Lord:** sits on his throne until every guard is dead and a player walks up, no summoning. The way in is sealed
+  while he fights, and he sits down again when nobody is left to fight.
+  - **Cleave:** the sword goes up, then hits 4 tiles in front of him (24 damage). His back is safe.
+  - **Wall and rush:** a cast circle, a wall of 4 mana blocks comes up behind his player and he charges (26 damage).
+    Jump over him or break the wall. What stops him leaves him dazed for 1.3 seconds.
+  - **Bolt:** a cast circle, then a big slow bullet along the hall.
+  - **At half health** he calls a shield knight and a lancer, once.
+  - 650 hp. He can only be beaten once per castle, another castle has another lord.
+- **Drop:** 600 XP and a part of his set (see Boss drops), the rune and its tracing guide.
+- **Placeholder art:** `tools/partart/castleArt.py` (lance, greatsword, thrones, his armor, the castle tiles).
+
 ### The second boss: the Magma Golem (elemental) (Done)
 (`entities/magmaGolem`, `structures/golemLair`, `blocks/magmaBlock`; what both bosses share is `entities/boss`)
 - **Rune:** Fire. Only its lair teaches it, mage towers dont any more.
@@ -989,12 +1013,13 @@ The third boss arcanite opens, beside the Storm Elemental and the Ice Phoenix.
 | Boss | Core | Rod (a large one has it twice over) | Mote (wand / staff) |
 |---|---|---|---|
 | Unicorn: beams | Radiant: +15% beam damage, +14 complexity, digs like iron | Unicorn Horn | Radiant: +6 / +12 complexity, -8 / -15% mana cost |
+| Knight Lord: walls and lances | Oath: mana blocks take 3 times as much and last 50% longer, +17 complexity, digs like gold | Lancewood: +10% damage, bullets go through 1 more | Banner: +10 / +18% damage, more knockback |
 | Magma Golem: big hits | Magmatic: burns 15% hotter | Obsidian: +30% damage, +15% cooldown | Ember: +15 / +25% damage, +20 / +35% mana cost |
 | Storm Elemental: fast casting | Storm: lightning jumps to one more | Fulgurite: +15% damage, faster bullets, lightning jumps further | Storm: -35 / -55% cooldown |
 | Ice Phoenix: saving mana | Frozen: frost slows 15% more, 25% longer | Phoenix Feather: +10% damage, -12% mana cost, faster bullets | Rime: -25 / -45% mana cost |
 | Marsh Toad: poison, and a bit of everything | Venom: poison stacks 2 higher | Toadbone: +20% damage, poison lasts 30% longer | Venom: -17 / -30% cooldown, -12 / -23% mana cost |
 
-- Every core but the unicorn's digs arcanite (dig cap 36) and add 20 complexity.
+- Every core but the unicorn's and the Knight Lord's digs arcanite (dig cap 36) and adds 20 complexity.
 - **Art:** a file for each part in `assets/art32/tools` (`tools/partart/bossParts.py`).
 
 ### After the elementals (Proposed, only the reactions are built)

@@ -177,7 +177,12 @@ function Form:hit(entity, x, y, dirX, dirY, pushX, pushY)
         else
             -- The caster goes along as the source(the player's thorns hit back at it, see Player:damage)
             local wasDying = entity.dying ~= nil and entity.dying ~= false
-            entity:damage(amount, self:digReach(), nil, self.player)
+            -- and the way the spell was going, for a shield in front(see ShieldKnight:shielded), none when it goes around
+            local wayX, wayY = pushX or dirX, pushY or dirY
+            if self.aroundShields then
+                wayX, wayY = nil, nil
+            end
+            entity:damage(amount, self:digReach(), nil, self.player, wayX, wayY)
             -- The caster's gear reacts to the hit(see magic/gearEvents), not to hitting what was already dying
             if self.player ~= nil and self.player ~= entity and not wasDying then
                 GearEvents.fire(self.player, "hit", {target = entity, damage = amount})

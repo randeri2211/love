@@ -287,6 +287,43 @@ function Report.bossParts()
 end
 
 
+function Report.castle()
+    title("The castle: seconds to beat a knight and the Knight Lord, a level 7 player")
+    line("%-26s %6s %7s %8s %8s %8s %9s", "Setup", "Hit", "DPS", "Shield", "Lancer", "Lord", "Mana only")
+    local function knightHP(name)
+        local knight = ENTITY_REGISTRY[name]
+        local leveled = {stats = zeroStats()}
+        Levels.setLevel(leveled, CASTLE_LEVEL, knight.build)
+        local gear = {}
+        for i, slot in ipairs(ARMOR_SLOTS) do
+            for itemName, item in pairs(ITEM_REGISTRY) do
+                if item.armor and item.armor.slot == slot.name and item.armor.set == "Iron" then
+                    gear[slot.name] = {item = itemName, count = 1}
+                end
+            end
+        end
+        return creature(knight.hp, leveled.stats, equipment(gear)).hpBar.maxHP
+    end
+    local shield, lancer = knightHP("ShieldKnight"), knightHP("LanceKnight")
+    for i, setup in ipairs({
+        {"Iron wand, Damage", {mainHand = wand("OakRod", "IronCore")}, {"Damage"}},
+        {"Gold wand, Damage x2", {mainHand = wand("OakRod", "GoldCore")}, {"Damage", "Damage"}},
+        {"Gold staff, Damage x3", {mainHand = staff("LargeOakRod", "GoldCore")}, {"Damage", "Damage", "Damage"}},
+    }) do
+        local leveled = {stats = zeroStats()}
+        Levels.setLevel(leveled, 7, {intelligence = 1, wisdom = 1})
+        local c = creature(BASE_HP, leveled.stats, equipment(setup[2]))
+        local n = castNumbers(Spell:new("Bullet", slots(setup[3])), c)
+        local dps = n.hit / n.cycle
+        local kept = n.hit * math.min(1 / n.cycle, c.manaBar.manaRegen / n.mana)
+        line("%-26s %6.1f %7.1f %7.1fs %7.1fs %7.0fs %8.0fs", setup[1], n.hit, dps, shield / dps, lancer / dps, LORD_HP / dps, LORD_HP / kept)
+    end
+    line("A knight's armor isnt in the seconds. A raised shield makes them %.1f times as long", 1 / KNIGHT_SHIELD)
+    line("Hits to kill 100 hp: bash %d, lance %d, the Lord's cleave %d, rush %d", math.ceil(100 / KNIGHT_BASH_DAMAGE),
+        math.ceil(100 / LANCE_DAMAGE), math.ceil(100 / LORD_CLEAVE_DAMAGE), math.ceil(100 / LORD_RUSH_DAMAGE))
+end
+
+
 function Report.golem()
     title("The Magma Golem: seconds to beat it, a level 10 player")
     line("%-34s %6s %7s %9s %9s", "Setup", "Hit", "DPS", "Full mana", "Mana only")
@@ -493,7 +530,7 @@ end
 
 
 function Report.run()
-    for i, part in ipairs({"setups", "enemies", "mages", "golem", "storm", "bossParts", "phoenix", "toad", "levels", "kills", "sustain"}) do
+    for i, part in ipairs({"setups", "enemies", "mages", "castle", "golem", "storm", "bossParts", "phoenix", "toad", "levels", "kills", "sustain"}) do
         local ok, err = pcall(Report[part])
         if not ok then
             print("Balance report: " .. part .. " failed: " .. tostring(err))

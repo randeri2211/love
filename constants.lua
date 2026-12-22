@@ -351,6 +351,57 @@ UNICORN_LEASH = 45                  -- Tiles from its altar the player can go be
 UNICORN_ARENA = 18.5                -- Tiles from its altar it stays within: the left wall, a tile short of the door
 UNICORN_CHARGE_ROOM = 5             -- Tiles ahead it needs to charge
 UNICORN_LIGHT = {0.75, 0.6, 1}
+-- The castle knights(see entities/castleKnights), in the iron armor they wear
+KNIGHT_HP = 45
+LANCER_HP = 35
+KNIGHT_XP = 25
+KNIGHT_SPEED = BASE_MOVE_SPEED * 0.35
+KNIGHT_SIGHT = 14 * TILE_SIZE
+KNIGHT_ALERT = 4                    -- Seconds it goes on after a player it cant see anymore
+KNIGHT_ARMOR_DROP = 0.04            -- Chance of each piece it wore, and its shield
+KNIGHT_TOUCH = 6
+KNIGHT_SHIELD = 0.15                -- Part of a hit that gets past the shield from the front
+KNIGHT_SHIELD_PUSH = 0.3            -- Part of a push it takes behind it
+KNIGHT_TURN_TIME = 0.7              -- Seconds it takes to turn around
+KNIGHT_BASH_RANGE = 2.2 * TILE_SIZE
+KNIGHT_BASH_TELL = 0.6              -- Its shield is down from here until KNIGHT_OPEN_TIME after the bash
+KNIGHT_BASH_TIME = 0.3
+KNIGHT_BASH_SPEED = 5               -- Times its walking speed
+KNIGHT_BASH_DAMAGE = 14
+KNIGHT_OPEN_TIME = 1.2
+KNIGHT_BASH_REST = 1.6              -- Seconds behind the shield before it bashes again
+LANCER_GAP = 1.5 * TILE_SIZE        -- How far behind its shield knight it stays
+LANCER_ALONE = 3.5 * TILE_SIZE      -- And from the player without one
+LANCER_PARTNER_RANGE = 9 * TILE_SIZE
+LANCE_DAMAGE = 13
+LANCE_LENGTH = 2 * TILE_SIZE        -- From the hand to the tip at rest
+LANCE_REACH = 5.5 * TILE_SIZE       -- Stretched out
+LANCE_PITCH = math.rad(25)          -- Most it points up or down
+LANCE_TELL = 0.8
+LANCE_LOCK = 0.3                    -- Seconds before it comes that it stops following
+LANCE_TIME = 0.12                   -- Out, then it stays out for LANCE_HOLD and comes back in LANCE_PULL
+LANCE_HOLD = 0.2
+LANCE_PULL = 0.4
+LANCE_REST = 1.5
+-- The Knight Lord(see entities/knightLord), the castle's optional boss
+LORD_HP = 650
+LORD_XP = 600
+LORD_SPEED = BASE_MOVE_SPEED * 0.5
+LORD_SIZE = 1.5                     -- Times a player
+LORD_TOUCH = 10
+LORD_CLEAVE_DAMAGE = 24
+LORD_CLEAVE_RANGE = 4 * TILE_SIZE
+LORD_RUSH_DAMAGE = 26
+LORD_RUSH_SPEED = 12 * TILE_SIZE
+LORD_WALL_GAP = 4                   -- Tiles behind its player that the wall comes up
+LORD_WALL_HEIGHT = 4                -- Tiles
+LORD_WALL_TIME = 5                  -- Seconds it stands
+LORD_ARENA = 14
+LORD_LEASH = 40
+LORD_WAKE = 11                      -- Tiles from his throne a player can come before he stands up
+CASTLE_LEVEL = 7                    -- His knights are never weaker than this
+CASTLE_LIGHT = {1, 0.75, 0.45}
+
 -- The Magma Golem(see entities/magmaGolem), slow and heavy, its crust blocks most of a hit until it cracks
 GOLEM_HP = 1000
 GOLEM_XP = 900
@@ -726,8 +777,8 @@ CRAFT_TIERS = {"Basic", "Copper", "Iron", "Gold", "Arcanite"}  -- Recipe tiers i
 BIOMES_VERSION = 2      -- Saved with new worlds, a biome with a higher version isnt in a world(2 has the marsh), so the biomes
                         -- of older worlds stay where they are(see world_utils/biomes)
 FLORA_VERSION = 1       -- Saved with new worlds, worlds without it grow no trees or plants so their saved chunks still match
-STRUCTURES_VERSION = 5  -- The same for structures(see world_utils/structures), 2 has the unicorn lairs, 3 the golem lairs,
-                        -- 4 the phoenix fortresses, 5 the toad hollows
+STRUCTURES_VERSION = 6  -- The same for structures(see world_utils/structures), 2 has the unicorn lairs, 3 the golem lairs,
+                        -- 4 the phoenix fortresses, 5 the toad hollows, 6 the castles
 CAVES_VERSION = 1       -- The same for the cave network(see world_utils/caveNetwork), older worlds keep their noise caves
 STRUCTURE_SPAWN_CLEAR = 60      -- Tiles around where the world starts that never have a structure
 STRUCTURE_XP = 20               -- XP for clearing a structure, times its level
@@ -741,6 +792,7 @@ GOLEM_LAIR_CELL = 500           -- Golem lairs are one per this many tiles along
 FORTRESS_CELL = 700             -- Phoenix fortresses are one per this many columns that have tundra(see structures/phoenixFortress)
 LAIR_ICE_LIGHT = {0.7, 0.9, 1}
 TOAD_HOLLOW_CELL = 700          -- Toad hollows are one per this many columns that have marsh(see structures/toadHollow)
+CASTLE_CELL = 900               -- Castles are one per this many columns that have plains(see structures/knightCastle)
 GLOWCAP_LIGHT = {0.95, 1, 0.75}
 -- The marsh(see biomes/marsh, blocks/bogBlock): how much speed and jump a creature in bog keeps, how much of it the bog hides
 BOG_SPEED = 0.5

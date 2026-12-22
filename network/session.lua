@@ -1,5 +1,6 @@
 local Net = require "network.net"
 local Players = require "entities.players"
+local PortForward = require "network.portForward"
 
 -- Starting a multiplayer game(see docs/multiplayer-network.md, milestone 2): what the multiplayer screen asks for
 -- (MultiplayerMenu.request) and the launch options(--host, --join) both come here
@@ -23,6 +24,9 @@ function Session.host(request)
         return false, problem
     end
     game_state = IN_WORLD_STATE
+    if request.forward then
+        PortForward.open(request.port)      -- So friends outside the home network can join(see network/portForward)
+    end
     return true
 end
 

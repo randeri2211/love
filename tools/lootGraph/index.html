@@ -122,11 +122,12 @@ for (const e of D.enemies) {
     if (HIDDEN_ENEMIES.has(e.name)) continue;
     for (const entry of e.loot) addSource(entry.item, {type: "enemy", enemy: e, entry});
 }
-// A boss of a lair is summoned with what the lair takes, one without a lair(the storm) says it itself
+// A boss of a lair is summoned with what the lair takes, one without a lair(the storm) says it itself. One that waits in
+// its lair(the Knight Lord) has no summon
 function addBoss(boss, s) {
     for (const {item, chance} of (boss && boss.choice) || []) {
         addSource(item, {type: "boss", enemy: boss, structure: s, chance});
-        addUse(s.summon, {type: "boss", output: item, structure: s});
+        if (s.summon) addUse(s.summon, {type: "boss", output: item, structure: s});
     }
 }
 for (const s of D.structures) {
@@ -185,7 +186,7 @@ function sourceStage(s) {
             return st;
         }
         case "dig": return digStage(s.hardness);
-        case "boss": return stage[s.structure.summon] ?? Infinity;
+        case "boss": return stage[s.structure.summon ?? "GoldBar"] ?? Infinity;    // Not summoned: met in gold gear
         default: return lootStage(s);
     }
 }
@@ -211,7 +212,7 @@ function parentsOf(name) {
     for (const s of sources[name] || []) {
         if (s.type === "recipe") s.recipe.inputs.forEach(i => list.push(...inputItems(i)));
         if (s.type === "process") list.push(s.process.input);
-        if (s.type === "boss") list.push(s.structure.summon);
+        if (s.type === "boss" && s.structure.summon) list.push(s.structure.summon);
     }
     return list.filter(p => shown.has(p));
 }
@@ -304,7 +305,7 @@ for (const name of shown) {
             if (s.recipe.station) edge(s.recipe.station, name, "station");
         }
         if (s.type === "process") { edge(s.process.input, name, "process"); edge(s.process.station, name, "station"); }
-        if (s.type === "boss") edge(s.structure.summon, name, "boss");
+        if (s.type === "boss" && s.structure.summon) edge(s.structure.summon, name, "boss");
     }
 }
 
@@ -408,7 +409,7 @@ function showPanel(name) {
         if (s.type === "dig") found.push(s.hardness == null ? `Gathered from ${s.block}` : `Dug from ${s.block} (hardness ${s.hardness})`);
         if (s.type === "enemy") found.push(`${s.enemy.name} drops ${amount(s.entry)}${pct(s.entry.chance)}`);
         if (s.type === "chest") found.push(`${s.structure.title} chest${levelText(s.entry.levels)}${s.entry.biomes ? " (" + s.entry.biomes.join(", ") + ")" : ""}: ${amount(s.entry)}${pct(s.entry.chance)}`);
-        if (s.type === "boss") found.push(`${s.enemy.name} drops it${pct(s.chance)}, summoned with ${link(s.structure.summon)}`);
+        if (s.type === "boss") found.push(`${s.enemy.name} drops it${pct(s.chance)}, ${s.structure.summon ? "summoned with " + link(s.structure.summon) : "waits in the " + s.structure.title}`);
     }
     const usedIn = [...new Set((uses[name] || []).filter(u => u.type !== "station").map(u => u.output))];
     const station = [...new Set((uses[name] || []).filter(u => u.type === "station").map(u => u.output))];

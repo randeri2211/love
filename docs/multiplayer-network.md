@@ -12,8 +12,8 @@ This plan connects it.
   a player can join late, and the host is the only one who saves.
 - **Characters live in the host's world.** A joining player gets `saves/<world>/players/<name>`, a new character the
   first time and the same one after (step 11 already saves them there).
-- **Connecting by address.** On a home network, or over the internet with a forwarded port or a VPN tool such as
-  Tailscale. No server of ours to run.
+- **Connecting by address.** On a home network, or over the internet with a forwarded port (the game asks the router
+  itself, see "Opening the port") or a VPN tool such as Tailscale. No server of ours to run.
 - **Milestone 1 is move, fight, build.** Join, see each other, walk, cast, dig and place, enemies and drops in sync,
   tried with launch options.
 - **Milestone 2 is the menu and a dedicated server.** The multiplayer screen hosts and joins for real, and a server
@@ -174,6 +174,25 @@ Each step is committed on its own, with tests, and the game plays as today offli
   away".
 - Tried: a dedicated server with a joiner, `players` and `kick Bo` typed in; the built exe as a server with a second
   built copy joining (a dev copy is refused for its version, as it should be).
+
+### Opening the port
+
+Hosting asks the home router to forward its UDP port with UPnP (network/portForward.lua, portForwardThread.lua,
+upnp.lua), from the checkbox on the host screen or `openPort` in `server.txt`, both on by default. `--host` doesn't ask.
+- The asking takes seconds, so one thread does it, one command at a time. Hosting never waits for it or fails with it.
+- The router keeps the port open for an hour and is asked again every 20 minutes, so a crash doesn't leave it open.
+  A router that only knows permanent forwardings gets one; the next time that port is hosted the game takes it over.
+  Stopping removes it, and closing the game waits up to 3 seconds for that.
+- A forwarding that leads to another computer is never replaced, and one made by hand is used but never removed.
+- When the router's own outside address is a private one (a second router, or a provider sharing one address between
+  homes), forwarding can't work and the host is told so.
+- Only an address inside the home network that answered the search is spoken to, whatever its description says.
+- The chat says how it went without the address, so a stream doesn't show it; the player list and the log have it.
+- A rule made on the router's own page may not be listed over UPnP, the router then only answers "conflict" (718). The
+  host is told a rule exists and that friends can join if it leads to this computer.
+- Tried on one router (Sagemcom F@ST 5670): it is found in well under a second, says its public address, opens port
+  22123, lists it as ours and closes it again; for 22122 it answers 718. Joining from outside still has to be seen
+  working.
 
 ## Milestone 3: screens for joiners
 

@@ -1288,7 +1288,7 @@ function Tests.bossLoot()
     local Players = require "entities.players"
     local Inventories = require "items.inventories"
     local ToolLook = require "animations.toolLook"
-    local names = {"Unicorn", "MagmaGolem", "StormElemental", "IcePhoenix", "MarshToad"}
+    local names = {"Unicorn", "KnightLord", "MagmaGolem", "StormElemental", "IcePhoenix", "MarshToad"}
     initVars()
     local player = Players.localPlayer
     local arcanite = BLOCK_REGISTRY.ArcaniteOre:new(0, 0, TILE_SIZE, TILE_SIZE).damageThreshold
@@ -1306,7 +1306,7 @@ function Tests.bossLoot()
         check(name .. " has a core, both rods and a mote", slots.core and slots.rod and slots.largeRod and slots.mote and #class.lootChoice == 4)
         check(name .. " set builds a wand and a staff", Tools.build("Wand", {slots.rod, slots.core, slots.mote}) ~= nil
             and Tools.build("Staff", {slots.largeRod, slots.core, slots.core, slots.mote}) ~= nil)
-        check(name .. " core digs what it should", (ITEM_REGISTRY[slots.core].part.digCap > arcanite) == (name ~= "Unicorn"))
+        check(name .. " core digs what it should", (ITEM_REGISTRY[slots.core].part.digCap > arcanite) == (name ~= "Unicorn" and name ~= "KnightLord"))
 
         -- The first win gives the core, after that core, rod and mote are as likely
         local boss = setmetatable({}, {__index = class})
@@ -1630,6 +1630,240 @@ function Tests.toad()
     toad:damage(1e6, nil, nil, player)
     check("the hollow is cleared", Structures.isCleared(found.id))
     check("its core on a first win", Inventories.count(player.inventory, "VenomCore") == 1)
+    uihandler = realUi
+    initVars()
+end
+
+
+function Tests.castle()
+    section = "castle"
+    -- The knights' castle, its pairs of knights and the Knight Lord(see structures/knightCastle, entities/castleKnights)
+    local Structures = require "world_utils.structures"
+    local Biomes = require "world_utils.biomes"
+    local Players = require "entities.players"
+    local Bullet = require "forms.bullet"
+    local Form = require "forms.form"
+    initVars()
+    local player = Players.localPlayer
+    local realUi = uihandler
+    uihandler = {toast = function() end}
+    local def
+    for i, each in ipairs(STRUCTURE_REGISTRY) do if each.name == "KnightCastle" then def = each end end
+    check("rows are one width", (function()
+        for i, row in ipairs(def.blueprint) do if #row ~= #def.blueprint[1] then return false end end
+        return true
+    end)())
+    check("its ground row is its last", def.ground == #def.blueprint)
+    check("seven guards", def.guardCount == 7, def.guardCount)
+    local kept, seedKept = map.settings.structures, map.seed
+    map.settings.structures = 5
+    check("an older world has none", Structures.nearest("KnightCastle", 0) == nil and Structures.bossRunes().Block == nil)
+    map.settings.structures = kept
+    check("mage towers dont teach Block with one", Structures.bossRunes().Block == true)
+    local near, plains, worst = 0, true, 0
+    for seed = 1, 6 do
+        map.seed = seed * 7919
+        local found = Structures.nearest("KnightCastle", 0)
+        if found ~= nil then
+            near, worst = near + 1, math.max(worst, math.abs(found.tx))
+            plains = plains and Biomes.surface(found.tx + 32, map.seed, map.settings).name == "Plains"
+        end
+    end
+    print("  castle: " .. near .. " of 6 seeds, the furthest " .. worst .. " tiles away")
+    check("most worlds have one, in the plains", near >= 5 and plains, near)
+    map.seed = seedKept
+    local found = Structures.nearest("KnightCastle", 0)
+    if found == nil then
+        map.seed = 7919
+        found = Structures.nearest("KnightCastle", 0)
+    end
+    check("its knights are strong anywhere", Structures.level(found) >= CASTLE_LEVEL)
+    local real = true
+    for i, band in ipairs(def.loot) do
+        for j, entry in ipairs(band.always) do real = real and ITEM_REGISTRY[entry[1]] ~= nil end
+        for j, pool in ipairs(band.pools) do
+            for k, entry in ipairs(pool) do real = real and ITEM_REGISTRY[entry[1]] ~= nil end
+        end
+    end
+    check("its loot is real items", real)
+
+    local function blockAt(c, r) return map:get(found.tx + c + map.center.x + 1, map.center.y + 1 - (found.ty + r)) end
+    local function stand(c, r)
+        player.body:setPosition((found.tx + c + 0.5) * TILE_SIZE, (found.ty + r + 1) * TILE_SIZE - player.height / 2 - 1)
+        player.body:setLinearVelocity(0, 0)
+        manageHitbox()
+    end
+    for i, c in ipairs({4, 20, 36, 52, 60}) do
+        stand(c, 5)
+        stand(c, 20)
+    end
+    local throne, gate = blockAt(56, 20), blockAt(34, 19)
+    check("throne, gate, glyph and chests are there", throne and throne.name == "Throne" and throne.boss == "KnightLord"
+        and gate and gate.name == "LairGate" and (blockAt(61, 18) or {}).rune == "Block" and (blockAt(3, 6) or {}).name == "IronChest")
+    local loaded = map:blockOfEntry(require("world_utils.map").blockEntry(throne), throne.mx, throne.my)
+    check("a saved throne keeps its lord", loaded.lairId == found.id and loaded.boss == "KnightLord")
+    Structures.spawnGuards()
+    local shields, lances, guards = {}, {}, {}
+    for i, enemy in ipairs(map.enemies.enemies) do
+        if enemy.structureId == found.id then
+            table.insert(guards, enemy)
+            if enemy.name == "ShieldKnight" then table.insert(shields, enemy) end
+            if enemy.name == "LanceKnight" then table.insert(lances, enemy) end
+        end
+    end
+    check("three pairs and an archer", #guards == 7 and #shields == 3 and #lances == 3)
+    check("every lancer has its shield", (function()
+        for i, lancer in ipairs(lances) do if lancer:partner() == nil then return false end end
+        return true
+    end)())
+    check("in full iron with a shield", shields[1].equipment.head and shields[1].equipment.offHand.item == "IronShield")
+
+    -- The shield: from the front it stops most of a hit, not from behind, above, an area, a burn or while it is down
+    local knight = shields[1]
+    knight:face("left")
+    knight.hpBar.maxHP, knight.hpBar.currentHP = 1e6, 1e6
+    local function spellHit(wayX, wayY, around)
+        local before = knight.hpBar.currentHP
+        Form.hit({damageFor = function() return 100 end, digReach = function() return 1 end, player = player, critChance = 0,
+            aroundShields = around}, knight, nil, nil, wayX, wayY)
+        return before - knight.hpBar.currentHP
+    end
+    local realSpells = spells
+    spells = setmetatable({trigger = function() end}, {__index = realSpells})
+    local open = spellHit(-1, 0)
+    check("its shield stops the front", math.abs(spellHit(1, 0) / open - KNIGHT_SHIELD) < 0.01, spellHit(1, 0) / open)
+    check("not from above or an area", spellHit(0.2, 1) == open and spellHit(1, 0, true) == open)
+    knight.state = "open"
+    check("not while it is down", spellHit(1, 0) == open)
+    knight.state = "guard"
+    local before = knight.hpBar.currentHP
+    knight:damage(100, nil, "Fire")
+    check("burns go around it", before - knight.hpBar.currentHP > 50)
+    spells = realSpells
+    check("areas and traps say they go around", require("forms.area").aroundShields and require("forms.trap").aroundShields and not Bullet.aroundShields)
+
+    -- A fight in the corridor with the first pair
+    local pair = {}
+    for i, enemy in ipairs(guards) do
+        local x, y = enemy.body:getWorldCenter()
+        if math.abs(y - (found.ty + 20) * TILE_SIZE) < 2 * TILE_SIZE and x < (found.tx + 20) * TILE_SIZE then table.insert(pair, enemy) end
+    end
+    check("a pair holds the way in", #pair == 2)
+    stand(6, 20)
+    local seen, hurt, longest, behind, steps = {}, 0, 0, 0, 0
+    for step = 1, 60 * 20 do
+        hurt = hurt + player.hpBar.maxHP - player.hpBar.currentHP
+        player.hpBar.currentHP = player.hpBar.maxHP
+        if step % 300 == 0 then      -- Everyone back to where they started
+            stand(5, 20)
+            for i, enemy in ipairs(pair) do
+                enemy.body:setPosition((found.tx + (enemy.name == "ShieldKnight" and 13 or 15)) * TILE_SIZE, enemy.body:getY())
+            end
+        end
+        manageHitbox()
+        p_world:update(1 / 60)
+        player:checkContactDamage(1 / 60)
+        for i, enemy in ipairs(pair) do
+            enemy:update(1 / 60)
+            seen[enemy.state] = true
+            if enemy.reach ~= nil then longest = math.max(longest, enemy:reach()) end
+        end
+        if step > 120 then
+            local a, b = pair[1], pair[2]
+            if a.name == "LanceKnight" then a, b = b, a end
+            local px, ax, bx = player.body:getX(), a.body:getX(), b.body:getX()
+            steps = steps + 1
+            behind = behind + (math.abs(bx - px) > math.abs(ax - px) and 1 or 0)
+        end
+    end
+    check("bash and lance both come", seen.raise and seen.bash and seen.open and seen.aim and seen.thrust and seen.pull)
+    check("the lance stretches", math.abs(longest - LANCE_REACH) < 2, longest)
+    check("the lancer stays behind", behind / steps > 0.8, behind / steps)
+    check("they hurt", hurt > 0, hurt)
+
+    -- A joined computer's copy
+    local copy = ENTITY_REGISTRY.LanceKnight:new(0, 0)
+    pair[1].aim, pair[2].aim = 0.2, 0.2
+    local original = pair[1].name == "LanceKnight" and pair[1] or pair[2]
+    original.state, original.clock = "thrust", 0.25
+    copy:applyNetState(original:netState())
+    check("a copy shows the thrust", copy.state == "thrust" and copy.aim == 0.2 and copy.equipment.head ~= nil)
+    copy:remoteUpdate(1 / 60)
+    copy:applyNetState({knight = {1, {}}})
+    copy:destroy()
+
+    -- He sits until the guards are dead and someone comes in
+    stand(50, 20)
+    throne:update(0)
+    check("he sits while guards live", throne:taken() and Structures.bossOf(found.id) == nil)
+    for i, guard in ipairs(guards) do
+        guard.hpBar.currentHP = 1
+        guard:damage(1e6, nil, nil, player)
+    end
+    check("the guards dont clear it", Structures.guardsLeft(found.id) == 0 and not Structures.isCleared(found.id))
+    for r = 18, 20 do blockAt(34, r):update(0) end
+    check("the gate opens", blockAt(34, 19) == nil)
+    stand(36, 20)
+    throne:update(0)
+    check("not from the door", throne:taken())
+    stand(47, 20)
+    throne:update(0)
+    local lord = Structures.bossOf(found.id)
+    check("he stands up", lord ~= nil and lord.name == "KnightLord" and not throne:taken() and (blockAt(34, 19) or {}).name == "LairSeal")
+    check("his arena is the hall", math.abs(lord.arena - 13) < 0.6, lord.arena)
+    lord.hpBar.maxHP, lord.hpBar.currentHP = 1e6, 1e6
+    local out, wall = 0, 0
+    seen, hurt = {}, 0
+    local function fight(seconds)
+        for step = 1, 60 * seconds do
+            hurt = hurt + player.hpBar.maxHP - player.hpBar.currentHP
+            player.hpBar.currentHP = player.hpBar.maxHP
+            if step % 240 == 0 then stand(step % 480 == 0 and 40 or 50, 20) end
+            manageHitbox()
+            p_world:update(1 / 60)
+            player:checkContactDamage(1 / 60)
+            lord:update(1 / 60)
+            spells:update(1 / 60)
+            seen[lord.state] = true
+            out = math.max(out, math.abs(lord.body:getX() - lord.altarX) / TILE_SIZE)
+            for r = 17, 20 do
+                for c = 35, 60 do
+                    if (blockAt(c, r) or {}).name == "ManaBlock" then wall = math.max(wall, 21 - r) end
+                end
+            end
+        end
+    end
+    fight(40)
+    for try = 1, 5 do
+        if seen.swing and seen.rush and seen.bolt and wall == LORD_WALL_HEIGHT then break end
+        fight(20)
+    end
+    check("he cleaves, walls and rushes, and shoots", seen.swing and seen.rush and seen.bolt)
+    check("his wall stands up from the floor", wall == LORD_WALL_HEIGHT, wall)
+    check("his attacks hurt", hurt > 0, hurt)
+    check("he stays in his hall", out < 13, out)
+    lord.hpBar.currentHP = lord.hpBar.maxHP * 0.4
+    fight(15)
+    check("he calls two knights, once", lord.called and #lord.knights == 2 and seen.call)
+    check("who arent the castle's guards", lord.knights[1].structureId == nil and lord.knights[1].spawned)
+    local shown = ENTITY_REGISTRY.KnightLord:new(0, 0)
+    shown:applyNetState(lord:netState())
+    shown:remoteUpdate(1 / 60)
+    check("a copy of him shows his state", shown.state == lord.state and shown.side == lord.side)
+    shown:destroy()
+
+    -- Leaving puts him back on the throne, and his knights are gone
+    local called = lord.knights[1]
+    lord:leave()
+    check("he sits down again", throne:taken() and called.body:isDestroyed())
+    stand(47, 20)
+    throne:update(0)
+    lord = Structures.bossOf(found.id)
+    lord:damage(1e6, nil, nil, player)
+    check("beating him opens the glyph for good", Structures.isCleared(found.id) and not throne:taken() and player.knowledge.guides.Block)
+    for step = 1, 150 do if not lord.body:isDestroyed() then lord:update(1 / 60) end end
+    throne:update(0)
+    check("he doesnt come back", Structures.bossOf(found.id) == nil and lord.body:isDestroyed())
     uihandler = realUi
     initVars()
 end
@@ -2711,6 +2945,7 @@ function Tests.multiplayerMenu()
     local r = MultiplayerMenu.requestOf(host)
     check("hosting asks for the world, port and players", r.mode == "host" and r.world == "World 2" and r.port == 22122
         and r.maxPlayers == 3 and r.name == "Ada")
+    check("the port is only opened when asked", r.forward == false and MultiplayerMenu.requestOf({mode = "host", forward = true}).forward)
     r = MultiplayerMenu.requestOf(join)
     check("joining asks for the address and port", r.mode == "join" and r.address == "192.168.1.5" and r.port == 22122)
 end
@@ -3470,6 +3705,51 @@ function Tests.session()
 end
 
 
+function Tests.portForward()
+    section = "port forwarding"
+    -- Asking the router to open the port(see network/upnp): what is read from routers and what the host is told. No
+    -- router is asked anything here, the requests themselves can only be tried on a real one
+    local Upnp = require "network.upnp"
+    local PortForward = require "network.portForward"
+    check("home addresses arent on the internet", Upnp.isPrivate("192.168.1.1") and Upnp.isPrivate("10.0.0.1")
+        and Upnp.isPrivate("172.16.0.1") and Upnp.isPrivate("100.64.0.1"))
+    check("internet addresses are", not Upnp.isPrivate("203.0.113.5") and not Upnp.isPrivate("172.32.0.1")
+        and not Upnp.isPrivate("100.128.0.1"))
+    check("a name isnt a home address", not Upnp.isPrivate("router.example"))
+
+    local answer = "HTTP/1.1 200 OK\r\nST: x\r\nLocation: http://192.168.1.1:5000/root.xml\r\n\r\n"
+    check("the router says where its description is", Upnp.location(answer, "192.168.1.1") == "http://192.168.1.1:5000/root.xml")
+    check("a description somewhere else is ignored", Upnp.location(answer, "192.168.1.9") == nil)
+    check("so is one on the internet", Upnp.location("HTTP/1.1 200 OK\r\nLOCATION: http://203.0.113.5/a\r\n", "203.0.113.5") == nil)
+
+    local function described(control)
+        return "<root><serviceList><service><serviceType>urn:schemas-upnp-org:service:Layer3Forwarding:1</serviceType>"
+            .. "<controlURL>/l3</controlURL></service><service><serviceType>urn:schemas-upnp-org:service:WANIPConnection:1"
+            .. "</serviceType><controlURL>" .. control .. "</controlURL></service></serviceList></root>"
+    end
+    local found = Upnp.services(described("/ctl/ip"), "http://192.168.1.1:5000/root.xml")
+    check("only the forwarding service is used", #found == 1 and found[1].control == "http://192.168.1.1:5000/ctl/ip")
+    check("a service on another computer isnt used", #Upnp.services(described("http://203.0.113.5/ctl"), "http://192.168.1.1:5000/root.xml") == 0)
+
+    local message = Upnp.message({type = "urn:x"}, "AddPortMapping", {{"NewProtocol", "UDP"}, {"NewPortMappingDescription", "a<b"}})
+    check("a request holds its fields, made safe", Upnp.value(message, "NewProtocol") == "UDP"
+        and message:find("a&lt;b", 1, true) ~= nil and Upnp.value(message, "NewPortMappingDescription") == "a<b")
+    check("a tag with a type is read", Upnp.value('<errorCode dt="ui4">725</errorCode>', "errorCode") == "725")
+    check("a missing tag is nil", Upnp.value("<a>1</a>", "b") == nil and Upnp.value(nil, "b") == nil)
+
+    local text, lines = PortForward.describe({ok = true, port = 22122, address = "203.0.113.5"})
+    check("the player list shows the address", lines[1]:find("203.0.113.5", 1, true) ~= nil)
+    check("the chat doesnt", text:find("203.0.113.5", 1, true) == nil)
+    text, lines = PortForward.describe({ok = false, port = 22122, reason = "rule", address = "203.0.113.5"})
+    check("a rule made on the router may already work", text:find("friends can join if", 1, true) ~= nil
+        and lines[2]:find("203.0.113.5", 1, true) ~= nil and text:find("203.0.113.5", 1, true) == nil)
+    for i, reason in ipairs({"none", "refused", "taken", "shared"}) do
+        text = PortForward.describe({ok = false, port = 22122, reason = reason, by = "192.168.1.7"})
+        check("a closed port says why: " .. reason, text:find("not open", 1, true) ~= nil and #text > 45)
+    end
+end
+
+
 function Tests.server()
     section = "server"
     -- A dedicated server's settings and console(see network/server)
@@ -3479,6 +3759,7 @@ function Tests.server()
     s = Server.parse("world = Big Cave\nport = 23000\nplayers = 99\n# port = 1\nfriendlyFire = true\nname=\nodd = 3")
     check("settings are read", s.world == "Big Cave" and s.port == 23000 and s.friendlyFire == true)
     check("players stay in range", s.players == MAX_PLAYERS)
+    check("a server opens its port unless told not to", s.openPort == true and Server.parse("openPort = false").openPort == false)
     check("an empty or unknown setting keeps the default", s.name == "Server" and s.odd == nil)
     check("a broken number keeps the default", Server.parse("port = lots").port == DEFAULT_PORT)
     check("an unknown command lists the commands", (Server.command("dance") or ""):find("kick") ~= nil)
@@ -4212,7 +4493,7 @@ end
 
 
 function Tests.run()
-    for _, name in ipairs({"registry", "chests", "drops", "sets", "accessories", "offHand", "rods", "events", "echo", "poses", "origins", "toolLook", "graph", "shiftClick", "enemyArmor", "enemyTools", "golem", "storm", "bossLoot", "phoenix", "marsh", "toad", "perks", "towerGlyphs", "guides", "reactions", "speedups", "players", "anchors", "foes", "credit", "actors", "sides", "networks", "commands", "smoothing", "multiplayerMenu", "network", "spellGhosts", "spellLook", "ownState", "screens", "windups", "chat", "session", "server", "saves"}) do
+    for _, name in ipairs({"registry", "chests", "drops", "sets", "accessories", "offHand", "rods", "events", "echo", "poses", "origins", "toolLook", "graph", "shiftClick", "enemyArmor", "enemyTools", "golem", "storm", "bossLoot", "castle", "phoenix", "marsh", "toad", "perks", "towerGlyphs", "guides", "reactions", "speedups", "players", "anchors", "foes", "credit", "actors", "sides", "networks", "commands", "smoothing", "multiplayerMenu", "network", "spellGhosts", "spellLook", "ownState", "screens", "windups", "chat", "session", "portForward", "server", "saves"}) do
         local ok, err = pcall(Tests[name])
         if not ok then
             table.insert(failed, name .. ": crashed: " .. tostring(err))

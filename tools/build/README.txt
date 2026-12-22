@@ -31,13 +31,21 @@ write spells. Dig is how you mine blocks.
 Playing together
 ----------------
 "Multiplayer" on the main menu: one player hosts one of their worlds, the others join by the host's
-address. On the same home network that is the host's local address (like 192.168.1.20); over the
-internet the host forwards the port (22122 unless changed) on their router, or everyone uses a tool
-like Tailscale. In a shared world, Enter opens chat and holding O shows who is playing.
+address. On the same home network that is the host's local address (like 192.168.1.20).
+
+Over the internet, the game asks the host's router to open the port by itself. The chat says whether
+it worked, and holding O shows the host the address to give friends. If it didn't work, turn on UPnP
+in the router's settings, forward UDP port 22122 (unless changed) to the host's computer by hand, or
+have everyone use a tool like Tailscale. If Windows asks about the firewall, allow the game.
+The port closes again when hosting stops. "Open the port to the internet" on the host screen turns
+this off.
+
+In a shared world, Enter opens chat and holding O shows who is playing.
 
 To keep a world running without playing in it, double-click "Magiam fac Server.bat". It opens a
 console window instead of the game. Its settings are in server.txt in the saves folder below
-(written the first time it runs): the world's name, the port and how many may join. Type in its
+(written the first time it runs): the world's name, the port, how many may join and
+whether to open the port on the router (openPort). Type in its
 window: players (who is on), save, kick <name>, stop. It saves on its own every 5 minutes and when
 it stops, and keeps a log in server.log next to server.txt.
 

@@ -101,6 +101,10 @@ registerItem("MagmaticCore", {displayName = "Magmatic Core", icon = "core", tint
 -- Each set suits a way to play instead of being better than the last: beams, big hits, fast casting, saving mana
 -- Enemies carry none of them
 local BOSS_CORES = {
+    -- The Knight Lord is optional and comes before the golem: his core digs like gold
+    {name = "OathCore", displayName = "Oath Core", tint = {0.95, 0.78, 0.4, 1}, digCap = 31, complexity = 17,
+        spells = {{form = "Block", param = "blockHP", mult = 3}, {form = "Block", param = "lifetime", mult = 1.5}},
+        text = {"Mana blocks take 3 times as much", "Mana blocks last 50% longer"}},
     -- The Unicorn comes before gold, so its core digs what iron does
     {name = "RadiantCore", displayName = "Radiant Core", tint = {1, 0.85, 1, 1}, digCap = 26, complexity = 14,
         spells = {{form = "Laser", param = "damage", mult = 1.15}}, text = {"+15% beam damage"}},
@@ -120,6 +124,11 @@ end
 
 -- trait(power) is what a rod does, twice over on a large one like the woods
 local BOSS_RODS = {
+    -- The shaft of a lance: goes through who it hits
+    {name = "Lancewood", wood = "Lancewood", tint = {0.62, 0.3, 0.26, 1}, trait = function(power)
+        return {damage = 1.1 ^ power}, {{form = "Bullet", param = "pierce", add = power}},
+            {string.format("Bullets go through %d more", power)}
+    end},
     -- Heavy volcanic glass: fewer, bigger hits
     {name = "Obsidian", wood = "Obsidian", tint = {0.42, 0.3, 0.52, 1}, trait = function(power)
         return {damage = 1.3 ^ power, cooldown = 1.15 ^ power}, nil, {}
@@ -151,6 +160,7 @@ for i, rod in ipairs(BOSS_RODS) do
 end
 
 local BOSS_MOTES = {
+    {name = "Banner", tint = {0.85, 0.25, 0.25, 1}, wand = {damage = 1.1, knockback = 0.5}, staff = {damage = 1.18, knockback = 1}},
     {name = "Radiant", tint = {1, 0.85, 1, 1}, wand = {complexity = 6, manaCost = 0.92}, staff = {complexity = 12, manaCost = 0.85}},
     {name = "Ember", tint = {1, 0.5, 0.2, 1}, wand = {damage = 1.15, manaCost = 1.2}, staff = {damage = 1.25, manaCost = 1.35}},
     {name = "Storm", tint = {1, 0.92, 0.4, 1}, wand = {cooldown = 0.65}, staff = {cooldown = 0.45}},
