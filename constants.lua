@@ -806,8 +806,9 @@ CRAFT_TIERS = {"Basic", "Copper", "Iron", "Gold", "Arcanite"}  -- Recipe tiers i
 BIOMES_VERSION = 2      -- Saved with new worlds, a biome with a higher version isnt in a world(2 has the marsh), so the biomes
                         -- of older worlds stay where they are(see world_utils/biomes)
 FLORA_VERSION = 1       -- Saved with new worlds, worlds without it grow no trees or plants so their saved chunks still match
-STRUCTURES_VERSION = 6  -- The same for structures(see world_utils/structures), 2 has the unicorn lairs, 3 the golem lairs,
-                        -- 4 the phoenix fortresses, 5 the toad hollows, 6 the castles
+STRUCTURES_VERSION = 7  -- The same for structures(see world_utils/structures), 2 has the unicorn lairs, 3 the golem lairs,
+                        -- 4 the phoenix fortresses, 5 the toad hollows, 6 the castles, 7 keeps the late ones away from the start
+STRUCTURE_AWAY_VERSION = 7      -- Worlds from this version on keep them away(CASTLE_AWAY, FORTRESS_AWAY, TOAD_HOLLOW_AWAY)
 CAVES_VERSION = 1       -- The same for the cave network(see world_utils/caveNetwork), older worlds keep their noise caves
 STRUCTURE_SPAWN_CLEAR = 60      -- Tiles around where the world starts that never have a structure
 STRUCTURE_XP = 20               -- XP for clearing a structure, times its level
@@ -821,6 +822,11 @@ GOLEM_LAIR_CELL = 500           -- Golem lairs are one per this many tiles along
 FORTRESS_CELL = 700             -- Phoenix fortresses are one per this many columns that have tundra(see structures/phoenixFortress)
 LAIR_ICE_LIGHT = {0.7, 0.9, 1}
 TOAD_HOLLOW_CELL = 700          -- Toad hollows are one per this many columns that have marsh(see structures/toadHollow)
+-- Tiles from the start that never have one of them, a level is LEVEL_DISTANCE tiles: a new player doesnt start beside a
+-- fight for later
+CASTLE_AWAY = 600
+FORTRESS_AWAY = 1000
+TOAD_HOLLOW_AWAY = 1000
 CASTLE_CELL = 900               -- Castles are one per this many columns that have plains(see structures/knightCastle)
 GLOWCAP_LIGHT = {0.95, 1, 0.75}
 -- The marsh(see biomes/marsh, blocks/bogBlock): how much speed and jump a creature in bog keeps, how much of it the bog hides

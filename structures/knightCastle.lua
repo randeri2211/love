@@ -13,6 +13,7 @@ registerStructure("KnightCastle", {
     chance = 1,                 -- Every cell with plains in it has one(see find)
     priority = 2.2,             -- After the lairs, before mage towers and camps
     version = 6,                -- Worlds from before it dont get them
+    away = CASTLE_AWAY,
     ground = 22,                -- Its floor sits on the surface
     minLevel = CASTLE_LEVEL,
     find = function(def, cell, seed, settings)

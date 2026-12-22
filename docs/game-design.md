@@ -594,6 +594,9 @@ structures placed by world generation.
   - **Slime pit** (caves): a cave pocket full of slimes with an ore vein.
   - **Mage tower** (surface): a stone tower with apprentice mages on its floors and a glyph wall at the top, clearing it teaches a rune.
   - **Knights' castle** (plains): zombie knights in pairs and the Knight Lord in his hall, see Bosses.
+- **Late structures stay away from the start** (`away` on the structure, `STRUCTURE_AWAY_VERSION`): the castle at least 600
+  tiles, the phoenix fortress and the toad hollow at least 1000. Measured on 40 worlds, the nearest is usually about 770, 1140
+  and 1290 tiles away (before, a quarter of worlds had a fortress within 220). Only worlds made with `STRUCTURES_VERSION` 7.
 - **Build order:** 1) XP, levels and enemy levels, 2) slime, bat and skeleton archer in the open world, 3) the structure system
   (blueprints, new blocks, guards and cleared state, chest loot), 4) the camp, slime pit and mage tower.
 

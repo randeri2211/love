@@ -39,6 +39,8 @@ local Sound = require "world_utils.sound"
 --     structure with a boss the guards only open the gate, the boss is what clears it
 --     {throne = true}: a boss that isnt summoned, it waits there until a player comes in(see blocks/throne)
 --   minLevel = its guards and loot are never of a lower level than this
+--   away = tiles from where the world starts that never have one, for the ones a new player cant take on(STRUCTURE_SPAWN_CLEAR
+--     for the rest, and for all of them in worlds from before STRUCTURE_AWAY_VERSION)
 --   fill = {[character] = block name}: under a column whose bottom blueprint cell is that character, the block fills
 --     down to the ground, so it never stands over a slope with air under it(found.fill = the ground row per column,
 --     found.extra = how many rows the deepest one goes past the blueprint)
@@ -55,6 +57,15 @@ local function hash(seed, i, salt)
 end
 
 
+local function clearOf(def, settings)
+    -- How many tiles around where the world starts never have this type
+    if def.away ~= nil and settings ~= nil and (settings.structures or 0) >= STRUCTURE_AWAY_VERSION then
+        return math.max(def.away, STRUCTURE_SPAWN_CLEAR)
+    end
+    return STRUCTURE_SPAWN_CLEAR
+end
+
+
 local FLAT_STEP = 6         -- Columns between the spots flattest looks at
 
 function Structures.flattest(def, cell, seed, settings, biome, foot)
@@ -64,9 +75,10 @@ function Structures.flattest(def, cell, seed, settings, biome, foot)
     -- Kept off the cell edges, so a lair is always found by the chunks it overlaps(see inArea)
     local w = #def.blueprint[1]
     local best, bestSlope = nil, math.huge
+    local clear = clearOf(def, settings)
     for tx = cell * def.cell + w, (cell + 1) * def.cell - w * 2, FLAT_STEP do
         local center = tx + math.floor(w / 2)
-        if math.abs(center) >= STRUCTURE_SPAWN_CLEAR and Biomes.surface(center, seed, settings).name == biome then
+        if math.abs(center) >= clear and Biomes.surface(center, seed, settings).name == biome then
             local ground = Generator.surfaceRow(center, seed, settings)
             local slope = 0
             for column = tx + foot[1], tx + foot[2], 4 do
@@ -121,8 +133,8 @@ local function build(def, index, cell)
         end
     end
     local center = tx + math.floor(w / 2)
-    -- Never on top of where the world starts
-    if math.abs(center) < STRUCTURE_SPAWN_CLEAR then
+    -- Never on top of where the world starts, the late ones not near it either
+    if math.abs(center) < clearOf(def, settings) then
         return false
     end
     local ground = Generator.surfaceRow(center, seed, settings)

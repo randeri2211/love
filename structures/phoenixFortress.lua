@@ -13,6 +13,7 @@ registerStructure("PhoenixFortress", {
     chance = 1,                 -- Every cell with tundra in it has one(see find)
     priority = 2.5,             -- After the unicorn's lair, before mage towers and camps
     version = 4,                -- Worlds from before it dont get them
+    away = FORTRESS_AWAY,
     ground = 50,                -- The tower's floor sits on the surface
     minLevel = PHOENIX_GUARD_LEVEL,
     find = function(def, cell, seed, settings)

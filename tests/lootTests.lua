@@ -3820,6 +3820,38 @@ function Tests.enemyLevels()
 end
 
 
+function Tests.structuresAway()
+    section = "structuresAway"
+    -- The late structures stay away from the start in new worlds, an older world keeps them where they were
+    local Structures = require "world_utils.structures"
+    initVars()
+    local keptSeed, keptVersion = map.seed, map.settings.structures
+    local away = {KnightCastle = CASTLE_AWAY, PhoenixFortress = FORTRESS_AWAY, ToadHollow = TOAD_HOLLOW_AWAY}
+    local function count(version)
+        -- How many of them are too close, and how many there are at all
+        map.settings.structures = version
+        local close, all = 0, 0
+        for i = 1, 12 do
+            map.seed = i * 977 + 5
+            for j, found in ipairs(Structures.inArea(-3000, -3000, 3000, 6000)) do
+                local least = away[found.def.name]
+                if least ~= nil then
+                    all = all + 1
+                    close = close + (math.abs(found.tx + math.floor(found.w / 2)) < least and 1 or 0)
+                end
+            end
+        end
+        return close, all
+    end
+    local close, all = count(STRUCTURES_VERSION)
+    check("none of the late structures is near the start", close == 0)
+    check("they are still in the world", all > 12)
+    check("an older world keeps the near ones", count(STRUCTURE_AWAY_VERSION - 1) > 0)
+    map.seed, map.settings.structures = keptSeed, keptVersion
+    initVars()
+end
+
+
 function Tests.rootedFlora()
     section = "rootedFlora"
     -- Every tree and plant stands on ground, none hang over a cave that opens to the surface
@@ -4887,7 +4919,7 @@ end
 
 
 function Tests.run()
-    for _, name in ipairs({"registry", "chests", "drops", "sets", "accessories", "offHand", "rods", "events", "echo", "poses", "origins", "toolLook", "graph", "shiftClick", "enemyArmor", "enemyTools", "golem", "storm", "bossLoot", "castle", "phoenix", "marsh", "toad", "perks", "towerGlyphs", "guides", "reactions", "speedups", "players", "anchors", "foes", "credit", "actors", "sides", "networks", "commands", "smoothing", "multiplayerMenu", "network", "spellGhosts", "spellLook", "ownState", "screens", "windups", "chat", "session", "enemyLevels", "dayAndNight", "explored", "rootedFlora", "sounds", "portForward", "server", "saves"}) do
+    for _, name in ipairs({"registry", "chests", "drops", "sets", "accessories", "offHand", "rods", "events", "echo", "poses", "origins", "toolLook", "graph", "shiftClick", "enemyArmor", "enemyTools", "golem", "storm", "bossLoot", "castle", "phoenix", "marsh", "toad", "perks", "towerGlyphs", "guides", "reactions", "speedups", "players", "anchors", "foes", "credit", "actors", "sides", "networks", "commands", "smoothing", "multiplayerMenu", "network", "spellGhosts", "spellLook", "ownState", "screens", "windups", "chat", "session", "enemyLevels", "dayAndNight", "explored", "rootedFlora", "structuresAway", "sounds", "portForward", "server", "saves"}) do
         local ok, err = pcall(Tests[name])
         if not ok then
             table.insert(failed, name .. ": crashed: " .. tostring(err))

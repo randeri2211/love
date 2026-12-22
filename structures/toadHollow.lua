@@ -11,6 +11,7 @@ registerStructure("ToadHollow", {
     chance = 1,                 -- Every cell with marsh in it has one(see find)
     priority = 2.4,             -- After the other lairs, before mage towers and camps
     version = 5,                -- Worlds from before it dont get them
+    away = TOAD_HOLLOW_AWAY,
     ground = 4,                 -- The top of the shaft, the hall is under it
     find = function(def, cell, seed, settings)
         return Structures.flattest(def, cell, seed, settings, "Marsh", {0, #def.blueprint[1] - 1})
