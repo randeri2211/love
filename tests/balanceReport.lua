@@ -206,6 +206,31 @@ function Report.storm()
 end
 
 
+function Report.phoenix()
+    title("The Ice Phoenix: seconds to beat it, a level 14 player")
+    line("%-34s %6s %7s %9s %9s %9s", "Setup", "Hit", "DPS", "Full mana", "Mana only", "Its egg")
+    for i, setup in ipairs({
+        {"Gold wand, Damage x2", {mainHand = wand("OakRod", "GoldCore")}, {"Damage", "Damage"}},
+        {"Magmatic wand, Damage x2, Fire", {mainHand = wand("OakRod", "MagmaticCore")}, {"Damage", "Damage", "Fire"}},
+        {"Magmatic staff, Damage x3", {mainHand = staff("LargeOakRod", "MagmaticCore")}, {"Damage", "Damage", "Damage"}},
+    }) do
+        local leveled = {stats = zeroStats()}
+        Levels.setLevel(leveled, 14, {intelligence = 1, wisdom = 1})
+        local c = creature(BASE_HP, leveled.stats, equipment(setup[2]))
+        local n = castNumbers(Spell:new("Bullet", slots(setup[3])), c)
+        local rate = 1 / n.cycle
+        local kept = math.min(rate, c.manaBar.manaRegen / n.mana)
+        line("%-34s %6.1f %7.1f %8.0fs %8.0fs %8.1fs", setup[1], n.hit, n.hit * rate, PHOENIX_HP / (n.hit * rate),
+            PHOENIX_HP / (n.hit * kept), PHOENIX_EGG_HP / (n.hit * rate))
+    end
+    line("The egg hatches after %d seconds, then it is back at %d hp, then at %d.", PHOENIX_EGG_TIME,
+        PHOENIX_HP * PHOENIX_REBIRTH, PHOENIX_HP * PHOENIX_REBIRTH ^ 2)
+    line("Its weakness to Fire and a burn arent in the numbers. Hits to kill 100 hp: dive %d", math.ceil(100 / PHOENIX_DIVE_DAMAGE))
+    local shard = Spell:new("Bullet", {"Frost", "Speed", "Damage", false, false, false})
+    line("A shard or icicle hits for %.1f", castNumbers(shard, creature(PHOENIX_HP, zeroStats(), equipment({}))).hit)
+end
+
+
 function Report.golem()
     title("The Magma Golem: seconds to beat it, a level 10 player")
     line("%-34s %6s %7s %9s %9s", "Setup", "Hit", "DPS", "Full mana", "Mana only")
@@ -412,7 +437,7 @@ end
 
 
 function Report.run()
-    for i, part in ipairs({"setups", "enemies", "mages", "golem", "storm", "levels", "kills", "sustain"}) do
+    for i, part in ipairs({"setups", "enemies", "mages", "golem", "storm", "phoenix", "levels", "kills", "sustain"}) do
         local ok, err = pcall(Report[part])
         if not ok then
             print("Balance report: " .. part .. " failed: " .. tostring(err))

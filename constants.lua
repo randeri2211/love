@@ -358,6 +358,21 @@ STORM_LEASH = 55
 STORM_RESIST = {Lightning = 80}
 STORM_LIGHT = {0.85, 0.85, 1}
 STORM_SUMMON_TIME = 5               -- Seconds its altar draws the storm before it comes(see blocks/stormAltar)
+-- The Ice Phoenix(see entities/icePhoenix)
+PHOENIX_HP = 1500
+PHOENIX_XP = 1400
+PHOENIX_SPEED = 9 * TILE_SIZE
+PHOENIX_TOUCH = 10
+PHOENIX_DIVE_DAMAGE = 26
+PHOENIX_EGG_HP = 260                -- What it takes to break its egg
+PHOENIX_EGG_TIME = 7                -- Seconds until the egg hatches
+PHOENIX_REBIRTH = 0.5               -- Part of its health it hatches with, half of that the next time and so on
+PHOENIX_RESIST = {Frost = 80, Fire = -50}
+PHOENIX_HEIGHT = 6.5                -- Tiles over the floor it flies
+PHOENIX_ARENA = 19
+PHOENIX_LEASH = 45
+PHOENIX_GUARD_LEVEL = 10            -- Its fortress's guards are never weaker than this, however near the start it is
+PHOENIX_LIGHT = {0.6, 0.85, 1}
 UNICORN_LOOK = "noble"                -- Which unicorn is drawn: "ley"(silver blue, dark horn) or "noble"(pearl, gold horn)
 MAGE_HP = 24
 MAGE_TOUCH = 4
@@ -661,7 +676,8 @@ CRAFT_TIERS = {"Basic", "Copper", "Iron", "Gold", "Arcanite"}  -- Recipe tiers i
 
 -- Trees and plants(see world_utils/flora)
 FLORA_VERSION = 1       -- Saved with new worlds, worlds without it grow no trees or plants so their saved chunks still match
-STRUCTURES_VERSION = 3  -- The same for structures(see world_utils/structures), 2 has the unicorn lairs, 3 the golem lairs
+STRUCTURES_VERSION = 4  -- The same for structures(see world_utils/structures), 2 has the unicorn lairs, 3 the golem lairs,
+                        -- 4 the phoenix fortresses
 CAVES_VERSION = 1       -- The same for the cave network(see world_utils/caveNetwork), older worlds keep their noise caves
 STRUCTURE_SPAWN_CLEAR = 60      -- Tiles around where the world starts that never have a structure
 STRUCTURE_XP = 20               -- XP for clearing a structure, times its level
@@ -672,6 +688,9 @@ LAIR_LEY_RATE = 5
 LAIR_ABOVE = 10
 LAIR_BELOW = 5
 GOLEM_LAIR_CELL = 500           -- Golem lairs are one per this many tiles along the deep layer(see structures/golemLair)
+FORTRESS_CELL = 700             -- Phoenix fortresses are one per this many columns that have tundra(see structures/phoenixFortress)
+LAIR_ICE_LIGHT = {0.7, 0.9, 1}
+NEST_CHANCE = 0.3               -- How many pines have a bird's nest
 CAMPFIRE_LIGHT = {0.95, 0.6, 0.3}
 STRUCTURE_WALL_SHADE = 0.45     -- How dark the walls inside buildings are drawn(cave walls are WALL_SHADE)
 TREE_CELL = 8           -- Columns per tree spot, each spot has at most one tree so canopies never touch

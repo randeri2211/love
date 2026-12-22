@@ -8,7 +8,7 @@ local TREE_EDGE = 2     -- Columns kept free at each side of a tree spot(TREE_CE
 
 -- What grows, by species: the blocks it is made of, how tall it gets, how far its blocks reach from the trunk
 -- shape(dx, up, height, rand) says which part a cell is: dx is the columns from the trunk, up the rows above the ground,
--- it returns the part("trunk", "leaves", "core") or nil, rand(0-1) is the same for the whole tree so trees of a species differ
+-- it returns the part("trunk", "leaves", "core", "nest") or nil, rand(0-1) is the same for the whole tree so trees of a species differ
 Flora.SPECIES = {
     Oak = {
         trunk = "OakLog", leaves = "OakLeaves", height = {4, 6}, radius = 2,
@@ -26,8 +26,12 @@ Flora.SPECIES = {
         end,
     },
     Pine = {
-        trunk = "PineLog", leaves = "PineLeaves", core = "PineCore", height = {6, 9}, radius = 2,
+        trunk = "PineLog", leaves = "PineLeaves", core = "PineCore", nest = "BirdNest", height = {6, 9}, radius = 2,
         shape = function(dx, up, height, rand)
+            -- Some hold a bird's nest on a low branch, on either side
+            if rand < NEST_CHANCE and up == 3 and dx == (rand < NEST_CHANCE / 2 and -1 or 1) then
+                return "nest"
+            end
             -- A cone of needles from the third row up, the bare trunk shows under it
             -- Inside the cone the trunk is a core: needles to look at, wood when felled
             if dx == 0 and up < 2 then

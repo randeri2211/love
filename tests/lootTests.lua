@@ -1241,6 +1241,281 @@ function Tests.golem()
 end
 
 
+function Tests.phoenix()
+    section = "phoenix"
+    -- The Ice Phoenix, its fortress and its egg(see entities/icePhoenix, structures/phoenixFortress)
+    local Structures = require "world_utils.structures"
+    local Biomes = require "world_utils.biomes"
+    local Inventories = require "items.inventories"
+    local Crafting = require "items.crafting"
+    local Players = require "entities.players"
+    local Flora = require "world_utils.flora"
+    local WeatherSync = require "network.weatherSync"
+    local Phoenix = ENTITY_REGISTRY.IcePhoenix
+
+    initVars()
+    local player = Players.localPlayer
+    local realUi = uihandler
+    uihandler = {toast = function() end}
+
+    -- Worlds made before it: no fortress, and nothing else moved
+    local kept, seedKept = map.settings.structures, map.seed
+    map.settings.structures = 3
+    check("an older world has none", Structures.nearest("PhoenixFortress", 0) == nil)
+    check("its towers can still teach Frost", Structures.bossRunes().Frost == nil and Structures.bossRunes().Fire == true)
+    local function towers()
+        local list = {}
+        for i, name in ipairs({"MageTower", "RuinedCamp", "SlimePit", "GolemLair"}) do
+            for at = -6000, 6000, 1500 do
+                local found = Structures.nearest(name, at)
+                table.insert(list, found and found.id .. "@" .. found.tx .. "," .. found.ty or "none")
+            end
+        end
+        return table.concat(list, " ")
+    end
+    local with = towers()
+    local index, def
+    for i, each in ipairs(STRUCTURE_REGISTRY) do
+        if each.name == "PhoenixFortress" then index, def = i, each end
+    end
+    table.remove(STRUCTURE_REGISTRY, index)
+    map.settings.structures = 2     -- Lets go of what is remembered
+    Structures.nearest("MageTower", 0)
+    map.settings.structures = 3
+    check("the others stand where they stood", towers() == with)
+    table.insert(STRUCTURE_REGISTRY, index, def)
+    map.settings.structures = kept
+
+    -- Where it stands, over a few seeds
+    local near, inSnow, worst = 0, true, 0
+    local began = os.clock()
+    for seed = 1, 6 do
+        map.seed = seed * 7919
+        local found = Structures.nearest("PhoenixFortress", 0)
+        if found ~= nil then
+            near = near + 1
+            worst = math.max(worst, math.abs(found.tx))
+            inSnow = inSnow and Biomes.surface(found.tx + 22, map.seed, map.settings).name == "Snow"
+        end
+    end
+    print("  fortress: " .. near .. " of 6 seeds, the furthest " .. worst .. " tiles away, "
+        .. math.floor((os.clock() - began) * 1000 / 6) .. " ms to look for one")
+    check("most worlds have one", near >= 5, near)
+    check("always in the tundra", inSnow)
+    map.seed = seedKept
+    local found = Structures.nearest("PhoenixFortress", 0)
+    if found == nil then        -- This world has no tundra near its start
+        map.seed = 7919
+        found = Structures.nearest("PhoenixFortress", 0)
+    end
+    check("rows are one width", (function()
+        for i, row in ipairs(def.blueprint) do if #row ~= 44 then return false end end
+        return true
+    end)())
+    check("its ground row is its last", def.ground == #def.blueprint)
+    check("mage towers dont teach Frost with one", Structures.bossRunes().Frost == true)
+    check("its guards are strong anywhere", Structures.level(found) >= PHOENIX_GUARD_LEVEL)
+    local real = true
+    for i, entry in ipairs(def.loot[1].always) do real = real and ITEM_REGISTRY[entry[1]] ~= nil end
+    for i, pool in ipairs(def.loot[1].pools) do
+        for j, entry in ipairs(pool) do real = real and ITEM_REGISTRY[entry[1]] ~= nil end
+    end
+    check("its loot is real items", real)
+
+    -- The climb: from the doors to under the gate, a jump of at most 3 up and 3 across at a time
+    local function solidAt(c, r)
+        local char = (def.blueprint[r] or ""):sub(c, c)
+        return char == "I" or char == "i" or char == "l" or char == "H"
+    end
+    local function stand(c, r) return r > 2 and solidAt(c, r) and not solidAt(c, r - 1) and not solidAt(c, r - 2) and c >= 15 and c <= 31 end
+    local reached, queue = {}, {{15, 50}}
+    reached["15,50"] = true
+    local highest = 50
+    while #queue > 0 do
+        local at = table.remove(queue)
+        highest = math.min(highest, at[2])
+        for dc = -3, 3 do
+            for dr = -3, 6 do
+                local c, r = at[1] + dc, at[2] + dr
+                -- Straight up to its height first, then across: both have to be open
+                local open = stand(c, r) and not reached[c .. "," .. r]
+                for row = r - 2, at[2] - 1 do open = open and not solidAt(at[1], row) end
+                for column = math.min(at[1], c), math.max(at[1], c) do
+                    open = open and not solidAt(column, math.min(r, at[2]) - 1) and not solidAt(column, math.min(r, at[2]) - 2)
+                end
+                if open then
+                    reached[c .. "," .. r] = true
+                    table.insert(queue, {c, r})
+                end
+            end
+        end
+    end
+    check("the tower can be climbed to its gate", highest == 17, highest)
+
+    -- Nests: some pines have one, its egg can be taken once
+    local nests = 0
+    for i = 0, 99 do
+        for up = 0, 8 do
+            for dx = -2, 2 do
+                nests = nests + (Flora.SPECIES.Pine.shape(dx, up, 7, i / 100) == "nest" and 1 or 0)
+            end
+        end
+    end
+    check("nests are in some pines, one each", nests == math.floor(NEST_CHANCE * 100 + 0.5), nests)
+    local mx, my = map.center.x + 5, map.center.y + 40
+    map:set(mx, my, map:newBlock("BirdNest", mx, my))
+    map:get(mx, my):interact(player)
+    check("a nest gives its egg", Inventories.count(player.inventory, "Egg") == 1 and map:get(mx, my).name == "PineLeaves")
+    check("snow can be carried", map:newBlock("Snow", mx, my):dropItem() == "Snow")
+    local recipe
+    for i, each in ipairs(RECIPE_REGISTRY) do if each.output == "FrozenEgg" then recipe = each end end
+    check("the Frozen Egg is made by hand", recipe ~= nil and recipe.station == nil and #recipe.inputs == 3)
+
+    -- The hall: closed until the guards are dead
+    local floor = (found.ty + 13) * TILE_SIZE
+    local altarX = (found.tx + 21.5) * TILE_SIZE
+    local function blockAt(c, r) return map:get(found.tx + c + map.center.x + 1, map.center.y + 1 - (found.ty + r)) end
+    local function near(c, r)
+        player.body:setPosition((found.tx + c + 0.5) * TILE_SIZE, (found.ty + r) * TILE_SIZE)
+        manageHitbox()
+    end
+    for r = 48, 4, -8 do near(22, r) end
+    local altar, gate = blockAt(21, 12), blockAt(28, 13)
+    check("the altar, the gate and the glyph are there", altar and altar.name == "SummoningAltar" and gate and gate.name == "LairGate"
+        and (blockAt(0, 11) or {}).rune == "Frost")
+    check("two kinds of chest", (blockAt(16, 24) or {}).name == "IronChest" and (blockAt(29, 18) or {}).name == "ArcaniteChest"
+        and Inventories.count(blockAt(29, 18).inventory, "ArcaniteBar") > 0)
+    local loaded = map:blockOfEntry(require("world_utils.map").blockEntry(gate), gate.mx, gate.my)
+    check("a saved gate keeps its lair", loaded.lairId == found.id)
+    check("every guard waits to spawn", #map.pendingGuards == def.guardCount and def.guardCount == 9, #map.pendingGuards)
+    Structures.spawnGuards()
+    local guards = {}
+    for i, enemy in ipairs(map.enemies.enemies) do
+        if enemy.structureId == found.id then table.insert(guards, enemy) end
+    end
+    gate:update(0)
+    check("the gate is closed", #guards == 9 and blockAt(28, 13) == gate and gate:tooltip():find("9 guards") ~= nil)
+    for i, guard in ipairs(guards) do
+        if i == 9 then
+            gate:update(0)
+            check("one guard still holds it", blockAt(28, 13) == gate)
+        end
+        guard:damage(1e6, nil, nil, player)
+    end
+    check("the guards dont clear the lair", Structures.guardsLeft(found.id) == 0 and not Structures.isCleared(found.id))
+    for c = 27, 30 do blockAt(c, 13):update(0) end
+    check("the gate opens", blockAt(27, 13) == nil and blockAt(30, 13) == nil)
+    -- A joined computer hears about it
+    local told = Structures.lairStates()
+    local mine = map.structures
+    map.structures = {}
+    WeatherSync.apply({time = map.time, lairs = told})
+    check("a joined computer knows its guards", Structures.guardsLeft(found.id) == 0 and map.structures[found.id] ~= nil and not Structures.isCleared(found.id))
+    check("bad lair news is ignored", pcall(Structures.applyLairStates, {a = 1, b = {}, [3] = {1, 2}}) and map.structures.b == nil)
+    map.structures = mine
+
+    -- Calling it
+    near(16, 11)
+    Inventories.add(player.inventory, "FrozenEgg", 1)
+    altar:interact(player)
+    local phoenix = altar:bossHere()
+    check("the Frozen Egg calls the phoenix", phoenix ~= nil and phoenix.name == "IcePhoenix")
+    check("the way in is sealed", (blockAt(28, 13) or {}).name == "LairSeal")
+
+    -- A whole fight: all three attacks, it hurts, it stays in its hall
+    local seen, hurtBy, out = {}, 0, 0
+    local function fight(seconds)
+        for step = 1, 60 * seconds do
+            if player.hpBar.currentHP < player.hpBar.maxHP then
+                hurtBy = hurtBy + player.hpBar.maxHP - player.hpBar.currentHP
+                player.hpBar.currentHP = player.hpBar.maxHP
+            end
+            player.statuses = nil
+            manageHitbox()
+            p_world:update(1 / 60)
+            phoenix:update(1 / 60)
+            spells:update(1 / 60)
+            seen[phoenix.state] = true
+            local x, y = phoenix.body:getWorldCenter()
+            out = math.max(out, math.abs(x - altarX) / TILE_SIZE, (y - floor) / TILE_SIZE + 15, (floor - 11 * TILE_SIZE - y) / TILE_SIZE + 20)
+            if phoenix.state == "icicles" then
+                for i, mark in ipairs(phoenix.marks) do seen.ceiling = math.abs(mark.y - (floor - 11 * TILE_SIZE)) < 1 end
+            end
+        end
+    end
+    fight(40)
+    check("it dives, shoots and drops icicles", seen.dive and seen.volley and seen.icicles)
+    check("icicles grow on the ceiling", seen.ceiling)
+    check("its attacks hurt", hurtBy > 0, hurtBy)
+    check("it stays in its hall", out < 20, out)
+    local x1 = Phoenix.divePoint({0, 0, 10, 5}, 0)
+    local mid, low = Phoenix.divePoint({0, 0, 10, 5}, 0.5)
+    check("a dive goes through its player and up again", x1 == 0 and mid == 5 and low == 5 and select(2, Phoenix.divePoint({0, 0, 10, 5}, 1)) == 0)
+
+    -- Two players side by side still have room between the icicles
+    near(16, 11)
+    local friend = require("entities.player"):new(player.body:getX() + 40, player.body:getY(), "Bo")
+    Players.add(friend, false)
+    phoenix.wave = 0
+    phoenix:growIcicles()
+    local closest = math.huge
+    for i, a in ipairs(phoenix.marks) do
+        for j = i + 1, #phoenix.marks do closest = math.min(closest, math.abs(a.x - phoenix.marks[j].x)) end
+    end
+    check("icicles leave room to stand", #phoenix.marks >= 5 and closest >= 2 * TILE_SIZE, closest / TILE_SIZE)
+    Players.remove(friend)
+
+    -- Fire hurts it, Frost hardly
+    phoenix.statuses = nil
+    phoenix:rest()
+    local function hit(kind)
+        local before = phoenix.hpBar.currentHP
+        phoenix:damage(10, nil, kind)
+        return before - phoenix.hpBar.currentHP
+    end
+    phoenix.hpBar.currentHP = phoenix.hpBar.maxHP
+    local plain = hit()
+    check("weak to Fire, strong against Frost", hit("Fire") > plain and hit("Frost") < plain)
+
+    -- The egg: once out of health, hatching with less every time
+    phoenix:damage(1e6, nil, nil, player)
+    check("it falls as an egg", phoenix:isEgg() and phoenix.dying == nil and phoenix.hpBar.currentHP == PHOENIX_EGG_HP and phoenix.contactDamage == 0)
+    phoenix.statuses = {burn = {dps = 1, time = 9, tick = 0, burning = 0, duration = 9, kindle = 0, spread = 0, critChance = 0, critMultiplier = 1}}
+    local before = spells
+    fight(3)
+    check("the egg lies on the floor", math.abs(phoenix:floorY() - floor) < 4, phoenix:floorY() - floor)
+    check("it starts without a burn", phoenix.statuses == nil or phoenix.statuses.burn == nil)
+    check("the egg can be hurt", hit() == 10)
+    phoenix.statsDirty = true
+    fight(PHOENIX_EGG_TIME - 3 + 0.2)
+    check("left alone it hatches with half its health", not phoenix:isEgg() and phoenix.hpBar.maxHP == PHOENIX_HP
+        and math.abs(phoenix.hpBar.currentHP - PHOENIX_HP * PHOENIX_REBIRTH) < 1, phoenix.hpBar.currentHP)
+    phoenix:damage(1e6)
+    fight(PHOENIX_EGG_TIME + 0.2)
+    check("the next time with a quarter", math.abs(phoenix.hpBar.currentHP - PHOENIX_HP * PHOENIX_REBIRTH ^ 2) < 1, phoenix.hpBar.currentHP)
+
+    -- A copy on a joined computer
+    phoenix.state, phoenix.clock, phoenix.marks, phoenix.path = "aim", 0.4, {{x = 10, y = 20}}, {1, 2, 3, 4}
+    local copy = Phoenix:new(0, 0)
+    copy:applyNetState(phoenix:netState())
+    copy:remoteUpdate(0.1)
+    check("a copy shows its marks and dive", copy.state == "aim" and copy.marks[1].y == 20 and copy.path[4] == 4)
+    check("bad data is ignored", pcall(function() copy:applyNetState({marks = {1, {"a"}}, path = {1, "x"}, pose = {}}) end)
+        and #copy.marks == 0 and copy.path == nil)
+    copy.body:destroy()
+
+    -- Beaten: only by breaking the egg
+    phoenix:damage(1e6, nil, nil, player)
+    check("the lair is still closed", not Structures.isCleared(found.id))
+    phoenix:damage(1e6, nil, nil, player)
+    check("breaking the egg beats it and clears the lair", phoenix.dying ~= nil and Structures.isCleared(found.id))
+    blockAt(28, 13):update(0)
+    check("the way out opens", blockAt(28, 13) == nil)
+    uihandler = realUi
+    initVars()
+end
+
+
 function Tests.storm()
     section = "storm"
     -- Weather(see world_utils/weather), the storm altar and the Storm Elemental
@@ -2809,7 +3084,7 @@ end
 
 
 function Tests.run()
-    for _, name in ipairs({"registry", "chests", "drops", "sets", "accessories", "offHand", "rods", "events", "echo", "poses", "origins", "toolLook", "graph", "shiftClick", "enemyArmor", "enemyTools", "golem", "storm", "speedups", "players", "anchors", "foes", "credit", "actors", "sides", "networks", "commands", "smoothing", "multiplayerMenu", "network", "spellGhosts", "spellLook", "ownState", "screens", "windups", "chat", "session", "server", "saves"}) do
+    for _, name in ipairs({"registry", "chests", "drops", "sets", "accessories", "offHand", "rods", "events", "echo", "poses", "origins", "toolLook", "graph", "shiftClick", "enemyArmor", "enemyTools", "golem", "storm", "phoenix", "speedups", "players", "anchors", "foes", "credit", "actors", "sides", "networks", "commands", "smoothing", "multiplayerMenu", "network", "spellGhosts", "spellLook", "ownState", "screens", "windups", "chat", "session", "server", "saves"}) do
         local ok, err = pcall(Tests[name])
         if not ok then
             table.insert(failed, name .. ": crashed: " .. tostring(err))

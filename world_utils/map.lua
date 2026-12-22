@@ -166,6 +166,12 @@ function Map:stampStructures(chunk, cx, cy)
                         end
                     elseif entry.door then
                         block = nil     -- The way in, a Lair Seal closes it during a boss fight
+                    elseif entry.gate then
+                        -- Closed until its guards are dead
+                        if state.killed < state.guards then
+                            block = self:newBlock("LairGate", x, y)
+                            block.lairId = found.id
+                        end
                     elseif entry.altar then
                         block = self:newBlock("SummoningAltar", x, y)
                         block.lairId, block.boss, block.summon = found.id, found.def.boss, found.def.summon

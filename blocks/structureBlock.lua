@@ -15,6 +15,12 @@ local BLOCKS = {
     {name = "Campfire", tile = "campfire", threshold = math.huge, hp = 1, solid = false, light = CAMPFIRE_LIGHT},
     {name = "LairStone", tile = "lairStone", threshold = math.huge, hp = 1, noItem = true},
     {name = "LairBasalt", tile = "lairBasalt", threshold = math.huge, hp = 1, noItem = true},      -- The golem's lair
+    -- The phoenix's fortress, the lamp is ice with a cold light in it
+    {name = "LairIce", tile = "lairIce", threshold = math.huge, hp = 1, noItem = true},
+    {name = "LairIceLamp", tile = "lairIceLamp", threshold = math.huge, hp = 1, noItem = true, light = LAIR_ICE_LIGHT},
+    -- A crystal on the wall behind, it lights a room and holds on by itself
+    {name = "LairCrystal", tile = "lairCrystal", threshold = math.huge, hp = 1, noItem = true, solid = false, held = true,
+        light = LAIR_ICE_LIGHT},
 }
 
 
@@ -38,6 +44,7 @@ end
 for i, info in ipairs(BLOCKS) do
     local class = StructureBlock:new()
     class.info = info
+    class.light = info.light
     if info.noItem then
         class.noItem = true     -- Part of a lair, not something to carry
         class.drop = false
@@ -45,8 +52,7 @@ for i, info in ipairs(BLOCKS) do
     if info.solid == false then
         -- Walk-through and out of the way of spells like a torch, it falls off with the block under it
         class.solid = false
-        class.needsSupport = true
-        class.light = info.light
+        class.needsSupport = not info.held
         function class:damage() end
     end
     registerBlock(info.name, class)

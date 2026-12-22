@@ -51,6 +51,22 @@ registerItem("MoltenHeart", {displayName = "Molten Heart", icon = "core", tint =
         end
         return lines
     end})
+-- What summons the Ice Phoenix(see structures/phoenixFortress): eggs from the nests in the tundra's pines(see
+-- blocks/floraBlock) packed in snow and arcanite by hand. Arcanite takes the golem's core, so the golem comes first
+registerItem("Egg", {icon = "egg", tint = {1, 0.95, 0.85, 1}})
+registerItem("FrozenEgg", {displayName = "Frozen Egg", icon = "egg", tint = {0.5, 0.85, 1, 1},
+    recipes = {{tier = 5, category = "Summoning",
+        inputs = {{item = "Egg", count = 3}, {item = "Snow", count = 12}, {item = "ArcaniteBar", count = 2}}}},
+    tooltipLines = function()
+        local Structures = require "world_utils.structures"
+        local viewer = require("entities.players").localPlayer
+        local lines = {{text = "Summons the Ice Phoenix", good = true}, {text = "Use it on the altar on top of a frozen fortress"}}
+        if map ~= nil and viewer ~= nil and viewer.body ~= nil then
+            local x, y = viewer.body:getWorldCenter()
+            table.insert(lines, {text = Structures.pointTo("PhoenixFortress", x / TILE_SIZE, y / TILE_SIZE) or "It feels no fortress in this world"})
+        end
+        return lines
+    end})
 -- Wood of any tree counts where a recipe asks for the "Wood" group(see items/crafting), and burns in a station
 -- that has no mana(fuel, seconds of work, see items/processing)
 for i, wood in ipairs({"OakWood", "PineWood"}) do

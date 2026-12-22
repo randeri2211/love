@@ -1,7 +1,9 @@
 local Net = require "network.net"
+local Structures = require "world_utils.structures"
 
 -- The clock and the weather on every computer(see world_utils/weather): the weather comes from the seed and the clock, so
 -- the host only tells its clock now and then, and what isnt in the seed(a storm held by a boss, a forced one)
+-- What it knows about boss lairs goes along(open gates, unsealed glyphs, see Structures.lairStates)
 local WeatherSync = {}
 
 local since = 0
@@ -14,7 +16,8 @@ function WeatherSync.hostStep(dt)
         return
     end
     since = 0
-    Net.broadcast({type = "weather", time = map.time, hold = map.stormHold or 0, forced = map.forcedWeather})
+    Net.broadcast({type = "weather", time = map.time, hold = map.stormHold or 0, forced = map.forcedWeather,
+        lairs = Structures.lairStates()})
 end
 
 
@@ -28,6 +31,7 @@ function WeatherSync.apply(message)
         map.time = time
     end
     map.stormHold = math.max(0, math.min(1, tonumber(message.hold) or 0))
+    Structures.applyLairStates(message.lairs)
     map.forcedWeather = type(message.forced) == "string" and message.forced or nil
 end
 

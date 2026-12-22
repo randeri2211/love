@@ -3,6 +3,7 @@ local Players = require "entities.players"
 local Biomes = require "world_utils.biomes"
 local Levels = require "components.stats.levels"
 local Inventories = require "items.inventories"
+local Popups = require "world_utils.popups"
 
 -- Structures placed by world generation(see docs/game-design: Early game), from the structures folder(registerStructure)
 -- Every type has its own grid of cells along the world: the seed decides if a cell has one and where in the cell,
@@ -32,13 +33,16 @@ local Inventories = require "items.inventories"
 --   boss, summon = the boss its altar({altar = true}) summons and the item that does it(see blocks/summoningAltar),
 --     beating the boss clears the structure and unseals its glyph walls, {door = true} cells are air that a Lair Seal
 --     closes while the boss is fought(see blocks/lairSeal)
+--     {gate = true} cells are doors too, closed by a Lair Gate until every guard is dead(see blocks/lairGate). In a
+--     structure with a boss the guards only open the gate, the boss is what clears it
+--   minLevel = its guards and loot are never of a lower level than this
 --   fill = {[character] = block name}: under a column whose bottom blueprint cell is that character, the block fills
 --     down to the ground, so it never stands over a slope with air under it(found.fill = the ground row per column,
 --     found.extra = how many rows the deepest one goes past the blueprint)
 local Structures = {}
 
 local cache = {}            -- Structures worked out so far by def name and cell, false for an empty cell
-local cacheSeed = nil
+local cacheSeed, cacheVersion = nil, nil
 
 
 local function hash(seed, i, salt)
@@ -53,10 +57,28 @@ local function overlaps(a, b)
 end
 
 
+local function inWorld(def)
+    -- Whether this world has the type, one newer than the world isnt in it
+    return (def.version or 1) <= (map.settings and map.settings.structures or 0)
+end
+
+
+local function saltOf(index)
+    -- The place of a type among the ones this world has, so a type added later never moves the others of an older world
+    local place = 0
+    for i = 1, index do
+        if inWorld(STRUCTURE_REGISTRY[i]) then
+            place = place + 1
+        end
+    end
+    return place * 17.3
+end
+
+
 local function build(def, index, cell)
     -- The structure of one grid cell, false when the cell has none
     local seed, settings = map.seed, map.settings
-    local salt = index * 17.3
+    local salt = saltOf(index)
     if hash(seed, cell, salt) >= def.chance then
         return false
     end
@@ -108,8 +130,9 @@ end
 
 local function structure(def, index, cell)
     -- The structure of a cell from the cache, rarer types placed first win where two would overlap
-    if cacheSeed ~= map.seed then
-        cache, cacheSeed = {}, map.seed
+    local version = map.settings and map.settings.structures
+    if cacheSeed ~= map.seed or cacheVersion ~= version then
+        cache, cacheSeed, cacheVersion = {}, map.seed, version
     end
     cache[def.name] = cache[def.name] or {}
     local found = cache[def.name][cell]
@@ -119,7 +142,7 @@ local function structure(def, index, cell)
     found = build(def, index, cell)
     if found then
         for j, other in ipairs(STRUCTURE_REGISTRY) do
-            if other.priority > def.priority and other.where == def.where then
+            if other.priority > def.priority and other.where == def.where and inWorld(other) then
                 for c = math.floor((found.tx - 64) / other.cell), math.floor((found.tx + found.w + 64) / other.cell) do
                     local rival = structure(other, j, c)
                     if rival and overlaps(found, rival) then
@@ -147,7 +170,7 @@ function Structures.inArea(tx1, ty1, tx2, ty2)
     for index, def in ipairs(STRUCTURE_REGISTRY) do
         local w = #def.blueprint[1]
         -- A type newer than the world isnt in it
-        local cells = (def.version or 1) <= map.settings.structures and math.floor(tx2 / def.cell) or math.floor((tx1 - w) / def.cell) - 1
+        local cells = inWorld(def) and math.floor(tx2 / def.cell) or math.floor((tx1 - w) / def.cell) - 1
         for cell = math.floor((tx1 - w) / def.cell), cells do
             local found = structure(def, index, cell)
             if found and found.tx <= tx2 and found.tx + found.w > tx1 and found.ty <= ty2 and found.ty + found.h + found.extra > ty1 then
@@ -227,7 +250,7 @@ end
 function Structures.nearest(name, tx)
     -- The structure of a type nearest to a column, nil when there is none close by or the world is older than the type
     for index, def in ipairs(STRUCTURE_REGISTRY) do
-        if def.name == name and map.settings ~= nil and (def.version or 1) <= (map.settings.structures or 0) then
+        if def.name == name and inWorld(def) then
             local home = math.floor(tx / def.cell)
             local best, far = nil, math.huge
             for cell = home - 4, home + 4 do
@@ -270,12 +293,12 @@ end
 
 
 function Structures.doors(found)
-    -- The tiles of its {door = true} cells, {tx, ty}
+    -- The tiles of its {door = true} and {gate = true} cells, {tx, ty}
     local list = {}
     for r, row in ipairs(found.def.blueprint) do
         for c = 1, #row do
             local entry = found.def.legend[row:sub(c, c)]
-            if type(entry) == "table" and entry.door then
+            if type(entry) == "table" and (entry.door or entry.gate) then
                 table.insert(list, {tx = found.tx + c - 1, ty = found.ty + r - 1})
             end
         end
@@ -344,7 +367,8 @@ end
 
 function Structures.level(found)
     -- How strong its guards are, from where it is like any enemy
-    return Levels.forPosition((found.tx + found.w / 2) * TILE_SIZE, (found.ty + found.h / 2) * TILE_SIZE)
+    local level = Levels.forPosition((found.tx + found.w / 2) * TILE_SIZE, (found.ty + found.h / 2) * TILE_SIZE)
+    return math.max(level, found.def.minLevel or 1)
 end
 
 
@@ -439,7 +463,7 @@ function Structures.bossRunes()
         end
     end
     for i, def in ipairs(STRUCTURE_REGISTRY) do
-        if def.glyph ~= nil then
+        if def.glyph ~= nil and (map == nil or inWorld(def)) then     -- A world without the lair learns it from towers
             runes[def.glyph] = true
         end
     end
@@ -519,6 +543,15 @@ function Structures.guardDied(enemy, killer)
         return
     end
     state.killed = state.killed + 1
+    local found = Structures.byId(enemy.structureId)
+    if found ~= nil and found.def.boss ~= nil then
+        -- The boss is still up there, its guards only open the gate to it
+        if state.killed == state.guards and enemy.body ~= nil then
+            local x, y = enemy.body:getWorldCenter()
+            Popups.add("The gate opens", x, y - PLAYER_HEIGHT, BOSS_COLOR)      -- Shows on every computer
+        end
+        return
+    end
     if state.killed >= state.guards then
         state.cleared = true
         local x, y = 0, 0
@@ -531,6 +564,38 @@ function Structures.guardDied(enemy, killer)
         end
         if uihandler ~= nil and who == Players.localPlayer then
             uihandler:toast(string.format("Cleared the %s, +%d XP", state.title or "structure", STRUCTURE_XP * (state.level or 1)), LEVEL_COLOR)
+        end
+    end
+end
+
+
+function Structures.guardsLeft(id)
+    -- How many guards of a structure still live, 0 for one the map knows nothing about
+    local state = map.structures[id]
+    return state ~= nil and math.max(0, state.guards - state.killed) or 0
+end
+
+
+function Structures.lairStates()
+    -- What a joined computer has to know about the boss lairs(gates, sealed glyphs): {id = {guards, killed, cleared}}
+    local list = {}
+    for id, state in pairs(map.structures) do
+        local found = Structures.byId(id)
+        if found ~= nil and found.def.boss ~= nil then
+            list[id] = {state.guards, state.killed, state.cleared == true}
+        end
+    end
+    return list
+end
+
+
+function Structures.applyLairStates(list)
+    for id, entry in pairs(type(list) == "table" and list or {}) do
+        local guards, killed = type(entry) == "table" and tonumber(entry[1]), type(entry) == "table" and tonumber(entry[2])
+        if type(id) == "string" and guards and killed then
+            local state = map.structures[id] or {}
+            state.guards, state.killed, state.cleared = guards, killed, entry[3] == true
+            map.structures[id] = state
         end
     end
 end

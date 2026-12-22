@@ -819,7 +819,7 @@ knowledge.
 
 ### The second boss: the Magma Golem (elemental) (Done)
 (`entities/magmaGolem`, `structures/golemLair`, `blocks/magmaBlock`; what both bosses share is `entities/boss`)
-- **Rune:** Fire. Only its lair teaches it, mage towers dont any more. Frost and Poison still come from towers.
+- **Rune:** Fire. Only its lair teaches it, mage towers dont any more. Poison still comes from towers.
 - **Lair:** an unbreakable basalt hall 420 to 460 tiles under the ground, one per 500 columns, with four pools of magma in
   its floor and a small landing outside the way in. Only worlds made with `STRUCTURES_VERSION` 3 have it.
   - **Magma** is a solid floor that sets whoever stands on it on fire (twice a plain Fire hit, fire resistance helps).
@@ -837,7 +837,7 @@ knowledge.
 
 ### After the golem: the Storm Elemental (Done)
 (`entities/stormElemental`, `blocks/stormAltar`, `world_utils/weather`)
-Arcanite opens two bosses side by side, for the player to pick from: this one, and the Ice Phoenix (not built).
+Arcanite opens two bosses side by side, for the player to pick from: this one, and the Ice Phoenix.
 - **Rune:** Lightning, mage towers dont teach it any more. It has no lair and no glyph wall: **every player that hurt it**
   (by hand, turret or burn) learns the rune when it dies, wherever they are, a fallen player too.
 - **Summoning:** an altar the player builds under the open sky: a **Lightning Rod** (3 tiles high, 2 copper bars at the
@@ -853,6 +853,27 @@ Arcanite opens two bosses side by side, for the player to pick from: this one, a
 - **Drop:** 1400 XP and the rune, no item yet.
 - **Placeholder art:** its sheet and the rod (`tools/partart/stormArt.py`). An Arcanite Stone is plain stone with a
   glowing noise pattern over it (`world_utils/arcaniteGlow`), it runs on from one stone into the next.
+
+### After the golem: the Ice Phoenix (Done)
+(`entities/icePhoenix`, `structures/phoenixFortress`, `blocks/lairGate`)
+- **Rune:** Frost. Only its lair teaches it, mage towers dont any more in worlds that have the fortress.
+- **Fortress:** a tower of unbreakable ice in the tundra, 36 tiles up by ledges that change sides every floor, with nine
+  guards, two iron chests on the way and an arcanite chest under the gate, then a hall with the altar.
+  One per 700 columns that have tundra, on the flattest spot there. Only worlds made with `STRUCTURES_VERSION` 4 have it.
+  - **Guards** (frostbitten zombies, apprentice mages, skeleton archers) are level 10 or more. The **gate** into the hall
+    opens once all nine are dead, its tooltip says how many are left. They dont clear the lair, only the boss does.
+- **Summoning:** a **Frozen Egg**, made by hand from 3 eggs, 12 snow and 2 arcanite bars. Its tooltip says which way the
+  nearest fortress is.
+  - **Eggs:** three of ten pines have a bird's nest, use it to take the egg or fell the tree.
+  - **Snow** drops itself now instead of dirt.
+- **The fight:** it flies, 1500 hp, resists Frost (80), weak to Fire (-50). Any attack but the last one:
+  - **Dive:** a line shows its swoop, down through its player and up again on the other side (26 damage).
+  - **Shards:** a cast circle, a fan of five ice shards, then four more through the gaps of the first.
+  - **Icicles:** ice grows on the ceiling over every player for 0.9 seconds, then falls, twice. Always over 2 tiles apart.
+  - **Rebirth:** out of health it falls as an egg with 260 hp. Break it in 7 seconds, or it hatches in a burst of shards
+    with half its health, the next time a quarter, and so on.
+- **Drop:** 1400 XP and the rune, no item yet.
+- **Placeholder art:** its sheet, the ice, the crystal, the nest and the egg (`tools/partart/phoenixArt.py`).
 
 ### Weather (Done)
 (`world_utils/weather`, `network/weatherSync`) It comes from the world seed and the day, so it works in old worlds and
