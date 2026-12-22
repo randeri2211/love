@@ -22,6 +22,10 @@ end
 
 local BOLT_TIME = 0.2       -- Seconds a lightning bolt stays
 local BOLT_JAGS = 6         -- Corners in a bolt
+local STRIKE_TIME = 0.4     -- A strike from the sky stays longer, with more corners
+local STRIKE_JAGS = 26
+ElementFx.onBolt = nil      -- Called with every bolt(the host tells the other computers, see network/spellSync)
+ElementFx.skyFlash = nil    -- How bright the sky is lit by lightning, 0 to 1(see world_utils/weather)
 
 local particles = {}
 local bolts = {}
@@ -73,22 +77,31 @@ function ElementFx.trail(elements, x, y, spread, rate, dt)
 end
 
 
-function ElementFx.bolt(x1, y1, x2, y2)
+function ElementFx.bolt(x1, y1, x2, y2, strike)
     -- A jagged lightning line from one point to another, for a Lightning hit jumping between enemies
+    -- strike is one from the clouds(see Weather.strike): thicker, and it lights up the sky
+    if ElementFx.onBolt ~= nil then
+        ElementFx.onBolt(x1, y1, x2, y2, strike)
+    end
+    local jags = strike and STRIKE_JAGS or BOLT_JAGS
     local points = {x1, y1}
     local dx, dy = x2 - x1, y2 - y1
     local length = math.sqrt(dx * dx + dy * dy)
     local nx, ny = -dy / math.max(length, 1), dx / math.max(length, 1)
-    for i = 1, BOLT_JAGS - 1 do
-        local t = i / BOLT_JAGS
-        local off = (love.math.random() * 2 - 1) * length * 0.12
+    for i = 1, jags - 1 do
+        local t = i / jags
+        local off = (love.math.random() * 2 - 1) * length * (strike and 0.03 or 0.12)
         table.insert(points, x1 + dx * t + nx * off)
         table.insert(points, y1 + dy * t + ny * off)
     end
     table.insert(points, x2)
     table.insert(points, y2)
-    table.insert(bolts, {points = points, time = BOLT_TIME})
-    ElementFx.emit("Lightning", x2, y2, 6, 8)
+    table.insert(bolts, {points = points, time = strike and STRIKE_TIME or BOLT_TIME, life = strike and STRIKE_TIME or BOLT_TIME,
+        width = strike and 2 or 1})
+    ElementFx.emit("Lightning", x2, y2, 6, strike and 30 or 8)
+    if strike then
+        ElementFx.skyFlash = 1
+    end
 end
 
 
@@ -159,12 +172,12 @@ function ElementFx.draw()
         end
     end
     for i, bolt in ipairs(bolts) do
-        local fade = bolt.time / BOLT_TIME
+        local fade = bolt.time / bolt.life
         love.graphics.setColor(1, 0.9, 0.4, 0.5 * fade)
-        love.graphics.setLineWidth(6)
+        love.graphics.setLineWidth(6 * bolt.width)
         love.graphics.line(bolt.points)
         love.graphics.setColor(1, 1, 0.9, fade)
-        love.graphics.setLineWidth(2)
+        love.graphics.setLineWidth(2 * bolt.width)
         love.graphics.line(bolt.points)
     end
     love.graphics.pop()
@@ -174,6 +187,7 @@ end
 function ElementFx.clear()
     -- Loading a world starts without old particles
     particles, bolts = {}, {}
+    ElementFx.skyFlash = nil
 end
 
 return ElementFx

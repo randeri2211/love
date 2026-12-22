@@ -1084,6 +1084,347 @@ function Tests.enemyTools()
 end
 
 
+function Tests.golem()
+    section = "golem"
+    -- The Magma Golem and its lair(see entities/magmaGolem, structures/golemLair)
+    local Structures = require "world_utils.structures"
+    local Statuses = require "magic.statuses"
+    local Elements = require "magic.elements"
+    local Players = require "entities.players"
+    local Tools = require "items.tools"
+    local Golem = ENTITY_REGISTRY.MagmaGolem
+
+    initVars()
+    -- The core: the only one that digs arcanite, and no enemy carries it
+    local hardest, best = 0, 0
+    for name, item in pairs(ITEM_REGISTRY) do
+        if item.part and item.part.kind == "core" and name ~= "MagmaticCore" then best = math.max(best, item.part.digCap) end
+    end
+    hardest = BLOCK_REGISTRY.ArcaniteOre:new(0, 0, TILE_SIZE, TILE_SIZE).damageThreshold
+    check("only the Magmatic Core digs arcanite", best < hardest and ITEM_REGISTRY.MagmaticCore.part.digCap > hardest, best .. " / " .. hardest)
+    local carried = false
+    for level = 1, 60 do
+        for i, name in ipairs(Tools.partPool("core", level)) do carried = carried or name == "MagmaticCore" end
+    end
+    check("no enemy carries it", not carried)
+    check("Fire is a boss rune", Structures.bossRunes().Fire == true)
+
+    -- The lair: in the deep layer, near anywhere, whole
+    local found = Structures.nearest("GolemLair", 0)
+    check("a lair is near the start", found ~= nil and math.abs(found.tx) < 2 * GOLEM_LAIR_CELL, found and found.tx)
+    check("it is in the deep layer", found.depth >= DEEP_DEPTH + 8)
+    check("rows are one width", (function()
+        for i, row in ipairs(found.def.blueprint) do if #row ~= found.w then return false end end
+        return true
+    end)())
+    check("a Molten Heart points at it", Structures.pointTo("GolemLair", 0, 0):find("down") ~= nil)
+    local kept = map.settings.structures
+    map.settings.structures = 2
+    check("an older world has none", Structures.nearest("GolemLair", 0) == nil)
+    map.settings.structures = kept
+
+    -- Stand in it, call it with the altar
+    local player = Players.localPlayer
+    local floor = (found.ty + 10) * TILE_SIZE
+    local altarX = (found.tx + 19.5) * TILE_SIZE
+    player.body:setPosition(altarX - 5 * TILE_SIZE, floor - PLAYER_HEIGHT / 2 - 1)
+    manageHitbox()
+    local function blockAt(tx, ty) return map:get(tx + map.center.x + 1, map.center.y + 1 - ty) end
+    local altar, magma = blockAt(found.tx + 19, found.ty + 9), blockAt(found.tx + 5, found.ty + 10)
+    check("the altar and the magma are there", altar and altar.name == "SummoningAltar" and magma and magma.name == "Magma")
+    check("the glyph wall teaches Fire", (blockAt(found.tx, found.ty + 8) or {}).rune == "Fire")
+    local realUi = uihandler
+    uihandler = {toast = function() end}
+    altar:interact(player)
+    check("the altar wants its Molten Heart", altar:bossHere() == nil)
+    require("items.inventories").add(player.inventory, "MoltenHeart", 1)
+    altar:interact(player)
+    uihandler = realUi
+    local golem = altar:bossHere()
+    check("the Molten Heart calls the golem", golem ~= nil and golem.name == "MagmaGolem")
+    check("it finds the magma of its lair", #golem:findVents() == 12, #golem:findVents())
+    check("the door is sealed", (blockAt(found.tx + 39, found.ty + 9) or {}).name == "LairSeal")
+
+    -- Magma burns who stands on it and nobody else
+    magma:update(0)
+    check("no burn beside the magma", not Statuses.has(player, "burn"))
+    player.body:setPosition(magma.x + TILE_SIZE / 2, magma.y - player.height / 2)
+    magma:update(0)
+    check("standing on magma burns", Statuses.has(player, "burn"))
+    player.statuses = nil
+
+    -- Crust and cracks
+    golem:update(0)
+    local function hit(kind)
+        local before = golem.hpBar.currentHP
+        golem:damage(100, nil, kind)
+        return before - golem.hpBar.currentHP
+    end
+    local plain = hit()
+    check("its crust blocks most of a hit", math.abs(plain - 100 * GOLEM_CRUST) < 1, plain)
+    check("Frost hurts it more, Fire less", hit("Frost") > plain and hit("Fire") < plain)
+    golem:crack()
+    check("cracked it takes all of it", math.abs(hit() - 100) < 1)
+    local function openFor(frozen)
+        golem:crack()
+        golem.statuses = nil
+        local time = 0
+        while golem:isCracked() and time < 20 do
+            if frozen then Statuses.apply(golem, Elements.valuesFor({Frost = 0.5})) end
+            golem.casting = nil
+            golem:update(1 / 60)
+            time = time + 1 / 60
+        end
+        return time
+    end
+    local open, frosted = openFor(false), openFor(true)
+    check("it closes again", math.abs(open - GOLEM_CRACK_TIME) < 0.1, open)
+    check("Frost holds it open, up to a limit", math.abs(frosted - GOLEM_CRACK_TIME - GOLEM_FROST_HOLD) < 0.2, frosted)
+    golem.statuses = nil
+
+    -- The throw comes down where it is aimed
+    local params = golem.rock:getParams()
+    local g = GRAVITY * params.gravityScale
+    local landed = true
+    for _, across in ipairs({-9, -4, 3, 8}) do
+        local dx, dy = Golem.arc(across * TILE_SIZE, 2 * TILE_SIZE, params.speed, g)
+        local t = across * TILE_SIZE / (dx * params.speed)
+        landed = landed and math.abs(dy * params.speed * t + g * t * t / 2 - 2 * TILE_SIZE) < 2
+    end
+    check("rocks land where they are aimed", landed)
+    check("gravity pulls the rocks", g > 0)
+
+    -- A whole fight: it uses all three attacks, hurts the player and never leaves its arena
+    golem.hpBar.currentHP = golem.hpBar.maxHP
+    golem:rest()
+    player.body:setPosition(altarX - 8 * TILE_SIZE, floor - PLAYER_HEIGHT / 2 - 1)
+    local seen, hurtBy, out, fell = {}, 0, false, false
+    for step = 1, 60 * 40 do
+        player.hpBar.currentHP = math.max(player.hpBar.currentHP, 1)
+        if player.hpBar.currentHP < player.hpBar.maxHP then
+            hurtBy = hurtBy + player.hpBar.maxHP - player.hpBar.currentHP
+            player.hpBar.currentHP = player.hpBar.maxHP
+        end
+        manageHitbox()
+        p_world:update(1 / 60)
+        golem:update(1 / 60)
+        spells:update(1 / 60)
+        seen[golem.state] = true
+        local gx = golem.body:getWorldCenter()
+        out = out or math.abs(gx - altarX) > (GOLEM_ARENA + 1) * TILE_SIZE
+        fell = fell or math.abs(golem:floorY() - floor) > TILE_SIZE and step > 60
+    end
+    check("it slams, throws and erupts", seen.slam and seen.throw and seen.erupting)
+    check("its attacks hurt", hurtBy > 0, hurtBy)
+    check("it stays in its arena, on the floor", not out and not fell)
+
+    -- A copy on a joined computer shows what it does, a unicorn's too
+    for _, name in ipairs({"MagmaGolem", "Unicorn"}) do
+        local real, copy = ENTITY_REGISTRY[name]:new(altarX, floor - 200), ENTITY_REGISTRY[name]:new(altarX, floor - 200)
+        real.state, real.clock, real.side = name == "Unicorn" and "charge" or "cracked", 1, -1
+        copy:applyNetState(real:netState())
+        copy:remoteUpdate(0.1)
+        check(name .. " copy shows its pose", copy.state == real.state and copy.side == -1 and copy:frame() == real:frame() and copy.clock < 1)
+        real.body:destroy()
+        copy.body:destroy()
+    end
+
+    -- Beaten: a core for every player in the fight, the lair opens
+    local friend = require("entities.player"):new(altarX + 100, floor - 100, "Bo")
+    Players.add(friend, false)
+    local Inventories = require "items.inventories"
+    golem:damage(1e6, nil, nil, player)
+    check("everyone in the fight gets a core", Inventories.count(player.inventory, "MagmaticCore") == 1
+        and Inventories.count(friend.inventory, "MagmaticCore") == 1)
+    check("the lair is cleared", Structures.isCleared(found.id))
+    initVars()
+end
+
+
+function Tests.storm()
+    section = "storm"
+    -- Weather(see world_utils/weather), the storm altar and the Storm Elemental
+    local Weather = require "world_utils.weather"
+    local WeatherSync = require "network.weatherSync"
+    local WorldClock = require "world_utils.worldClock"
+    local Structures = require "world_utils.structures"
+    local Statuses = require "magic.statuses"
+    local Knowledge = require "magic.knowledge"
+    local Players = require "entities.players"
+    local Player = require "entities.player"
+
+    initVars()
+    -- The schedule: from the seed, a clear first day, two storms every five days
+    local length = WorldClock.dayLength()
+    local storms, worstGap, last = 0, 0, 0
+    for day = 0, 199 do
+        if Weather.dayKind(day) == "storm" then
+            storms, worstGap, last = storms + 1, math.max(worstGap, day - last), day
+        end
+    end
+    check("the first day is clear", Weather.dayKind(0) == nil)
+    check("two storms every five days", storms == 80, storms)
+    check("never more than five days without one", worstGap <= 5, worstGap)
+    local peak, jump, before = 0, 0, 0
+    for i = 0, 5 * length do
+        local kind, strength = Weather.scheduled(i)
+        peak, jump, before = math.max(peak, strength), math.max(jump, math.abs(strength - before)), strength
+    end
+    check("weather comes and goes slowly", peak == 1 and jump <= 1.01 / WEATHER_FADE, peak .. " / " .. jump)
+    map.time, map.forcedWeather = 0, nil
+    check("clear skies change nothing", Weather.shade({0.3, 0.6, 0.9})[2] == 0.6)
+    map.forcedWeather = "storm"
+    check("a storm makes the day darker", Weather.isStorm() and Weather.shade({1, 1, 1})[1] < 0.7)
+    WeatherSync.apply({time = 500, hold = 0.5, forced = "rain"})
+    check("a joined computer takes the host's clock and weather", map.time == 500 and map.stormHold == 0.5 and map.forcedWeather == "rain")
+    WeatherSync.apply({time = 500.2, hold = 0})
+    check("a small clock difference is left alone", map.time == 500 and map.forcedWeather == nil)
+
+    -- A flat place in the open: the altar on stone
+    local player = Players.localPlayer
+    local tx = 30
+    local ty = 200
+    for column = 0, 70 do
+        for row = -45, 6 do
+            local mx, my = tx + column + map.center.x + 1 - 35, map.center.y + 1 - (ty + row)
+            map:set(mx, my, row >= 0 and map:newBlock("Stone", mx, my) or nil)
+        end
+    end
+    -- Weather.openSky also looks at how deep under the surface a tile is, this pit counts as the surface here
+    local Generator = require "world_utils.generator"
+    local realSurface = Generator.surfaceRow
+    Generator.surfaceRow = function() return ty end
+    local function put(name, dx, dy)
+        local mx, my = tx + dx + map.center.x + 1, map.center.y + 1 - (ty + dy)
+        local block = name and map:newBlock(name, mx, my) or nil
+        map:set(mx, my, block)
+        if block ~= nil and block.placeParts then block:placeParts() end
+        return block
+    end
+    local floor = ty * TILE_SIZE
+    player.body:setPosition((tx - 8) * TILE_SIZE, floor - PLAYER_HEIGHT / 2 - 1)
+    manageHitbox()
+    for i, cell in ipairs({{-1, -2}, {1, -2}, {-1, -1}, {0, -1}}) do put("ArcaniteStone", cell[1], cell[2]) end
+    local rod = put("LightningRod", 0, -2)
+    map.forcedWeather = "storm"
+    check("four stones arent an altar", not rod:isAltar() and not rod:isReady())
+    put("ArcaniteStone", 1, -1)
+    check("five stones are", rod:isAltar() and rod:isReady())
+    local top = map:get(rod.mx, rod.my + 2)
+    check("the rod is 3 tiles high and walk-through", top ~= nil and top:owner() == rod and not map:isSolid(rod.mx, rod.my + 2)
+        and map:get(rod.mx, rod.my + 3) == nil and select(2, rod:tip()) < rod.y - 1.9 * TILE_SIZE)
+    local loaded = map:newBlock("BlockPart", top.mx, top.my)
+    loaded:load(top:saveData())
+    check("its parts stay walk-through after loading", loaded.solid == false and loaded:owner() == rod)
+    local alone = put("LightningRod", 12, -1)
+    put(nil, 12, 0)
+    require("blocks.block").fallFrom(alone.mx, alone.my - 1)
+    check("it comes down whole without a block under it", map:get(alone.mx, alone.my) == nil and map:get(alone.mx, alone.my + 2) == nil)
+    put("Stone", 12, 0)
+    map.forcedWeather = "rain"
+    check("rain isnt enough", not rod:isReady())
+    map.forcedWeather = "storm"
+    put("Stone", 0, -12)
+    check("a roof stops it", not rod:isReady())
+    put(nil, 0, -12)
+    local realUi = uihandler
+    uihandler = {toast = function() end}
+    local function bossHere()
+        for i, enemy in ipairs(map.enemies.enemies) do
+            if enemy.name == "StormElemental" then return enemy end
+        end
+    end
+    for i = 1, math.floor((STORM_SUMMON_TIME - 0.5) * 60) do rod:update(1 / 60) end
+    check("nothing before its time", bossHere() == nil)
+    for i = 1, 60 do if bossHere() == nil then rod:update(1 / 60) end end
+    local storm = bossHere()
+    check("lightning brings the elemental", storm ~= nil and storm.altarX ~= nil)
+    check("the rod melts, the stones stay", map:get(rod.mx, rod.my) == nil and map:get(rod.mx, rod.my + 2) == nil and map:get(rod.mx, rod.my - 1).name == "ArcaniteStone")
+    map.forcedWeather = nil
+    map.time = 0
+    for i = 1, 200 do Weather.update(1 / 60) end
+    check("it holds the storm", Weather.isStorm())
+
+    -- Its strikes: on a mark, under a roof, and drawn by a rod
+    local function strikeAt(x, y)
+        player.hpBar.currentHP = player.hpBar.maxHP
+        storm.marks, storm.drawn = {{x = x, y = y}}, false
+        local grounded = storm:strike()
+        return player.hpBar.maxHP - player.hpBar.currentHP, grounded
+    end
+    local px = player.body:getX()
+    check("a strike hurts who stands on it", strikeAt(px, floor) > 0)
+    check("and nobody beside it", strikeAt(px + 3 * TILE_SIZE, floor) == 0)
+    local Down = Weather.groundUnder(math.floor(px / TILE_SIZE), ty - 1)
+    check("it comes down on the ground", Down == ty, Down)
+    put("Stone", -9, -6) put("Stone", -8, -6)
+    check("a roof takes it", Weather.groundUnder(tx - 9, ty - 1) == ty - 6 and strikeAt(px, floor - 6 * TILE_SIZE) == 0)
+    put(nil, -9, -6) put(nil, -8, -6)
+    local spare = put("LightningRod", -12, -1)
+    local hurt, grounded = strikeAt(px, floor)
+    check("a spare rod draws it and melts", grounded and hurt == 0 and map:get(spare.mx, spare.my) == nil)
+
+    -- A whole fight: all three attacks, a stun from a rod, it hurts, and stays around its altar
+    storm:rest()
+    local seen, hurtBy, far, wasStunned = {}, 0, 0, false
+    for step = 1, 60 * 40 do
+        if player.hpBar.currentHP < player.hpBar.maxHP then
+            hurtBy = hurtBy + player.hpBar.maxHP - player.hpBar.currentHP
+            player.hpBar.currentHP = player.hpBar.maxHP
+        end
+        player.body:setX((tx - 8) * TILE_SIZE)       -- Nobody walks it here, a shove would slide it away
+        if step == 60 * 15 then put("LightningRod", -10, -1) end
+        manageHitbox()
+        p_world:update(1 / 60)
+        storm:update(1 / 60)
+        spells:update(1 / 60)
+        seen[storm.state] = true
+        far = math.max(far, math.abs(storm.body:getX() - storm.altarX) / TILE_SIZE)
+    end
+    check("it strikes, shoots and dashes", seen.strikes and seen.bolts and seen.dash)
+    check("a rod in the fight stuns it", seen.stunned)
+    check("its attacks hurt", hurtBy > 0, hurtBy)
+    check("it stays near its altar", far < STORM_ARENA + 18, far)
+
+    -- A copy on a joined computer: the same pose, marks and trail
+    storm.state, storm.clock, storm.side = "strikes", 0.5, -1
+    storm.marks, storm.trail = {{x = 10, y = 20}}, {{x = 5, y = 6, time = 1}}
+    local copy = ENTITY_REGISTRY.StormElemental:new(0, 0)
+    copy:applyNetState(storm:netState())
+    copy:remoteUpdate(0.1)
+    check("a copy shows its marks and trail", copy.state == "strikes" and copy.marks[1].y == 20 and copy.trail[1].time == 1 and copy.side == -1)
+    local fine = pcall(function() copy:applyNetState({marks = "x", trail = {1, {"a"}}, pose = {}}) end)
+    check("bad data is ignored", fine and #copy.marks == 0 and #copy.trail == 0)
+    copy.body:destroy()
+
+    -- Who learns Lightning: everyone that hurt it, by hand, by turret or by burn, and nobody else
+    check("mage towers dont teach it", Structures.bossRunes().Lightning == true)
+    local people = {player}
+    for i, name in ipairs({"Turret", "Burn", "Watcher"}) do
+        people[i + 1] = Player:new(player.body:getX() - i * 20, floor - 60, name)
+        Players.add(people[i + 1], false)
+    end
+    for i, each in ipairs(people) do Knowledge.forget(each.knowledge) end
+    storm.fighters, storm.lastHitBy = {}, nil
+    storm:damage(5, nil, nil, people[1])
+    storm:damage(5, nil, nil, {alliedWithPlayer = true, owner = people[2]})
+    storm.statuses = {burn = {dps = 5, time = 2, tick = 0, burning = 0, setBy = people[3], duration = 2, kindle = 0, spread = 0, critChance = 0, critMultiplier = 1}}
+    for i = 1, 90 do Statuses.update(storm, 1 / 60) end
+    storm.statuses = nil
+    check("everyone that hurt it is remembered", storm.fighters[people[1].name] and storm.fighters.Turret and storm.fighters.Burn and not storm.fighters.Watcher)
+    people[2]:die()
+    storm:damage(1e6, nil, nil, people[1])
+    local function learned(who) return Knowledge.knows(who.knowledge, "Lightning") end
+    check("they learn Lightning, a fallen one too", learned(people[1]) and learned(people[2]) and learned(people[3]))
+    check("a watcher doesnt", not learned(people[4]))
+    for i = 1, 60 * (WEATHER_FADE + 1) do Weather.update(1 / 60) end
+    check("the storm passes after it", not Weather.isStorm())
+    uihandler = realUi
+    Generator.surfaceRow = realSurface
+    initVars()
+end
+
+
 function Tests.speedups()
     section = "speed-ups"
     local function same(a, b)
@@ -2349,7 +2690,7 @@ end
 
 
 function Tests.run()
-    for _, name in ipairs({"registry", "chests", "drops", "sets", "accessories", "offHand", "rods", "events", "echo", "poses", "origins", "toolLook", "graph", "shiftClick", "enemyArmor", "enemyTools", "speedups", "players", "anchors", "foes", "credit", "actors", "sides", "networks", "commands", "smoothing", "multiplayerMenu", "network", "spellGhosts", "ownState", "screens", "windups", "chat", "session", "server", "saves"}) do
+    for _, name in ipairs({"registry", "chests", "drops", "sets", "accessories", "offHand", "rods", "events", "echo", "poses", "origins", "toolLook", "graph", "shiftClick", "enemyArmor", "enemyTools", "golem", "storm", "speedups", "players", "anchors", "foes", "credit", "actors", "sides", "networks", "commands", "smoothing", "multiplayerMenu", "network", "spellGhosts", "ownState", "screens", "windups", "chat", "session", "server", "saves"}) do
         local ok, err = pcall(Tests[name])
         if not ok then
             table.insert(failed, name .. ": crashed: " .. tostring(err))

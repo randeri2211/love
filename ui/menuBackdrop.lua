@@ -72,10 +72,11 @@ function MenuBackdrop.draw(circleX, circleY, circleRadius)
     local w, h = love.graphics.getDimensions()
 
     -- The sky reads the time of the map, it goes back after drawing
-    local worldTime = map.time
+    local worldTime, forced, held = map.time, map.forcedWeather, map.stormHold
     map.time = MENU_PHASE * WorldClock.dayLength()
+    map.forcedWeather, map.stormHold = "clear", 0      -- The menu has fair weather
     Background.drawSky(time * DRIFT_SPEED, SURFACE_ROW * TILE_SIZE - LIFT)
-    map.time = worldTime
+    map.time, map.forcedWeather, map.stormHold = worldTime, forced, held
 
     if circleX ~= nil then
         drawCircle(circleX, circleY, circleRadius)

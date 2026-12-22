@@ -224,6 +224,51 @@ function Structures.byId(id)
 end
 
 
+function Structures.nearest(name, tx)
+    -- The structure of a type nearest to a column, nil when there is none close by or the world is older than the type
+    for index, def in ipairs(STRUCTURE_REGISTRY) do
+        if def.name == name and map.settings ~= nil and (def.version or 1) <= (map.settings.structures or 0) then
+            local home = math.floor(tx / def.cell)
+            local best, far = nil, math.huge
+            for cell = home - 4, home + 4 do
+                local found = structure(def, index, cell)
+                local away = found and math.abs(found.tx + found.w / 2 - tx)
+                if found and away < far then
+                    best, far = found, away
+                end
+            end
+            return best
+        end
+    end
+    return nil
+end
+
+
+function Structures.pointTo(name, tx, ty)
+    -- "120 tiles east, 300 down" from a tile to the nearest structure of a type, nil when there is none
+    local found = Structures.nearest(name, tx)
+    if found == nil then
+        return nil
+    end
+    local dx, dy = math.floor(found.tx + found.w / 2 - tx + 0.5), math.floor(found.ty + found.h / 2 - ty + 0.5)
+    return string.format("It pulls %d tiles %s, %d %s", math.abs(dx), dx < 0 and "west" or "east", math.abs(dy), dy < 0 and "up" or "down")
+end
+
+
+function Structures.cellsOf(found, char)
+    -- The tiles of a blueprint character, {tx, ty}
+    local list = {}
+    for r, row in ipairs(found.def.blueprint) do
+        for c = 1, #row do
+            if row:sub(c, c) == char then
+                table.insert(list, {tx = found.tx + c - 1, ty = found.ty + r - 1})
+            end
+        end
+    end
+    return list
+end
+
+
 function Structures.doors(found)
     -- The tiles of its {door = true} cells, {tx, ty}
     local list = {}
@@ -385,8 +430,14 @@ end
 
 
 function Structures.bossRunes()
-    -- The runes only a boss lair teaches(their glyph), name -> true
+    -- The runes only a boss teaches, name -> true: a lair's glyph, or the boss's own(teaches, see
+    -- entities/stormElemental, that has no lair)
     local runes = {}
+    for name, class in pairs(ENTITY_REGISTRY) do
+        if class.teaches ~= nil then
+            runes[class.teaches] = true
+        end
+    end
     for i, def in ipairs(STRUCTURE_REGISTRY) do
         if def.glyph ~= nil then
             runes[def.glyph] = true

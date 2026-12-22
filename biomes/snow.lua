@@ -1,6 +1,7 @@
 -- Tall sharp snowy hills
 registerBiome("Snow", {
     kind = "surface",
+    precipitation = "snow",
     weight = 3,
     terrain = {baseRow = -6, hillHeight = 26, roughness = 1.5},
     blocks = {top = "Snow", filler = "Dirt", fillerDepth = DIRT_DEPTH, stone = "Stone"},

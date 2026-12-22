@@ -3,6 +3,7 @@ local WorldSync = require "network.worldSync"
 local EntitySync = require "network.entitySync"
 local Players = require "entities.players"
 local Popups = require "world_utils.popups"
+local ElementFx = require "magic.elementFx"
 local Spell = require "magic.spell"
 local Spells = require "magic.spells"
 local binser = require "libraries.binser.binser"
@@ -21,6 +22,7 @@ local snapshots = 0
 local lastSnapshot = 0
 local castQueue = {}        -- Host: circles shown this step
 local popupQueue = {}       -- Host: popups shown this step
+local boltQueue = {}        -- Host: lightning bolts of this step
 local spellIds = setmetatable({}, {__mode = "k"})     -- Host: spell -> {id, data, version} so data goes once
 local sentSpells = {}       -- Host: peer -> {["id:version"] = true}
 local knownSpells = {}      -- Client: id -> {version, spell}
@@ -157,14 +159,21 @@ local function onPopup(text, x, y, color)
 end
 
 
+local function onBolt(x1, y1, x2, y2, strike)
+    if Net.role == "host" then
+        table.insert(boltQueue, {x1, y1, x2, y2, strike == true})
+    end
+end
+
+
 function SpellSync.hostStep(dt)
     -- The circles and popups of this step to whoever is near them, and a snapshot of the spells now and then
     local remotes = WorldSync.remotes()
-    if #castQueue > 0 or #popupQueue > 0 then
+    if #castQueue > 0 or #popupQueue > 0 or #boltQueue > 0 then
         for peer, viewer in pairs(remotes) do
             local sent = sentSpells[peer] or {}
             sentSpells[peer] = sent
-            local casts, popups = {}, {}
+            local casts, popups, bolts = {}, {}, {}
             for i, cast in ipairs(castQueue) do
                 if near(cast.x, cast.y, viewer) then
                     local entry = spellEntry(cast.spell)
@@ -179,11 +188,16 @@ function SpellSync.hostStep(dt)
                     table.insert(popups, popup)
                 end
             end
-            if #casts > 0 or #popups > 0 then
-                Net.send(peer, {type = "casts", casts = casts, popups = popups})      -- Reliable, an event
+            for i, bolt in ipairs(boltQueue) do
+                if near(bolt[3], bolt[4], viewer) then
+                    table.insert(bolts, bolt)
+                end
+            end
+            if #casts > 0 or #popups > 0 or #bolts > 0 then
+                Net.send(peer, {type = "casts", casts = casts, popups = popups, bolts = bolts})      -- Reliable, an event
             end
         end
-        castQueue, popupQueue = {}, {}
+        castQueue, popupQueue, boltQueue = {}, {}, {}
     end
 
     sinceSnapshot = sinceSnapshot + dt
@@ -256,6 +270,12 @@ function SpellSync.applyCasts(message)
             Popups.add(popup.text, popup.x, popup.y, type(popup.color) == "table" and popup.color or nil)
         end
     end
+    for i, bolt in ipairs(type(message.bolts) == "table" and message.bolts or {}) do
+        local x1, y1, x2, y2 = tonumber(bolt[1]), tonumber(bolt[2]), tonumber(bolt[3]), tonumber(bolt[4])
+        if x1 and y1 and x2 and y2 then
+            ElementFx.bolt(x1, y1, x2, y2, bolt[5] == true)
+        end
+    end
 end
 
 
@@ -274,12 +294,13 @@ end)
 
 function SpellSync.reset()
     sinceSnapshot, snapshots, lastSnapshot = 0, 0, 0
-    castQueue, popupQueue, sentSpells, knownSpells = {}, {}, {}, {}
+    castQueue, popupQueue, boltQueue, sentSpells, knownSpells = {}, {}, {}, {}, {}
 end
 
 -- Every world's spells tell this about their circles, the popups about their words
 Spells.onCircle = onCircle
 Popups.onAdd = onPopup
+ElementFx.onBolt = onBolt
 
 Net.onStop(function() SpellSync.reset() end)
 Net.on("welcome", function() SpellSync.reset() end)

@@ -12,6 +12,7 @@ local UIHandler = require "ui.uiHandler"
 local Spellbooks = require "magic.spellbooks"
 local Background = require "world_utils.background"
 local WorldClock = require "world_utils.worldClock"
+local Weather = require "world_utils.weather"
 local Lighting = require "world_utils.lighting"
 local Structures = require "world_utils.structures"
 local Building = require "world_utils.building"
@@ -38,6 +39,7 @@ local EntitySync = require "network.entitySync"
 local SpellSync = require "network.spellSync"
 local StateSync = require "network.stateSync"
 local ScreenSync = require "network.screenSync"
+local WeatherSync = require "network.weatherSync"
 local Session = require "network.session"
 local Chat = require "ui.chat"
 local Server = require "network.server"
@@ -214,6 +216,10 @@ local function gameStep(dt)
     end
     map:update(dt)      -- Unloads chunks far from the player
     WorldClock.update(dt)
+    if Net.role ~= "client" then
+        Weather.update(dt)      -- A boss can hold a storm(see world_utils/weather)
+    end
+    Weather.updateLook(dt)
     spells:update(dt)
     Popups.update(dt)
     if Net.role == "host" then
@@ -222,6 +228,7 @@ local function gameStep(dt)
         EntitySync.hostStep(dt)     -- The enemies and drops near each joined player
         SpellSync.hostStep(dt)      -- The spells, circles and popups near each joined player
         StateSync.hostStep(dt)      -- Each joined player's own state, everyone's look
+        WeatherSync.hostStep(dt)    -- The clock and the weather
         ScreenSync.hostStep()       -- The block each joined player has open
     end
 end
@@ -325,6 +332,7 @@ function love.draw()
                     each.anim.actor:Draw()
                 end
             end
+            Weather.draw(camX, camY, Lighting.skyFloor)     -- Rain and snow, dark at night like the rest
             Lighting.update()
             Lighting.draw()
         game_cam:detach()
@@ -505,6 +513,11 @@ function love.keypressed(key)
                 local wall = map:newBlock("GlyphWall", mx, my)
                 wall.rune = names[love.math.random(#names)]
                 map:set(mx, my, wall)
+            elseif key == DEBUG_WEATHER_KEY then
+                -- Storm, rain, clear, then the world's own weather again(only the host's counts, see network/weatherSync)
+                local after = {none = "storm", storm = "rain", rain = "clear"}
+                map.forcedWeather = after[map.forcedWeather or "none"]
+                uihandler:toast("Weather: " .. (map.forcedWeather or "as the world has it"))
             elseif key == DEBUG_FORGET_KEY then
                 -- Back to only the starting runes, so glyph walls have something to teach
                 require("magic.knowledge").forget(localPlayer.knowledge)

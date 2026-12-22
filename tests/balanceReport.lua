@@ -184,6 +184,53 @@ end
 
 
 -- ----------------------------------------------------------------------------------------------------------------
+function Report.storm()
+    title("The Storm Elemental: seconds to beat it, a level 14 player")
+    line("%-34s %6s %7s %9s %9s", "Setup", "Hit", "DPS", "Full mana", "Mana only")
+    for i, setup in ipairs({
+        {"Gold wand, Damage x2", {mainHand = wand("OakRod", "GoldCore")}, {"Damage", "Damage"}},
+        {"Magmatic wand, Damage x2, Fire", {mainHand = wand("OakRod", "MagmaticCore")}, {"Damage", "Damage", "Fire"}},
+        {"Magmatic staff, Damage x3", {mainHand = staff("LargeOakRod", "MagmaticCore")}, {"Damage", "Damage", "Damage"}},
+    }) do
+        local leveled = {stats = zeroStats()}
+        Levels.setLevel(leveled, 14, {intelligence = 1, wisdom = 1})
+        local c = creature(BASE_HP, leveled.stats, equipment(setup[2]))
+        local n = castNumbers(Spell:new("Bullet", slots(setup[3])), c)
+        local rate = 1 / n.cycle
+        local kept = math.min(rate, c.manaBar.manaRegen / n.mana)
+        line("%-34s %6.1f %7.1f %8.0fs %8.0fs", setup[1], n.hit, n.hit * rate, STORM_HP / (n.hit * rate), STORM_HP / (n.hit * kept))
+    end
+    line("Every shot hitting, but it flies: count on half. A burn isnt in the numbers.")
+    line("Hits to kill 100 hp: strike %d, dash %d, trail %d", math.ceil(100 / STORM_STRIKE_DAMAGE),
+        math.ceil(100 / STORM_DASH_DAMAGE), math.ceil(100 / STORM_TRAIL_DAMAGE))
+end
+
+
+function Report.golem()
+    title("The Magma Golem: seconds to beat it, a level 10 player")
+    line("%-34s %6s %7s %9s %9s", "Setup", "Hit", "DPS", "Full mana", "Mana only")
+    -- How much of the fight its crust is open: after two attacks out of three, against its tells and rests
+    local open = GOLEM_CRACK_TIME * 2 / (GOLEM_CRACK_TIME * 2 + 3 * 1.25 + 0.9 + 0.3 + 1.3 + GOLEM_ERUPT_TELL + 0.6)
+    local through = open + (1 - open) * GOLEM_CRUST
+    for i, setup in ipairs({
+        {"Gold wand, Damage x2", {mainHand = wand("OakRod", "GoldCore")}, {"Damage", "Damage"}},
+        {"Gold staff, Damage x2", {mainHand = staff("LargeOakRod", "GoldCore")}, {"Damage", "Damage"}},
+        {"Gold staff, Damage x2, Frost", {mainHand = staff("LargeOakRod", "GoldCore")}, {"Damage", "Damage", "Frost"}},
+    }) do
+        local leveled = {stats = zeroStats()}
+        Levels.setLevel(leveled, 10, {intelligence = 1, wisdom = 1})
+        local c = creature(BASE_HP, leveled.stats, equipment(setup[2]))
+        local n = castNumbers(Spell:new("Bullet", slots(setup[3])), c)
+        local rate = 1 / n.cycle
+        local kept = math.min(rate, c.manaBar.manaRegen / n.mana)
+        line("%-34s %6.1f %7.1f %8.0fs %8.0fs", setup[1], n.hit, n.hit * rate, GOLEM_HP / (n.hit * rate * through),
+            GOLEM_HP / (n.hit * kept * through))
+    end
+    line("Its crust is open %d%% of the time, so %d%% of all damage gets through. Every shot hitting.", open * 100, through * 100)
+    line("Full mana: never running dry. Mana only: as fast as mana comes back. A real fight is between them.")
+end
+
+
 function Report.mages()
     title("Apprentice mages by level: with nothing, and with the best core their level can have")
     line("%-4s %-8s %6s %-7s %6s %6s %7s %8s", "Lvl", "Holds", "Chance", "Core", "Hit", "Bolts", "Cycle", "To kill")
@@ -365,7 +412,7 @@ end
 
 
 function Report.run()
-    for i, part in ipairs({"setups", "enemies", "mages", "levels", "kills", "sustain"}) do
+    for i, part in ipairs({"setups", "enemies", "mages", "golem", "storm", "levels", "kills", "sustain"}) do
         local ok, err = pcall(Report[part])
         if not ok then
             print("Balance report: " .. part .. " failed: " .. tostring(err))

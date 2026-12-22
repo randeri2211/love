@@ -1,0 +1,480 @@
+local Boss = require "entities.boss"
+local Entity = require "entities.entity"
+local Players = require "entities.players"
+local Movement = require "components.movement"
+local Knowledge = require "magic.knowledge"
+local Levels = require "components.stats.levels"
+local ElementFx = require "magic.elementFx"
+local Popups = require "world_utils.popups"
+local Spell = require "magic.spell"
+local Weather = require "world_utils.weather"
+
+-- The Storm Elemental(see docs/game-design: Bosses): called in a thunderstorm by a Lightning Rod in its altar(see
+-- blocks/stormAltar), it has no lair, the rod's spot is the middle of its arena. It holds the storm until the fight ends
+-- It flies, blocks dont stop it, and uses three attacks:
+--   strikes: spots on the ground glow under every player and around them, then lightning hits them, a few times over
+--     A roof keeps a spot safe, and a Lightning Rod nearby draws one of them: it melts and the elemental is stunned
+--   bolts: a cast circle, then a fan of lightning bullets that jump on to other players close by
+--   dash: it pulls back along a line through its player, then rushes down it, leaving sparks that hurt for a while
+-- Every player that hurt it learns the Lightning rune when it dies, wherever they are
+local StormElemental = Boss:new()
+registerEntity("StormElemental", StormElemental)
+StormElemental.entityName = "StormElemental"
+StormElemental.displayName = "Storm Elemental"
+StormElemental.xpReward = STORM_XP
+StormElemental.resistances = STORM_RESIST
+StormElemental.contactElement = nil
+StormElemental.holdsStorm = true            -- See Weather.update
+StormElemental.teaches = "Lightning"        -- No mage tower does then(see Structures.bossRunes)
+StormElemental.arena, StormElemental.leash = STORM_ARENA, STORM_LEASH
+StormElemental.ringTime, StormElemental.runeTime = 0.35, 0.15
+StormElemental.leaveText = "The Storm Elemental is gone with the wind"
+
+-- Frames from creatures/stormElemental.png(tools/partart/stormArt.py makes it), facing right
+local SHEET_CELL = {64, 64}
+local FRAMES = {hoverA = 1, hoverB = 2, cast = 3, dash = 4, stunned = 5}
+local sheet, quad = nil, nil
+
+local BODY_W, BODY_H = TILE_SIZE * 1.8, TILE_SIZE * 2.4
+local REST_TIME = {0.8, 1.5}
+local STRIKE_WAVES = 3
+local STRIKE_TELL = 0.95            -- Seconds a spot glows before it is hit
+local STRIKE_WIDTH = 1.3 * TILE_SIZE    -- How far to a side of its spot a strike hits
+local STRIKE_TALL = 2.5 * TILE_SIZE     -- How far over the ground
+local AIM_TIME = 0.7                -- Pulled back before a dash
+local DASH_TIME = 0.6
+local TRAIL_STEP = 0.9 * TILE_SIZE  -- Between two sparks of the trail
+local TRAIL_TIME = 2.2
+local TRAIL_REACH = 0.9 * TILE_SIZE
+local TRAIL_HIT_TIME = 0.5          -- Between two hits of the trail on a player
+local BOLT_FAN = math.rad(16)
+
+
+function StormElemental:new(x, y)
+    local storm = Entity:new(x, y, STORM_HP)
+    setmetatable(storm, self)
+    self.__index = self
+    if x == nil or y == nil then
+        return storm
+    end
+
+    storm.name = "StormElemental"
+    storm.movement = Movement(STORM_SPEED, 0)
+    storm.contactDamage = STORM_TOUCH
+    storm.shot = Spell:new("Bullet", {"Lightning", "Speed", "Damage", false, false, false})
+    storm:setup(BODY_W, BODY_H, 2)
+    storm.body:setGravityScale(0)
+    storm.fixture:setMask(BLOCKS_CATEGORY, ITEM_CATEGORY)       -- Wind, blocks dont hold it
+    storm.marks, storm.trail = {}, {}       -- Spots about to be struck {x, y}, sparks left by a dash {x, y, time}
+    storm.fighters = {}         -- Names of the players that hurt it
+    storm.trailHits = {}        -- Player -> seconds until the trail can hurt them again
+    return storm
+end
+
+
+function StormElemental:netState()
+    local state = Boss.netState(self)
+    state.marks, state.trail = {}, {}
+    for i, mark in ipairs(self.marks) do
+        state.marks[i] = {math.floor(mark.x), math.floor(mark.y)}
+    end
+    for i, spark in ipairs(self.trail) do
+        state.trail[i] = {math.floor(spark.x), math.floor(spark.y), spark.time}
+    end
+    state.aim = self.aimX and {self.aimX, self.aimY} or nil
+    return state
+end
+
+
+local function points(list, most)
+    -- What another computer sent as spots, only the ones that are numbers
+    local result = {}
+    for i, entry in ipairs(type(list) == "table" and list or {}) do
+        local x, y = type(entry) == "table" and tonumber(entry[1]), type(entry) == "table" and tonumber(entry[2])
+        if x and y and i <= most then
+            table.insert(result, {x = x, y = y, time = tonumber(entry[3]) or 0})
+        end
+    end
+    return result
+end
+
+
+function StormElemental:applyNetState(state)
+    Boss.applyNetState(self, state)
+    self.marks, self.trail = points(state.marks, 40), points(state.trail, 60)
+    local aim = points({state.aim}, 1)[1]
+    self.aimX, self.aimY = aim and aim.x, aim and aim.y
+end
+
+
+function StormElemental:remoteUpdate(dt)
+    Boss.remoteUpdate(self, dt)
+    self.body:setGravityScale(0)
+end
+
+
+function StormElemental:castCirclePosition()
+    local x, y = self.body:getWorldCenter()
+    return x + self.side * TILE_SIZE, y
+end
+
+
+function StormElemental:castOrigin()
+    return self:castCirclePosition()
+end
+
+
+function StormElemental:nextAttack(foe)
+    local attack = self:pickAttack({"strikes", "bolts", "dash"})
+    if attack == "strikes" then
+        self.wave = 0
+        self.drawn = false      -- One rod a time
+        self:markSpots()
+    elseif attack == "bolts" then
+        self:startCast(self.shot, "bolts")
+    else
+        local x, y = self.body:getWorldCenter()
+        local px, py = foe.body:getWorldCenter()
+        local d = math.max(1, distance(x, y, px, py))
+        self.aimX, self.aimY = (px - x) / d, (py - y) / d
+        self.side = self.aimX < 0 and -1 or 1
+        self.state, self.clock = "aim", AIM_TIME
+    end
+end
+
+
+function StormElemental:markSpots()
+    -- The next strikes: under every player near the fight, led by how they move, and beside them
+    self.wave = self.wave + 1
+    self.state, self.clock = "strikes", STRIKE_TELL
+    self.marks = {}
+    for i, player in ipairs(Players.alive()) do
+        local px, py = player.body:getWorldCenter()
+        if distance(px, py, self.altarX or px, self.altarY or py) <= self.leash * TILE_SIZE then
+            local vx = player.body:getLinearVelocity()
+            local lead = self.wave % 2 == 0 and vx * STRIKE_TELL * 0.8 or 0
+            local gap = (3 + love.math.random() * 2) * TILE_SIZE
+            for j, x in ipairs({px + lead, px + lead - gap, px + lead + gap}) do
+                local tx = math.floor(x / TILE_SIZE)
+                local row = Weather.groundUnder(tx, math.floor(py / TILE_SIZE))
+                table.insert(self.marks, {x = x, y = row * TILE_SIZE})
+            end
+        end
+    end
+end
+
+
+function StormElemental:rodNear(x, y)
+    -- A Lightning Rod under the open sky within STORM_ROD_RANGE of a point, the nearest
+    local best, bestDistance = nil, STORM_ROD_RANGE * TILE_SIZE
+    for block in pairs(map.tickers) do
+        if block.name == "LightningRod" then
+            local rx, ry = block:tip()
+            local d = distance(x, y, rx, ry)
+            if d <= bestDistance and Weather.openSky(block:tile2d()) then
+                best, bestDistance = block, d
+            end
+        end
+    end
+    return best
+end
+
+
+function StormElemental:strike()
+    -- Lightning comes down on every spot. A rod near one of them takes that one, and it goes back through the
+    -- elemental: true when that happened
+    local grounded = false
+    for i, mark in ipairs(self.marks) do
+        local rod = not self.drawn and self:rodNear(mark.x, mark.y) or nil
+        if rod ~= nil then
+            self.drawn, grounded = true, true
+            local rx, ry = rod:tip()
+            rod:melt()
+            ElementFx.bolt(rx, ry, self.body:getWorldCenter())
+        else
+            Weather.strike(mark.x, mark.y)
+            for j, player in ipairs(Players.alive()) do
+                local px, py = player.body:getWorldCenter()
+                local over = mark.y - (py + player.height / 2)
+                if math.abs(px - mark.x) <= STRIKE_WIDTH and over >= -TILE_SIZE / 2 and over <= STRIKE_TALL then
+                    player:damage(STORM_STRIKE_DAMAGE, nil, "Lightning", self)
+                end
+            end
+        end
+    end
+    self.marks = {}
+    return grounded
+end
+
+
+function StormElemental:fireBolts(foe)
+    local x, y = self:castOrigin()
+    local px, py = foe.body:getWorldCenter()
+    local angle = math.atan2(py - y, px - x)
+    self.castBuilt = true
+    for i = -1, 1 do
+        self.shot.cooldownEnd = nil
+        self.shot:shoot(self, x, y, math.cos(angle + i * BOLT_FAN), math.sin(angle + i * BOLT_FAN))
+    end
+    self.castBuilt = nil
+end
+
+
+function StormElemental:rest()
+    self.state, self.clock = "rest", REST_TIME[1] + love.math.random() * (REST_TIME[2] - REST_TIME[1])
+    self.contactDamage = STORM_TOUCH
+    self.aimX, self.aimY = nil, nil
+end
+
+
+function StormElemental:stopAttacks()
+    self.marks, self.trail = {}, {}
+end
+
+
+function StormElemental:updateTrail(dt)
+    for player, wait in pairs(self.trailHits) do
+        self.trailHits[player] = wait > dt and wait - dt or nil
+    end
+    for i = #self.trail, 1, -1 do
+        local spark = self.trail[i]
+        spark.time = spark.time - dt
+        if spark.time <= 0 then
+            table.remove(self.trail, i)
+        end
+    end
+    for i, player in ipairs(#self.trail > 0 and Players.alive() or {}) do
+        local px, py = player.body:getWorldCenter()
+        for j, spark in ipairs(self.trail) do
+            if self.trailHits[player] == nil and distance(px, py, spark.x, spark.y) <= TRAIL_REACH then
+                self.trailHits[player] = TRAIL_HIT_TIME
+                player:damage(STORM_TRAIL_DAMAGE, nil, "Lightning", self)
+            end
+        end
+    end
+end
+
+
+function StormElemental:hoverSpot(foe)
+    -- Where it wants to be between attacks: to a side of its player and over them, inside its arena
+    local x = self.body:getWorldCenter()
+    local px, py = foe.body:getWorldCenter()
+    local side = x < px and -1 or 1
+    local tx = px + side * STORM_RANGE * TILE_SIZE
+    if self.altarX ~= nil then
+        local reach = self.arena * TILE_SIZE
+        tx = math.max(self.altarX - reach, math.min(self.altarX + reach, tx))
+    end
+    return tx, py - STORM_HEIGHT * TILE_SIZE + math.sin(self.walkClock * 2) * TILE_SIZE * 0.6
+end
+
+
+function StormElemental:update(dt)
+    if self.dying ~= nil then
+        self:updateDying(dt)
+        return
+    end
+    local foe = self:foe()     -- The player it is after(see Enemy:foe)
+    if self:fightOver(foe) then
+        return
+    end
+    self:keepLoaded()
+    Entity.update(self, dt)
+    if self.dying ~= nil then
+        return      -- A burn or poison finished it
+    end
+    self.body:setGravityScale(0)
+    self.flashTime = math.max(0, (self.flashTime or 0) - dt)
+    self.clock = self.clock - dt
+    self.walkClock = self.walkClock + dt
+    if self.casting ~= nil then
+        self.casting.clock = self.casting.clock + dt
+    end
+    self:updateTrail(dt)
+
+    local x, y = self.body:getWorldCenter()
+    local px = foe.body:getWorldCenter()
+    local state = self.state
+    local speed = self.movement.maxSpeed
+    local wantX, wantY = self:hoverSpot(foe)
+    local pull = 2.5            -- How hard it goes to its spot
+    if state ~= "aim" and state ~= "dash" and state ~= "stunned" then
+        self.side = px > x and 1 or -1
+    end
+
+    if state == "rest" then
+        if self.clock <= 0 then
+            self:nextAttack(foe)
+        end
+    elseif state == "strikes" then
+        pull = 1
+        if self.clock <= 0 then
+            if self:strike() then
+                self.state, self.clock = "stunned", STORM_STUN_TIME
+                self.contactDamage = 0
+                Popups.add("Grounded", x, y - BODY_H * 0.7, ElementFx.COLORS.Lightning)
+            elseif self.wave < STRIKE_WAVES then
+                self:markSpots()
+            else
+                self:rest()
+            end
+        end
+    elseif state == "bolts" then
+        pull = 0
+        if self.clock <= 0 then
+            self.casting = nil
+            self:fireBolts(foe)
+            self:rest()
+        end
+    elseif state == "aim" then
+        wantX, wantY, pull = x - self.aimX * TILE_SIZE, y - self.aimY * TILE_SIZE, 1.5
+        if self.clock <= 0 then
+            self.state, self.clock = "dash", DASH_TIME
+            self.contactDamage = STORM_DASH_DAMAGE
+            self.lastSpark = nil
+        end
+    elseif state == "dash" then
+        self.body:setLinearVelocity(self.aimX * STORM_DASH_SPEED, self.aimY * STORM_DASH_SPEED)
+        if self.lastSpark == nil or distance(x, y, self.lastSpark.x, self.lastSpark.y) >= TRAIL_STEP then
+            self.lastSpark = {x = x, y = y, time = TRAIL_TIME}
+            table.insert(self.trail, self.lastSpark)
+        end
+        if self.clock <= 0 then
+            self:rest()
+        end
+        return
+    elseif state == "stunned" then
+        -- It sinks to where wands reach it and hangs there
+        wantX, wantY = x, (self.altarY or y) - 2 * TILE_SIZE
+        pull = 2
+        if self.clock <= 0 then
+            self:rest()
+        end
+    end
+    local vx, vy = (wantX - x) * pull, (wantY - y) * pull
+    local v = math.sqrt(vx * vx + vy * vy)
+    if v > speed then
+        vx, vy = vx / v * speed, vy / v * speed
+    end
+    self.body:setLinearVelocity(vx + (self.movement.pushX or 0) * 0.3, vy)
+end
+
+
+function StormElemental:damage(damage, power, kind, source)
+    -- Who fought it: the caster, a turret's owner, or whoever set the burn that ticked(see Entity:killer)
+    local who = source
+    if source == nil then
+        who = self.lastHitBy
+    elseif source.alliedWithPlayer == true then
+        who = source.owner
+    end
+    if self.dying == nil and Players.isPlayer(who) then
+        self.fighters[who.name] = true
+    end
+    Boss.damage(self, damage, power, kind, source)
+end
+
+
+function StormElemental:die()
+    -- The storm's secret goes to everyone that fought it, fallen ones too
+    Boss.die(self)
+    local color = RUNE_REGISTRY[self.teaches].color
+    for i, player in ipairs(Players.all) do
+        if self.fighters[player.name] and Knowledge.discover(player.knowledge, self.teaches, "From the Storm Elemental") then
+            Levels.gain(player, RUNE_XP)
+            local x, y = player.body:getWorldCenter()
+            Popups.add("Learned " .. self.teaches, x, y - PLAYER_HEIGHT, color)      -- Shows on every computer
+            if uihandler ~= nil and player == Players.localPlayer then
+                uihandler:toast("You learned the " .. self.teaches .. " rune", color)
+            end
+        end
+    end
+end
+
+
+function StormElemental:frame()
+    local state = self.state
+    if self.dying ~= nil or state == "stunned" then
+        return FRAMES.stunned
+    elseif state == "strikes" or state == "bolts" then
+        return FRAMES.cast
+    elseif state == "aim" or state == "dash" then
+        return FRAMES.dash
+    end
+    return math.floor(love.timer.getTime() * 4) % 2 == 0 and FRAMES.hoverA or FRAMES.hoverB
+end
+
+
+function StormElemental:draw()
+    local x, y = self.body:getWorldCenter()
+    if sheet == nil then
+        sheet, quad = creatureSheet("stormElemental", SHEET_CELL[1], SHEET_CELL[2])
+    end
+    local w, h = SHEET_CELL[1] * ART_UNIT, SHEET_CELL[2] * ART_UNIT
+    local alpha = self.dying ~= nil and math.max(0, 1 - self.dying / self.deathTime) or 1
+    local q = quad(self:frame(), 1)
+    local tilt = self.state == "stunned" and math.sin(love.timer.getTime() * 18) * 0.06 or 0
+    love.graphics.push("all")
+    love.graphics.setColor(1, 1, 1, alpha)
+    love.graphics.draw(sheet, q, math.floor(x + 0.5), math.floor(y + 0.5), tilt, ART_SCREEN * self.side, ART_SCREEN, w / 2, h / 2)
+    if (self.flashTime or 0) > 0 then
+        love.graphics.setBlendMode("add")
+        love.graphics.setColor(0.4, 0.4, 0.2, alpha)
+        love.graphics.draw(sheet, q, math.floor(x + 0.5), math.floor(y + 0.5), tilt, ART_SCREEN * self.side, ART_SCREEN, w / 2, h / 2)
+    end
+    love.graphics.pop()
+end
+
+
+function StormElemental:drawTells()
+    -- After the light(see Enemies:drawCasting), so night doesnt hide them: spots about to be struck, the line of a dash
+    -- and the sparks it leaves
+    if self.dying ~= nil then
+        return
+    end
+    local time = love.timer.getTime()
+    love.graphics.push("all")
+    love.graphics.setBlendMode("add")
+    local near = 1 - math.max(0, math.min(1, self.clock / STRIKE_TELL))
+    for i, mark in ipairs(self.marks) do
+        love.graphics.setColor(1, 0.9, 0.35, 0.12 + 0.3 * near)
+        love.graphics.rectangle("fill", mark.x - STRIKE_WIDTH, mark.y - 6, STRIKE_WIDTH * 2, 6)
+        love.graphics.setColor(1, 0.95, 0.6, 0.05 + 0.13 * near)
+        love.graphics.rectangle("fill", mark.x - STRIKE_WIDTH * (1 - near * 0.7), mark.y - STRIKE_TALL * 1.5,
+            STRIKE_WIDTH * 2 * (1 - near * 0.7), STRIKE_TALL * 1.5)
+    end
+    local x, y = self.body:getWorldCenter()
+    if self.state == "aim" and self.aimX ~= nil then
+        local reach = STORM_DASH_SPEED * DASH_TIME
+        love.graphics.setColor(1, 0.9, 0.4, 0.2 + 0.1 * math.sin(time * 30))
+        love.graphics.setLineWidth(BODY_W * 0.6)
+        love.graphics.line(x, y, x + self.aimX * reach, y + self.aimY * reach)
+    end
+    love.graphics.setLineWidth(2)
+    for i, spark in ipairs(self.trail) do
+        local fade = math.min(1, spark.time / 0.5)
+        love.graphics.setColor(1, 0.9, 0.35, 0.2 * fade)
+        love.graphics.circle("fill", spark.x, spark.y, TRAIL_REACH * 0.8, 16)
+        love.graphics.setColor(1, 1, 0.8, 0.8 * fade)
+        local turn = time * 9 + i * 1.7
+        for k = 0, 2 do
+            local a = math.floor(turn * 2) * 1.3 + k * 2.1
+            love.graphics.line(spark.x, spark.y, spark.x + math.cos(a) * 9, spark.y + math.sin(a) * 9,
+                spark.x + math.cos(a + 0.6) * 20, spark.y + math.sin(a + 0.6) * 20)
+        end
+    end
+    love.graphics.pop()
+end
+
+
+function StormElemental:light(add)
+    local x, y = self.body:getWorldCenter()
+    add(x, y, STORM_LIGHT, 1)
+    for i, spark in ipairs(self.trail) do
+        if i % 3 == 1 then
+            add(spark.x, spark.y, STORM_LIGHT, 0.5)
+        end
+    end
+end
+
+return StormElemental

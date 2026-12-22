@@ -8,6 +8,7 @@ DEBUG_FORGET_KEY = "f"          -- Forgets every rune but the starting ones(to t
 DEBUG_GIVE_KEY = "g"            -- Gives every armor piece and wand part to test equipment
 DEBUG_GOD = false               -- The player takes no damage
 DEV_LINK_PORT = 27615           -- The Stream Deck plugin talks to the game on this local port(see devLink), nil turns it off
+DEBUG_WEATHER_KEY = "n"         -- Changes the weather: a storm, rain, clear, then back to what the world has
 DEBUG_SLOWER_KEY = "y"          -- Takes 10 Swiftness away, to test movement
 DEBUG_FASTER_KEY = "u"          -- Gives 10 Swiftness
 
@@ -70,6 +71,7 @@ if RELEASE then
     DEBUG_CASTER_KEY = nil
     DEBUG_FORGET_KEY = nil
     DEBUG_GIVE_KEY = nil
+    DEBUG_WEATHER_KEY = nil
     DEBUG_SLOWER_KEY = nil
     DEBUG_FASTER_KEY = nil
     DEBUG_GOD = false
@@ -320,6 +322,41 @@ UNICORN_LEASH = 45                  -- Tiles from its altar the player can go be
 UNICORN_ARENA = 18.5                -- Tiles from its altar it stays within: the left wall, a tile short of the door
 UNICORN_CHARGE_ROOM = 5             -- Tiles ahead it needs to charge
 UNICORN_LIGHT = {0.75, 0.6, 1}
+-- The Magma Golem(see entities/magmaGolem), slow and heavy, its crust blocks most of a hit until it cracks
+GOLEM_HP = 1000
+GOLEM_XP = 900
+GOLEM_SPEED = BASE_MOVE_SPEED * 0.4
+GOLEM_TOUCH = 14
+GOLEM_CRUST = 0.4                   -- Part of a hit that gets through its crust
+GOLEM_CRACK_TIME = 2.6              -- Seconds the crust stays open after a slam or an eruption
+GOLEM_FROST_HOLD = 2                -- Most seconds Frost on it keeps the crust open longer
+GOLEM_RESIST = {Fire = 80, Frost = -50}
+GOLEM_NEAR = 4 * TILE_SIZE          -- It walks at the player until this close
+GOLEM_SLAM_RANGE = 14 * TILE_SIZE
+GOLEM_ERUPT_TELL = 1.2              -- Seconds the magma glows before it erupts
+GOLEM_ARENA = 18.5
+GOLEM_LEASH = 45
+GOLEM_LIGHT = {1, 0.72, 0.5}
+MAGMA_LIGHT = {1, 0.6, 0.32}
+MAGMA_BURN = 2                      -- How strong the burn from standing on magma is, times a plain Fire hit
+-- The Storm Elemental(see entities/stormElemental), fast and in the air
+STORM_HP = 1800
+STORM_XP = 1400
+STORM_SPEED = 9 * TILE_SIZE
+STORM_TOUCH = 10
+STORM_STRIKE_DAMAGE = 24            -- Lightning coming down on a marked spot
+STORM_DASH_DAMAGE = 26
+STORM_DASH_SPEED = 26 * TILE_SIZE
+STORM_TRAIL_DAMAGE = 8              -- The sparks a dash leaves, twice a second
+STORM_STUN_TIME = 3                 -- Seconds a rod that draws a strike stuns it
+STORM_ROD_RANGE = 10                -- Tiles from a marked spot a rod draws its strike
+STORM_RANGE = 7                     -- Tiles beside and over its player it flies
+STORM_HEIGHT = 4.5
+STORM_ARENA = 24                    -- Tiles from its altar it stays within, and how far a player can go before it leaves
+STORM_LEASH = 55
+STORM_RESIST = {Lightning = 80}
+STORM_LIGHT = {0.85, 0.85, 1}
+STORM_SUMMON_TIME = 5               -- Seconds its altar draws the storm before it comes(see blocks/stormAltar)
 UNICORN_LOOK = "noble"                -- Which unicorn is drawn: "ley"(silver blue, dark horn) or "noble"(pearl, gold horn)
 MAGE_HP = 24
 MAGE_TOUCH = 4
@@ -476,6 +513,16 @@ ITEM_LIFETIME = 300             -- Seconds a drop lies in the world before it di
 ITEM_PICKUP_SHOW_TIME = 1.2     -- Seconds the "+3 Dirt" line shows over the player
 
 -- Day and night(see world_utils/worldClock)
+-- Weather(see world_utils/weather)
+RAIN_CHANCE = 0.35              -- How often a day without a storm has rain
+WEATHER_SPAN = {0.22, 0.38}     -- Part of the day rain or a storm lasts
+WEATHER_FADE = 20               -- Seconds it takes to come and go
+RAIN_SHADE = 0.25               -- How much darker rain and storms make the day
+STORM_SHADE = 0.5
+STORM_FLASH = 0.55              -- How much a lightning strike lights the world up, 0 for no flashes
+RAIN_FALL = 1100                -- Pixels a second
+SNOW_FALL = 110
+STORM_SKY = 40                  -- Tiles over a spot that have to be open for rain and lightning to reach it
 DAY_LENGTH = 20 * 60            -- Seconds in a day for new worlds, saved with the world so changing it never changes old ones
 DAY_START = 0.35                -- Part of the day a new world starts at, morning
 -- Moments of the day and where they are(0 midnight, 0.5 noon), values blend between neighbors
@@ -503,6 +550,8 @@ FORGE_LIGHT = {0.8, 0.42, 0.18}
 ALTAR_LIGHT = {0.55, 0.38, 0.85}    -- A summoning altar, so a lair is never pitch dark
 MANA_GLYPH_COLOR = {0.5, 0.52, 1}   -- The glyphs circling over mana stations(see magic/glyphAura)
 ARCANITE_LIGHT = {0.22, 0.5, 0.65}  -- Glowing ore, it shows where the deep ore is
+ARCANITE_DEEP_COLOR = {0.05, 0.45, 0.75}    -- The veins in an Arcanite Stone(see world_utils/arcaniteGlow)
+ARCANITE_BRIGHT_COLOR = {0.65, 1, 1}
 SPELL_LIGHT = 0.3               -- Strength of the glow of a spell in its color, faint so a bullet doesnt light a cave
 AREA_LIGHT = 0.45               -- A burst lights more around it while it lasts
 LASER_LIGHT = 0.25              -- Every tile along a beam
@@ -611,7 +660,7 @@ CRAFT_TIERS = {"Basic", "Copper", "Iron", "Gold", "Arcanite"}  -- Recipe tiers i
 
 -- Trees and plants(see world_utils/flora)
 FLORA_VERSION = 1       -- Saved with new worlds, worlds without it grow no trees or plants so their saved chunks still match
-STRUCTURES_VERSION = 2  -- The same for structures(see world_utils/structures), 2 has the boss lairs
+STRUCTURES_VERSION = 3  -- The same for structures(see world_utils/structures), 2 has the unicorn lairs, 3 the golem lairs
 CAVES_VERSION = 1       -- The same for the cave network(see world_utils/caveNetwork), older worlds keep their noise caves
 STRUCTURE_SPAWN_CLEAR = 60      -- Tiles around where the world starts that never have a structure
 STRUCTURE_XP = 20               -- XP for clearing a structure, times its level
@@ -621,6 +670,7 @@ LAIR_CELL = 1200
 LAIR_LEY_RATE = 5
 LAIR_ABOVE = 10
 LAIR_BELOW = 5
+GOLEM_LAIR_CELL = 500           -- Golem lairs are one per this many tiles along the deep layer(see structures/golemLair)
 CAMPFIRE_LIGHT = {0.95, 0.6, 0.3}
 STRUCTURE_WALL_SHADE = 0.45     -- How dark the walls inside buildings are drawn(cave walls are WALL_SHADE)
 TREE_CELL = 8           -- Columns per tree spot, each spot has at most one tree so canopies never touch

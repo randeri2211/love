@@ -697,7 +697,7 @@ A new player's first hours, walked through the code as it is (with the testing s
    (cap 21) opens deepstone and iron.
 6. **Day 3+:** iron armor, the Iron Core (gold), and the whole mana network unlocks (the battery is 8 iron).
 7. **Then gold**, the Gold Core opens deep gold. Arcanite needs a cap 36 core, a **later game** core that doesnt come
-   from the first boss (where it comes from is decided with the later bosses).
+   from the first boss (it is the Magma Golem's drop, see Bosses).
 
 Gaps found, and what was decided:
 
@@ -756,11 +756,12 @@ it, and its lair has the glyph wall that teaches it. Every boss has:
 - **A signature drop:** a wand part that moves the build forward.
 - **Telegraphed attacks:** its casts show a circle before they go off, like the player's.
 
-**Two families:**
+**Three families:**
 
 | Family | Who | Lair | Teaches | Drops |
 |---|---|---|---|---|
 | **Ley beasts** | Creatures soaked in ley line mana | Where ley lines cross, each beast has its own crossing rule | **Core and form** runes, things its body does (the unicorn's horn beam is Laser) | Body parts as wand parts |
+| **Elementals** | Creatures made of one element | In that element's own ground (the golem's magma hall in the deep layer) | Its **element** rune | Cores |
 | **Renegade mages** | Casters who went too far, using the enemy spell system (like the Apprentice) with longer combos | Sanctums, bigger mage towers | **Modifier and trigger** runes (Repeat, Trap, the triggers), the "how to combine" runes | Caster gear (staves, foci, the Twin Sigil) |
 
 Ley beasts come first, mages later: a creature fight is easier to read than a duel, and combining runes is later game
@@ -803,8 +804,52 @@ knowledge.
   - **Large Unicorn Horn Rod:** the rod's effect squared (+21% beam damage, x0.81 mana cost, x0.64 held beam mana
     cost). The beam modifiers are part spell modifiers, they come from the main hand only, so a second horn wand in the
     off hand only adds its mana cost.
-- **Not from the unicorn:** the arcanite tier's cap 36 core is later game, it comes from a later boss.
+- **Not from the unicorn:** the arcanite tier's cap 36 core, it comes from the Magma Golem.
 - **Placeholder art:** the unicorn sheet, the Infusion Table, Lair Stone, the altar and the hay icon.
+
+### The second boss: the Magma Golem (elemental) (Done)
+(`entities/magmaGolem`, `structures/golemLair`, `blocks/magmaBlock`; what both bosses share is `entities/boss`)
+- **Rune:** Fire. Only its lair teaches it, mage towers dont any more. Frost and Poison still come from towers.
+- **Lair:** an unbreakable basalt hall 420 to 460 tiles under the ground, one per 500 columns, with four pools of magma in
+  its floor and a small landing outside the way in. Only worlds made with `STRUCTURES_VERSION` 3 have it.
+  - **Magma** is a solid floor that sets whoever stands on it on fire (twice a plain Fire hit, fire resistance helps).
+- **Summoning:** a **Molten Heart**. A Stone Heart (6 deep gold ore and 10 deepstone at the Forge, so it takes a Gold
+  Core) soaked in 1000 mana at the Infusion Table. Its tooltip says which way the nearest golem lair is.
+- **The fight:** slow, it walks at the player, 1000 hp, knockback barely moves it. Any attack but the last one:
+  - **Slam:** fists up with a cast circle, then a burning wave along the floor both ways. Jump over it.
+  - **Throw:** three molten rocks in arcs at the player and 3 tiles to each side, they burst into flame.
+  - **Eruption:** the magma glows for 1.2 seconds, then every pool throws up fire that rains down beside it.
+  - **Crust:** only 40% of a hit gets through. After a slam or an eruption it cracks open for 2.6 seconds and takes all
+    of it. Frost on it holds it open up to 2 seconds longer. It resists Fire (80) and is weak to Frost (-50).
+- **Drop:** a **Magmatic Core** for every player in the fight, straight into the bag, 900 XP. Dig cap 36 (arcanite needs
+  more than 35), +20 complexity, Fire burns 15% hotter. No enemy carries one, their tool drop would skip the boss.
+- **Placeholder art:** the golem sheet, basalt and magma (`tools/partart/golemArt.py` draws them).
+
+### After the golem: the Storm Elemental (Done)
+(`entities/stormElemental`, `blocks/stormAltar`, `world_utils/weather`)
+Arcanite opens two bosses side by side, for the player to pick from: this one, and the Ice Phoenix (not built).
+- **Rune:** Lightning, mage towers dont teach it any more. It has no lair and no glyph wall: **every player that hurt it**
+  (by hand, turret or burn) learns the rune when it dies, wherever they are, a fallen player too.
+- **Summoning:** an altar the player builds under the open sky: a **Lightning Rod** (3 tiles high, 2 copper bars at the
+  Forge) with an **Arcanite Stone** (an arcanite bar and 4 stone at the Forge) on each side of its foot and one under each
+  of those, five in all. In a **thunderstorm** it sparks for 5 seconds, then lightning strikes it and the elemental is
+  there. The rod melts, the stones stay. The storm holds until the fight ends.
+- **The fight:** it flies, blocks dont stop it, 1800 hp, resists Lightning (80). Any attack but the last one:
+  - **Strikes:** spots glow under every player and beside them for about a second, then lightning hits them, three times
+    over. A roof takes a strike. A spare Lightning Rod under the open sky within 10 tiles of a spot draws one: it melts
+    and the elemental is **stunned** for 3 seconds, low enough to reach. One rod for each time it uses this attack.
+  - **Bolts:** a cast circle, then a fan of three lightning bullets, they jump on between players standing close.
+  - **Dash:** it pulls back along a glowing line, then rushes down it and leaves sparks that hurt for 2 seconds.
+- **Drop:** 1400 XP and the rune, no item yet.
+- **Placeholder art:** its sheet and the rod (`tools/partart/stormArt.py`). An Arcanite Stone is plain stone with a
+  glowing noise pattern over it (`world_utils/arcaniteGlow`), it runs on from one stone into the next.
+
+### Weather (Done)
+(`world_utils/weather`, `network/weatherSync`) It comes from the world seed and the day, so it works in old worlds and
+isnt saved. The first day is clear, two of every five days have a thunderstorm, about a third of the others have rain, for
+a quarter to a third of the day. Snow falls in the tundra, desert storms are dry (a biome's `precipitation`). The sky and
+the daylight get darker, and lightning far away lights them up (`STORM_FLASH`, 0 turns flashes off).
+Development: key N or the Stream Deck's `weather` command changes it. The host's weather counts for everyone.
 
 ---
 

@@ -1,6 +1,7 @@
 local Biomes = require "world_utils.biomes"
 local Generator = require "world_utils.generator"
 local WorldClock = require "world_utils.worldClock"
+local Weather = require "world_utils.weather"
 
 -- What is behind the world: a sky with parallax layers above ground, dark rock walls below it
 -- The sky and its layers are images of the biome the camera is in(its background, see biomes/plains):
@@ -80,17 +81,17 @@ end
 local function drawStack(bg, camX, camY, w, h)
     -- One biome's background: its sky, the stars, then its layers far to near
     local sky = image(bg.folder, "sky")
-    local tint = WorldClock.blend(SKY_TINT)
+    local tint = Weather.shade(WorldClock.blend(SKY_TINT))     -- Darker under clouds
     love.graphics.setColor(tint[1], tint[2], tint[3], 1)
     love.graphics.draw(sky, 0, 0, 0, w / sky:getWidth(), h / sky:getHeight())
 
-    local starAlpha = WorldClock.blend(STAR_ALPHA)
+    local starAlpha = WorldClock.blend(STAR_ALPHA) * Weather.starShade()
     if starAlpha > 0.01 then
         drawStars(camX, w, h, starAlpha)
     end
 
     -- The horizon sits at the plain ground level, each layer moves up and down slower than the camera too
-    local hill = WorldClock.blend(HILL_TINT)
+    local hill = Weather.shade(WorldClock.blend(HILL_TINT))
     love.graphics.setColor(hill[1], hill[2], hill[3], 1)
     local horizon = SURFACE_ROW * TILE_SIZE
     for i, layer in ipairs(bg.layers) do

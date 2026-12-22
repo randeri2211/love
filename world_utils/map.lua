@@ -772,7 +772,8 @@ function Map:draw()
     local camX, camY = game_cam:position()
     local w, h = love.graphics.getDimensions()
     local left, right = camX - w / 2 - TILE_SIZE, camX + w / 2 + TILE_SIZE
-    local top, bottom = camY - h / 2 - TILE_SIZE, camY + h / 2 + TILE_SIZE
+    -- A tall block draws from its bottom tile, so blocks a bit under the screen count too
+    local top, bottom = camY - h / 2 - TILE_SIZE, camY + h / 2 + TILE_SIZE * 2
     local x1, y1 = loveToMap(left, bottom)      -- Map y goes up, the bottom of the screen is the lowest row
     local x2, y2 = loveToMap(right, top)
     local _, cx1, cy1 = chunkOf(x1, math.max(1, y1))

@@ -135,7 +135,7 @@ function Block.fallFrom(x, y)
     for i, side in ipairs({{-1, 0}, {1, 0}, {0, -1}, {0, 1}}) do
         local sx, sy = x + side[1], y + side[2]
         local block = map:get(sx, sy)
-        if block ~= nil and block.needsSupport and not Block.supported(sx, sy) then
+        if block ~= nil and block.needsSupport and not block:isHeld() then
             block:breakApart()
         end
     end
@@ -145,6 +145,12 @@ end
 function Block.supported(x, y)
     -- True when a solid block is next to map cell x, y(what a torch needs to stay up)
     return map:isSolid(x - 1, y) or map:isSolid(x + 1, y) or map:isSolid(x, y - 1) or map:isSolid(x, y + 1)
+end
+
+
+function Block:isHeld()
+    -- A block that needs support still has it(a big one by any of its cells, see BigBlock)
+    return Block.supported(self.mx, self.my)
 end
 
 

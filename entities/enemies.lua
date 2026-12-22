@@ -46,6 +46,9 @@ function Enemies:drawCasting()
         if enemy.casting ~= nil then
             EnemyCasting.draw(enemy)
         end
+        if enemy.drawTells ~= nil then
+            enemy:drawTells()       -- Where its attack will land(the Storm Elemental)
+        end
     end
 end
 

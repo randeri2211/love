@@ -14,6 +14,7 @@ local BLOCKS = {
     {name = "Planks", tile = "planks", threshold = 5, hp = 6},
     {name = "Campfire", tile = "campfire", threshold = math.huge, hp = 1, solid = false, light = CAMPFIRE_LIGHT},
     {name = "LairStone", tile = "lairStone", threshold = math.huge, hp = 1, noItem = true},
+    {name = "LairBasalt", tile = "lairBasalt", threshold = math.huge, hp = 1, noItem = true},      -- The golem's lair
 }
 
 

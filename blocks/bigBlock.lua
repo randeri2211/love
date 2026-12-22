@@ -34,9 +34,20 @@ function BigBlock:placeParts()
         if i > 1 then
             local part = map:newBlock("BlockPart", cell[1], cell[2])
             part.dx, part.dy = self.mx - cell[1], self.my - cell[2]
+            part:setOpen(not self.solid)
             map:set(cell[1], cell[2], part)
         end
     end
+end
+
+
+function BigBlock:isHeld()
+    for i, cell in ipairs(self:cells()) do
+        if Block.supported(cell[1], cell[2]) then
+            return true
+        end
+    end
+    return false
 end
 
 
@@ -126,6 +137,21 @@ function BlockPart:new(x, y, width, height)
 end
 
 
+function BlockPart:setOpen(open)
+    -- A part of a walk-through block(a Lightning Rod) is walk-through too, and comes down with it
+    self.open = open or nil
+    if open then
+        self.solid, self.needsSupport = false, true
+    end
+end
+
+
+function BlockPart:isHeld()
+    local owner = self:owner()
+    return owner == nil or owner:isHeld()
+end
+
+
 function BlockPart:owner()
     -- The big block this part belongs to, nil when it is gone(then the part is a leftover and goes on the next hit)
     local anchor = map:get(self.mx + self.dx, self.my + self.dy)
@@ -197,12 +223,13 @@ end
 
 
 function BlockPart:saveData()
-    return {name = self.name, x = self.x, y = self.y, width = self.width, height = self.height, dx = self.dx, dy = self.dy}
+    return {name = self.name, x = self.x, y = self.y, width = self.width, height = self.height, dx = self.dx, dy = self.dy, open = self.open}
 end
 
 
 function BlockPart:load(data)
     self.dx, self.dy = data.dx or 0, data.dy or 0
+    self:setOpen(data.open)
 end
 
 

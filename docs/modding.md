@@ -43,6 +43,9 @@ Everything about a thing goes on the thing. The game's systems collect it:
 | `generates = {{biome, order, minDepth, threshold}}` | block class | Placed in the world like an ore. Leave out `order` so it comes after the game's ores |
 | `spawns = {{biome, where, weight, group, time}}` | entity class | Spawns as an enemy |
 | `loot = {{item, min, max, chance}}` | entity class | Drops on death |
+| `teaches = "Lightning"` | boss class | A rune only this boss teaches, mage towers skip it |
+| `holdsStorm = true` | entity class | A thunderstorm goes on while it lives |
+| `precipitation = "rain"`, `"snow"` or `false` | surface biome | What falls there in bad weather, rain when left out |
 | `wears = {set, chance, perLevel, max, drop}` | humanoid entity class | Wears each piece of an armor set with `chance` at level 1 plus `perLevel` a level, up to `max` (shown, real defense), each worn piece drops with `drop` |
 | `holds = {tools = {{kind, level, weight}}, chance, perLevel, max, drop}` | humanoid entity class | Holds a wand or staff built from random parts of its level. Poses for it are in `entities/apprenticeMage.lua` |
 | `part.enemyLevels = {from, to}` | wand or staff part item | Enemies of those levels can have it in the tool they hold. Leave out `to` for no end |

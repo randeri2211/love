@@ -33,6 +33,24 @@ registerItem("ManaInfusedHayBale", {displayName = "Mana-Infused Hay Bale", icon 
     tooltipLines = function()
         return {{text = "Summons the Unicorn", good = true}, {text = "Use it on the altar of a unicorn lair"}}
     end})
+-- What summons the Magma Golem(see structures/golemLair): deep gold ore, so it takes a Gold Core to get, set in deepstone
+-- and soaked in mana. It says which way the nearest golem lair is, they are far under the ground
+registerItem("StoneHeart", {displayName = "Stone Heart", icon = "core", tint = {0.45, 0.42, 0.5, 1},
+    recipes = {{station = "Forge", tier = 4, category = "Summoning",
+        inputs = {{item = "DeepGoldOre", count = 6}, {item = "Deepstone", count = 10}}}}})
+registerItem("MoltenHeart", {displayName = "Molten Heart", icon = "core", tint = {1, 0.5, 0.2, 1},
+    recipes = {{station = "InfusionTable", inputs = {{item = "StoneHeart", count = 1}}, time = INFUSE_TIME * STATION_POWERED_SPEED,
+        needsMana = true, mana = INFUSE_MANA}},
+    tooltipLines = function()
+        local Structures = require "world_utils.structures"
+        local viewer = require("entities.players").localPlayer
+        local lines = {{text = "Summons the Magma Golem", good = true}, {text = "Use it on the altar of a golem lair"}}
+        if map ~= nil and viewer ~= nil and viewer.body ~= nil then
+            local x, y = viewer.body:getWorldCenter()
+            table.insert(lines, {text = Structures.pointTo("GolemLair", x / TILE_SIZE, y / TILE_SIZE) or "It feels no lair in this world"})
+        end
+        return lines
+    end})
 -- Wood of any tree counts where a recipe asks for the "Wood" group(see items/crafting), and burns in a station
 -- that has no mana(fuel, seconds of work, see items/processing)
 for i, wood in ipairs({"OakWood", "PineWood"}) do

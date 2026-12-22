@@ -1,6 +1,7 @@
 -- Low sandy dunes over sandstone, dry so it has fewer caves
 registerBiome("Desert", {
     kind = "surface",
+    precipitation = false,      -- Its storms are dry
     weight = 3,
     terrain = {baseRow = 3, hillHeight = 6, roughness = 0.7},
     blocks = {top = "Sand", filler = "Sand", fillerDepth = 7, stone = "Sandstone"},

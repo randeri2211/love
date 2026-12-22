@@ -74,6 +74,13 @@ function COMMANDS.time(args)
     return string.format("time %02d:00", hour % 24)
 end
 
+function COMMANDS.weather(args)
+    -- The weather: storm, rain or clear, anything else for what the world has
+    assert(inWorld(), "not in a world")
+    map.forcedWeather = ({storm = "storm", rain = "rain", clear = "clear"})[args[1] or ""]
+    return "weather " .. (map.forcedWeather or "natural")
+end
+
 function COMMANDS.xp(args)
     assert(inWorld(), "not in a world")
     Levels.gain(Players.localPlayer, tonumber(args[1]) or 100)

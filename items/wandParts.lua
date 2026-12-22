@@ -89,6 +89,13 @@ registerItem("SlimeCore", {displayName = "Slime Core", icon = "core", tint = {0.
         },
         text = {"Main circle spells arc with gravity", "Bullets bounce once more"}}})
 
+-- The Magmatic Core, the Magma Golem's drop(see entities/magmaGolem): the only core that digs arcanite
+-- Enemies dont carry it, their drop would skip the boss
+registerItem("MagmaticCore", {displayName = "Magmatic Core", icon = "core", tint = {1, 0.42, 0.15, 1}, spriteIcon = true,
+    part = {kind = "core", tint = {1, 0.42, 0.15, 1}, digCap = 36, bonus = {complexity = 20},
+        spells = {{param = "burnDps", mult = 1.15, when = "burnDps"}},
+        text = {"Fire burns 15% hotter"}}})
+
 -- Motes: a spark of wood or metal that circles the core of a wand or staff, one per material(they took the place of
 -- wand caps and staff tips, see ITEM_RENAMES). On a staff it does twice what it does on a wand(staffBonus)
 local MOTES = {

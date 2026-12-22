@@ -1,6 +1,7 @@
 local Generator = require "world_utils.generator"
 local Players = require "entities.players"
 local WorldClock = require "world_utils.worldClock"
+local Weather = require "world_utils.weather"
 
 -- Light over the world, tile by tile: every tile around the screen gets a colored light level, the world canvas is
 -- multiplied by it(see love.draw), so caves are dark unless something lights them
@@ -20,19 +21,23 @@ local imageData, image = nil, nil
 local function buildGrid(x0, y0, w, h)
     -- What the map says about every cell: how much light it lets through, whether it sees the sky, the light it gives
     local g = {map = map, version = map.lightVersion, x0 = x0, y0 = y0, w = w, h = h,
-        decay = {}, sky = {}, er = {}, eg = {}, eb = {}}
+        decay = {}, sky = {}, floor = {}, er = {}, eg = {}, eb = {}}
     local cx, cy = map.center.x, map.center.y
     for gx = 1, w do
         local tx = x0 + gx - 1
         -- Open air sees the sky down to the first solid block, until the cave walls start(see Background.drawWalls)
         local wallRow = Generator.surfaceRow(tx, map.seed, map.settings) + WALL_START
         local open = y0 < wallRow
+        g.floor[gx] = open and math.min(wallRow, y0 + h) or nil      -- Where rain down this column lands
         for gy = 1, h do
             local ty = y0 + gy - 1
             local i = (gy - 1) * w + gx
             local block = map:get(tx + cx + 1, cy + 1 - ty)    -- The tile at love tx, ty(see Map:mapToTile)
             local solid = block ~= nil and block.solid
             if solid then
+                if open then
+                    g.floor[gx] = math.min(ty, wallRow)
+                end
                 open = false
             end
             g.sky[i] = open and ty < wallRow
@@ -145,7 +150,7 @@ function Lighting.update()
     local g = grid
 
     -- The sky and the blocks first
-    local ambient = WorldClock.blend(AMBIENT_LIGHT)
+    local ambient = Weather.shade(WorldClock.blend(AMBIENT_LIGHT))
     local lit, er, eg, eb = g.lit, g.er, g.eg, g.eb
     for i = 1, w * h do
         if lit[i] then
@@ -196,6 +201,12 @@ function Lighting.update()
     else
         image:replacePixels(imageData)
     end
+end
+
+
+function Lighting.skyFloor(tx)
+    -- The row of the first solid tile under the open sky in a column, nil when none of it is open or it is off the grid
+    return grid ~= nil and grid.map == map and grid.floor[tx - grid.x0 + 1] or nil
 end
 
 

@@ -1,10 +1,7 @@
-local Enemy = require "entities.enemy"
+local Boss = require "entities.boss"
 local Entity = require "entities.entity"
 local Movement = require "components.movement"
-local ManaBar = require "components.manaBar"
 local Spell = require "magic.spell"
-local MagicCircle = require "magic.magicCircle"
-local Structures = require "world_utils.structures"
 
 -- The Unicorn, the first boss(see docs/game-design: Bosses): a ley beast summoned at the altar of its lair(see
 -- structures/unicornLair and blocks/summoningAltar). It holds the Laser rune and fights with three attacks, each with a
@@ -17,13 +14,16 @@ local Structures = require "world_utils.structures"
 -- Between attacks it keeps a middle distance, always within UNICORN_ARENA tiles of its altar, so it never charges out
 -- of the lair's door. It leaves when the player dies or goes far from its altar, and isnt saved
 -- Dying it drops a Unicorn Horn Rod or a Large Unicorn Horn Rod, and its lair is cleared(its glyph wall opens)
-local Unicorn = Enemy:new()
+local Unicorn = Boss:new()
 registerEntity("Unicorn", Unicorn)
 Unicorn.entityName = "Unicorn"
 Unicorn.displayName = "Unicorn"
 Unicorn.loot = {}
 Unicorn.lootChoice = {"UnicornHornRod", "LargeUnicornHornRod"}    -- It drops one of these, picked evenly(see dropLoot)
 Unicorn.xpReward = UNICORN_XP
+Unicorn.arena, Unicorn.leash = UNICORN_ARENA, UNICORN_LEASH
+Unicorn.ringTime, Unicorn.runeTime = UNICORN_RING_TIME, UNICORN_RUNE_TIME
+Unicorn.leaveText = "The Unicorn fades back into the ley lines"
 
 -- Frames from its look's sheet(creatures/unicorn_<UNICORN_LOOK>.png), facing right
 local SHEET_CELL = {56, 56}         -- Cell size at the 16 pixel layout, the feet at the bottom middle(room above to rear)
@@ -40,7 +40,6 @@ local STUN_TIME = 0.8               -- Dazed after a charge hits a wall
 local REAR_TIME = 0.75              -- Up on its hind legs before the stomp lands
 local BEAM_TIME = 1                 -- Seconds the beam is held
 local REST_TIME = {1.1, 1.9}        -- Seconds between attacks
-local DEATH_TIME = 1.2
 
 
 local function beamSpell()
@@ -64,40 +63,12 @@ function Unicorn:new(x, y)
     end
 
     unicorn.name = "Unicorn"
-    unicorn.boss = true
-    unicorn.width, unicorn.height = BODY_W, BODY_H
     unicorn.movement = Movement(UNICORN_SPEED, BASE_JUMP_HEIGHT)
-    unicorn.hpBar.regen, unicorn.hpBar.baseRegen = 0, 0
-    unicorn.manaBar = ManaBar(1000, 1000, 1000)     -- Its spells never run dry, the attack pattern paces them
     unicorn.contactDamage = UNICORN_TOUCH
-    unicorn.side = 1                -- 1 facing right, -1 left
-    unicorn.state, unicorn.clock = "rest", 0.8
-    unicorn.walkClock = 0
-    unicorn.lastAttack = nil
     unicorn.beam = beamSpell()
     unicorn.wave = waveSpell()
-
-    unicorn.body:setFixedRotation(true)
-    unicorn.body:setSleepingAllowed(false)
-    local shape = love.physics.newRectangleShape(BODY_W, BODY_H)
-    unicorn.fixture = love.physics.newFixture(unicorn.body, shape, 3)
-    unicorn.fixture:setCategory(ENEMY_CATEGORY)
-    unicorn.fixture:setGroupIndex(-ENEMY_CATEGORY)
-    unicorn.fixture:setFriction(0.2)
-    unicorn.fixture:setUserData(unicorn)
+    unicorn:setup(BODY_W, BODY_H)
     return unicorn
-end
-
-
-function Unicorn:isAwake()
-    return true     -- A boss fight keeps its area loaded
-end
-
-
-function Unicorn:floorY()
-    -- Love y of the floor under its feet
-    local x, y = self.body:getWorldCenter()
-    return y + BODY_H / 2
 end
 
 
@@ -120,27 +91,16 @@ function Unicorn:castCirclePosition()
 end
 
 
-function Unicorn:inArena(x)
-    -- True while a love x is inside its arena, around the altar that called it
-    return self.altarX == nil or math.abs(x - self.altarX) <= UNICORN_ARENA * TILE_SIZE
-end
-
-
-function Unicorn:leave(text)
-    -- Gone back into the ley lines, the altar can call it again
-    self:releaseBeam()
-    if uihandler ~= nil and text ~= nil then
-        uihandler:toast(text, BOSS_COLOR)
-    end
-    self:destroy()
-end
-
-
 function Unicorn:releaseBeam()
     for i, beam in ipairs(self.beams or {}) do
         beam:release()
     end
     self.beams = nil
+end
+
+
+function Unicorn:stopAttacks()
+    self:releaseBeam()
 end
 
 
@@ -156,31 +116,18 @@ function Unicorn:nextAttack()
     for i, attack in ipairs({"charge", "beam", "stomp"}) do
         local fits = (attack ~= "stomp" or math.abs(px - x) < UNICORN_STOMP_RANGE)
             and (attack ~= "charge" or room > BODY_W / 2 + UNICORN_CHARGE_ROOM * TILE_SIZE)
-        if attack ~= self.lastAttack and fits then
+        if fits then
             table.insert(options, attack)
         end
     end
-    if #options == 0 then
-        options = {"beam"}
-    end
-    local attack = options[love.math.random(1, #options)]
-    self.lastAttack = attack
+    local attack = self:pickAttack(options)
     if attack == "charge" then
         self.state, self.clock = "scrape", SCRAPE_TIME * 2
     elseif attack == "beam" then
         self:startCast(self.beam, "beam")
     else
-        self:startCast(self.wave, "rear")
+        self:startCast(self.wave, "rear", REAR_TIME)
     end
-end
-
-
-function Unicorn:startCast(spell, state)
-    -- Its circle builds while it holds still(the tell), the attack goes off when the circle is done
-    self.casting = {spell = spell, timeline = MagicCircle.timeline(spell, UNICORN_RING_TIME, UNICORN_RUNE_TIME), clock = 0,
-        ring = UNICORN_RING_TIME, rune = UNICORN_RUNE_TIME}
-    self.state = state
-    self.clock = math.max(self.casting.timeline.total, state == "rear" and REAR_TIME or 0)
 end
 
 
@@ -222,17 +169,11 @@ function Unicorn:update(dt)
         self:updateDying(dt)
         return
     end
-    -- It leaves when there is no fight: the player died or went far from its altar
-    if foe:isDead() then
-        self:leave("The Unicorn fades back into the ley lines")
+    if self:fightOver(foe) then
         return
     end
     local x, y = self.body:getWorldCenter()
     local px, py = foe.body:getWorldCenter()
-    if self.altarX ~= nil and distance(px, py, self.altarX, self.altarY) > UNICORN_LEASH * TILE_SIZE then
-        self:leave("The Unicorn fades back into the ley lines")
-        return
-    end
     self:keepLoaded()
     Entity.update(self, dt)
     groundRay(self)
@@ -325,53 +266,11 @@ function Unicorn:update(dt)
 end
 
 
-function Unicorn:damage(damage, power, kind, source)
-    if self.dying ~= nil then
-        return
-    end
-    self.flashTime = HIT_FLASH_TIME
-    self.lastHitTime = spells.time
-    Entity.damage(self, damage, power, kind, source)
-end
-
-
 function Unicorn:dropLoot()
     -- One of its horns, a wand rod or a staff rod
     local x, y = self.body:getWorldCenter()
     local rod = self.lootChoice[love.math.random(#self.lootChoice)]
     map.drops:spawn(rod, 1, x, y)
-end
-
-
-function Unicorn:die()
-    self.dying = 0
-    self.contactDamage = 0
-    self.casting = nil
-    self:releaseBeam()
-    if self.lairId ~= nil then
-        local x, y = self.body:getWorldCenter()
-        Structures.bossDefeated(self.lairId, self.killedBy, x, y)
-    end
-    if uihandler ~= nil then
-        uihandler:toast("The Unicorn is beaten", BOSS_COLOR)
-    end
-end
-
-
-function Unicorn:updateDying(dt)
-    if self.body:isActive() then
-        self.body:setActive(false)
-    end
-    self.dying = self.dying + dt
-    if self.dying >= DEATH_TIME then
-        self:destroy()
-    end
-end
-
-
-function Unicorn:destroy()
-    self:releaseBeam()
-    Enemy.destroy(self)
 end
 
 
@@ -402,7 +301,7 @@ function Unicorn:draw()
     end
     local w, h = SHEET_CELL[1] * ART_UNIT, SHEET_CELL[2] * ART_UNIT
     local bottom = math.floor(self:floorY() + 0.5)
-    local alpha = self.dying ~= nil and math.max(0, 1 - self.dying / DEATH_TIME) or 1
+    local alpha = self.dying ~= nil and math.max(0, 1 - self.dying / self.deathTime) or 1
     local q = quad(self:frame(), 1)
     love.graphics.push("all")
     -- Dazed, it wobbles
