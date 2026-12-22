@@ -3,6 +3,7 @@ local Players = require "entities.players"
 local Crit = require "magic.crit"
 local Statuses = require "magic.statuses"
 local GearEvents = require "magic.gearEvents"
+local SpellLook = require "magic.spellLook"
 
 local Form = {}
 
@@ -143,10 +144,27 @@ function Form:digReach()
     return self.digCap or math.huge
 end
 
+function Form:showImpact(x, y)
+    -- What a hit looks like(see SpellLook.impact), forms that show one have an impactSize
+    if self.impactSize == nil or x == nil then
+        return
+    end
+    -- A held laser hits many times a second, one after another would be a solid blob
+    if self.held then
+        if self.lastImpact ~= nil and spells.time - self.lastImpact < HELD_IMPACT_TIME then
+            return
+        end
+        self.lastImpact = spells.time
+    end
+    SpellLook.impact(self.elements, self.color, x, y, self.impactSize)
+end
+
+
 function Form:hit(entity, x, y, dirX, dirY, pushX, pushY)
     -- Damages what was hit and casts the onHit child spells from there(dirX, dirY is the way they go)
     -- Blocks check their hardness against the dig cap of the caster tool, the hit only sets how much they lose
     -- pushX, pushY is the way the hit shoves, the way the spell was going(defaults to dirX, dirY)
+    Form.showImpact(self, x, y)
     if entity ~= nil then
         -- Creatures can take a critical hit, blocks only check the dig cap
         local amount = self:damageFor(entity)

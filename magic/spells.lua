@@ -1,5 +1,6 @@
 local MagicCircle = require "magic.magicCircle"
 local ElementFx = require "magic.elementFx"
+local SpellLook = require "magic.spellLook"
 
 local Spells = {}
 
@@ -25,14 +26,17 @@ function Spells:update(dt)
     -- Going backwards so spells removed during update dont skip the next one
     -- Elements trail particles from where the spell is, before it moves(it may be gone after its update)
     for i = #self.spells, 1, -1 do
-        local instance = self.spells[i].instance
-        if instance.elements ~= nil and instance.fxSpot ~= nil then
-            local x, y, spread, rate = instance:fxSpot()
-            if x ~= nil then
-                ElementFx.trail(instance.elements, x, y, spread, rate, dt)
+        local entry = self.spells[i]
+        if entry ~= nil then    -- One update can remove several spells, then the list got shorter than i
+            local instance = entry.instance
+            if instance.elements ~= nil and instance.fxSpot ~= nil then
+                local x, y, spread, rate = instance:fxSpot()
+                if x ~= nil then
+                    ElementFx.trail(instance.elements, x, y, spread, rate, dt)
+                end
             end
+            instance:update(dt)
         end
-        instance:update(dt)
     end
     for id, ghost in pairs(self.ghosts) do
         ghost:ghostUpdate(dt)
@@ -44,6 +48,7 @@ function Spells:update(dt)
         end
     end
     ElementFx.update(dt)
+    SpellLook.update(dt)
 
     -- Age the cast circles and remove the faded ones
     for i = #self.circles, 1, -1 do
@@ -167,6 +172,7 @@ function Spells:draw()
     for id, ghost in pairs(self.ghosts) do
         ghost:draw()
     end
+    SpellLook.drawImpacts()
     ElementFx.draw()
 end
 

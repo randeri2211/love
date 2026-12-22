@@ -1,6 +1,6 @@
 local Form = require "forms.form"
 local MagicCircle = require "magic.magicCircle"
-local ElementFx = require "magic.elementFx"
+local SpellLook = require "magic.spellLook"
 
 local Trap = Form:new()
 
@@ -24,6 +24,7 @@ function Trap:new(caster, params, x, y, dirX, dirY)
     trap.armTime = params.armTime           -- Seconds before it can go off
     trap.lifetime = params.lifetime         -- Gone(onExpire) if nothing walks into it
     trap.color = params.color
+    trap.impactSize = 24
     trap.direction = {dirX, dirY}
     trap.time = 0
 
@@ -103,7 +104,7 @@ function Trap:draw()
     local x, y = self.body:getWorldCenter()
     local c = self.color
     if self.elements ~= nil then
-        ElementFx.glow(self.elements, x, y, TRAP_GLYPH_RADIUS * 0.6)
+        SpellLook.orb(self, x, y, 0, 1, TRAP_GLYPH_RADIUS * 1.3, self:isArmed() and 1 or 0.45)     -- Its element burns up from behind the glyph
     end
 
     love.graphics.push("all")

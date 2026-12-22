@@ -3,6 +3,7 @@ local Rune = require "runes.rune"
 local DamageRune = Rune:new("Damage", "modifier", 4, 3, {1, 0.2, 0.2})
 registerRune("Damage", DamageRune)
 DamageRune.lore = "A blade's edge, pressed into mana."    -- A line of lore, the grimoire shows it
+DamageRune.look = {heat = 1}     -- A white hot core with spikes(see magic/spellLook)
 
 -- A blade, sharp diamond plus a crossguard
 DamageRune.glyph = {

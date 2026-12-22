@@ -1,4 +1,5 @@
 local Form = require "forms.form"
+local SpellLook = require "magic.spellLook"
 local ManaNetwork = require "world_utils.manaNetwork"
 
 local Laser = Form:new()
@@ -30,6 +31,7 @@ function Laser:new(caster, params, x, y, dirX, dirY)
     laser.lifetime = params.lifetime -- How long the beam stays visible
     laser.duration = params.lifetime
     laser.color = params.color
+    laser.impactSize = 14 + params.width
 
     laser.x, laser.y = x, y
     laser.direction = {dirX, dirY}
@@ -295,24 +297,7 @@ function Laser:draw()
     if self.points == nil or #self.points < 4 then
         return
     end
-    local fade = math.max(0, self.lifetime / self.duration)
-    local c = self.color
-
-    love.graphics.push("all")
-    love.graphics.setLineJoin("bevel")
-    -- Wide faint glow, the colored beam, then a bright core
-    love.graphics.setBlendMode("add")
-    love.graphics.setColor(c[1], c[2], c[3], 0.15 * fade)
-    love.graphics.setLineWidth(self.width * 3)
-    love.graphics.line(self.points)
-    love.graphics.setBlendMode("alpha")
-    love.graphics.setColor(c[1], c[2], c[3], fade)
-    love.graphics.setLineWidth(self.width)
-    love.graphics.line(self.points)
-    love.graphics.setColor(1, 1, 1, 0.8 * fade)
-    love.graphics.setLineWidth(math.max(1, self.width * 0.35))
-    love.graphics.line(self.points)
-    love.graphics.pop()
+    SpellLook.beam(self, self.points, self.width, math.max(0, self.lifetime / self.duration))
 end
 
 return Laser

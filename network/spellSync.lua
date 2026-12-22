@@ -4,6 +4,7 @@ local EntitySync = require "network.entitySync"
 local Players = require "entities.players"
 local Popups = require "world_utils.popups"
 local ElementFx = require "magic.elementFx"
+local SpellLook = require "magic.spellLook"
 local Spell = require "magic.spell"
 local Spells = require "magic.spells"
 local binser = require "libraries.binser.binser"
@@ -23,6 +24,8 @@ local lastSnapshot = 0
 local castQueue = {}        -- Host: circles shown this step
 local popupQueue = {}       -- Host: popups shown this step
 local boltQueue = {}        -- Host: lightning bolts of this step
+local impactQueue = {}      -- Host: hits of this step, only their look
+local MAX_IMPACTS = 24      -- Most of them sent in a step, more than that is a blur anyway
 local spellIds = setmetatable({}, {__mode = "k"})     -- Host: spell -> {id, data, version} so data goes once
 local sentSpells = {}       -- Host: peer -> {["id:version"] = true}
 local knownSpells = {}      -- Client: id -> {version, spell}
@@ -166,14 +169,21 @@ local function onBolt(x1, y1, x2, y2, strike)
 end
 
 
+local function onImpact(elements, color, x, y, size)
+    if Net.role == "host" and #impactQueue < MAX_IMPACTS then
+        table.insert(impactQueue, {e = elements, c = {color[1], color[2], color[3]}, x = math.floor(x), y = math.floor(y), s = size})
+    end
+end
+
+
 function SpellSync.hostStep(dt)
     -- The circles and popups of this step to whoever is near them, and a snapshot of the spells now and then
     local remotes = WorldSync.remotes()
-    if #castQueue > 0 or #popupQueue > 0 or #boltQueue > 0 then
+    if #castQueue > 0 or #popupQueue > 0 or #boltQueue > 0 or #impactQueue > 0 then
         for peer, viewer in pairs(remotes) do
             local sent = sentSpells[peer] or {}
             sentSpells[peer] = sent
-            local casts, popups, bolts = {}, {}, {}
+            local casts, popups, bolts, impacts = {}, {}, {}, {}
             for i, cast in ipairs(castQueue) do
                 if near(cast.x, cast.y, viewer) then
                     local entry = spellEntry(cast.spell)
@@ -193,11 +203,19 @@ function SpellSync.hostStep(dt)
                     table.insert(bolts, bolt)
                 end
             end
+            for i, impact in ipairs(impactQueue) do
+                if near(impact.x, impact.y, viewer) then
+                    table.insert(impacts, impact)
+                end
+            end
+            if #impacts > 0 then
+                Net.send(peer, {type = "impacts", list = impacts}, true)     -- Only a look, a lost one is no harm
+            end
             if #casts > 0 or #popups > 0 or #bolts > 0 then
                 Net.send(peer, {type = "casts", casts = casts, popups = popups, bolts = bolts})      -- Reliable, an event
             end
         end
-        castQueue, popupQueue, boltQueue = {}, {}, {}
+        castQueue, popupQueue, boltQueue, impactQueue = {}, {}, {}, {}
     end
 
     sinceSnapshot = sinceSnapshot + dt
@@ -279,6 +297,23 @@ function SpellSync.applyCasts(message)
 end
 
 
+function SpellSync.applyImpacts(message)
+    for i, impact in ipairs(type(message.list) == "table" and message.list or {}) do
+        local x, y, size = tonumber(impact.x), tonumber(impact.y), tonumber(impact.s)
+        local c = type(impact.c) == "table" and impact.c or {}
+        if x and y and size and tonumber(c[1]) and tonumber(c[2]) and tonumber(c[3]) then
+            SpellLook.impact(type(impact.e) == "table" and impact.e or nil, c, x, y, math.min(size, 200))
+        end
+    end
+end
+
+
+Net.on("impacts", function(message)
+    if Net.role == "client" and game_state == IN_WORLD_STATE then
+        SpellSync.applyImpacts(message)
+    end
+end)
+
 Net.on("spells", function(message)
     if Net.role == "client" and game_state == IN_WORLD_STATE then
         SpellSync.applySnapshot(message)
@@ -294,13 +329,14 @@ end)
 
 function SpellSync.reset()
     sinceSnapshot, snapshots, lastSnapshot = 0, 0, 0
-    castQueue, popupQueue, boltQueue, sentSpells, knownSpells = {}, {}, {}, {}, {}
+    castQueue, popupQueue, boltQueue, impactQueue, sentSpells, knownSpells = {}, {}, {}, {}, {}, {}
 end
 
 -- Every world's spells tell this about their circles, the popups about their words
 Spells.onCircle = onCircle
 Popups.onAdd = onPopup
 ElementFx.onBolt = onBolt
+SpellLook.onImpact = onImpact
 
 Net.onStop(function() SpellSync.reset() end)
 Net.on("welcome", function() SpellSync.reset() end)

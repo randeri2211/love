@@ -1,5 +1,5 @@
 local Form = require "forms.form"
-local ElementFx = require "magic.elementFx"
+local SpellLook = require "magic.spellLook"
 
 local Bullet = Form:new()
 
@@ -21,6 +21,7 @@ function Bullet:new(caster, params, x, y, dirX, dirY)
     bullet.damage = params.damage
     bullet.terrainDamage = params.terrainDamage
     bullet.color = params.color
+    bullet.impactSize = math.max(18, params.radius * 3)
     bullet.gravityScale = params.gravityScale   -- Gravity makes the bullet fall in an arc
     bullet.gravityX, bullet.gravityY = params.gravityX, params.gravityY  -- Way it falls, down unless Gravity has an arrow
     bullet.bounces = params.bounces             -- Rebound, contacts left before the bullet breaks
@@ -205,19 +206,10 @@ end
 
 
 function Bullet:draw()
-    -- A glowing orb in the spell color: a soft halo, the orb, and a bright core, glowing in its element colors
+    -- The body of its elements shaped by its runes, or an orb in the spell color
     local x, y = self.body:getWorldCenter()
-    local c = self.color
-    if self.elements ~= nil then
-        ElementFx.glow(self.elements, x, y, self.radius)
-    end
-    love.graphics.setColor(c[1], c[2], c[3], 0.25)
-    love.graphics.circle("fill", x, y, self.radius * 1.5)
-    love.graphics.setColor(c[1], c[2], c[3], 1)
-    love.graphics.circle("fill", x, y, self.radius)
-    love.graphics.setColor(0.5 + c[1] * 0.5, 0.5 + c[2] * 0.5, 0.5 + c[3] * 0.5, 1)
-    love.graphics.circle("fill", x, y, self.radius * 0.5)
-    love.graphics.setColor(1, 1, 1, 1)
+    local dx, dy = self:getDirection()
+    SpellLook.orb(self, x, y, dx, dy, self.radius)
 end
 
 

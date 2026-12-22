@@ -149,7 +149,7 @@ function Elements.onHit(form, entity, x, y)
     if values == nil then
         return
     end
-    if form.elements ~= nil then
+    if form.elements ~= nil and form.impactSize == nil then      -- An impact brings its own(see Form:showImpact)
         for i, name in ipairs(form.elements) do
             ElementFx.emit(name, x, y, 6, 10)
         end

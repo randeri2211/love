@@ -3,6 +3,7 @@ local Rune = require "runes.rune"
 local DigRune = Rune:new("Dig", "modifier", 3, 2, {0.8, 0.65, 0.45})
 registerRune("Dig", DigRune)
 DigRune.lore = "Miners carved this into their picks long before there were wands."    -- A line of lore, the grimoire shows it
+DigRune.look = {grit = 1}     -- Chunks turning around it(see magic/spellLook)
 
 -- A pickaxe
 DigRune.glyph = {

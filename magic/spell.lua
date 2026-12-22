@@ -1,5 +1,6 @@
 local Rune = require "runes.rune"
 local Elements = require "magic.elements"
+local SpellLook = require "magic.spellLook"
 local Crit = require "magic.crit"
 local ManaNetwork = require "world_utils.manaNetwork"
 
@@ -263,6 +264,7 @@ function Spell:compile(depth)
                 params.manaCost = params.manaCost + mana
             end
             table.insert(colors, rune.color)
+            params.look = SpellLook.add(params.look, rune.look)     -- What it does to the shape of the spell
         end
     end
 
@@ -610,6 +612,7 @@ function Spell:spawnVolley(caster, castParams, x, y, dirX, dirY)
             -- Elements it carries to its hits and shows while it flies(see magic/elements)
             instance.elements = Elements.of(castParams)
             instance.elementParams = instance.elements and Elements.pick(castParams)
+            instance.look, instance.lookSeed = castParams.look, love.math.random() * 100     -- See magic/spellLook
             instance.glow = castParams.glow     -- Light runes, how bright a light it is(see Form:light)
             -- Sent off by a mana block(its onHit or onExpire), it passes through that block(see Form:isCaster)
             instance.fromBlock = castParams.form.sourceBlock(castParams)

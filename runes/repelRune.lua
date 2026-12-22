@@ -3,6 +3,7 @@ local Rune = require "runes.rune"
 local RepelRune = Rune:new("Repel", "modifier", 3, 2, {0.95, 0.5, 0.2})
 registerRune("Repel", RepelRune)
 RepelRune.lore = "The polite way of saying not that close."    -- A line of lore, the grimoire shows it
+RepelRune.look = {push = 1}     -- A wave in front of it(see magic/spellLook)
 
 -- Waves of force hitting a target
 RepelRune.glyph = {

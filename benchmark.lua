@@ -2,11 +2,13 @@ local Players = require "entities.players"
 local Generator = require "world_utils.generator"
 local Spellbooks = require "magic.spellbooks"
 local Scrolls = require "items.scrolls"
+local Spell = require "magic.spell"
 
 -- A performance benchmark(started with --bench, see constants.lua): the same scenarios on the same seed every run,
 -- each warmed up for WARMUP seconds and measured for MEASURE seconds with vsync off, so runs before and after a change
 -- can be compared. Prints a table and saves it to benchmark.txt in the save folder, then quits
 -- Frame time is measured from the start of one update to the start of the next(update, draw and showing the frame),
+-- BENCH_ONLY=storm in the environment runs only the scenarios with that in their name
 -- the 1% low is the frame rate of the slowest 1% of frames, what stutter feels like
 local Benchmark = {}
 
@@ -117,6 +119,20 @@ end, function(dt)
     for i = 1, 5 do
         local a = love.math.random() * math.pi * 2
         spell.cooldownEnd = nil
+        Players.localPlayer.manaBar.currentMana = Players.localPlayer.manaBar.maxMana
+        spell:shoot(Players.localPlayer, nil, nil, math.cos(a), math.sin(a))
+    end
+end)
+
+add("Element storm", function()
+    local top = freshWorld()
+    arena(top, -30, 30)
+end, function(dt)
+    -- The same with elements and runes, what the spell shaders cost at their worst(see magic/spellLook)
+    local elements = {"Fire", "Frost", "Poison", "Lightning"}
+    for i = 1, 5 do
+        local a = love.math.random() * math.pi * 2
+        local spell = Spell:new(i == 5 and "Laser" or "Bullet", {elements[love.math.random(4)], "Speed", "Damage", false, false, false})
         Players.localPlayer.manaBar.currentMana = Players.localPlayer.manaBar.maxMana
         spell:shoot(Players.localPlayer, nil, nil, math.cos(a), math.sin(a))
     end
@@ -238,11 +254,16 @@ local function average(list)
     return #list > 0 and total / #list or 0
 end
 
-local function nextScenario()
+local nextScenario
+function nextScenario()
     index = index + 1
     local scenario = scenarios[index]
     if scenario == nil then
         return false
+    end
+    local only = os.getenv("BENCH_ONLY")
+    if only ~= nil and not scenario.name:lower():find(only:lower(), 1, true) then
+        return nextScenario()
     end
     print("Benchmark: " .. scenario.name)
     love.math.setRandomSeed(Benchmark.SEED)

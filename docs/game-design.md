@@ -388,13 +388,19 @@ Tying elements to forms would remove a choice, a fire laser and a frost laser sh
 
 | Rune | Effect | Look |
 |---|---|---|
-| Fire | Burn damage over time | Red-orange glow, fire particles |
-| Frost (ice) | Slows the target and shatters: hits on it deal +25% (the Decelerate rune slows the spell itself) | Pale blue glow, frost particles |
-| Poison | Poison damage over time | Green glow, poison particles |
-| Lightning | Chains to a nearby enemy | Yellow-white glow, sparks |
-| (none) | Plain damage stays the default arcane type | As today |
+| Fire | Burn damage over time | A flame with a whipping tail, a burning beam, a ring of fire |
+| Frost (ice) | Slows the target and shatters: hits on it deal +25% (the Decelerate rune slows the spell itself) | An ice shard, a beam grown over with crystals, a ring of ice spikes |
+| Poison | Poison damage over time | A wobbling blob that drips, a pumping beam, a boiling cloud |
+| Lightning | Chains to a nearby enemy | A crackling ball, a forked zigzag beam, a net of arcs |
+| (none) | Plain damage stays the default arcane type | An orb with a short tail in the color of its runes |
 
-- **Every element changes how the spell looks on every form:** a fire laser has red particles along the beam, a fire bullet glows red and trails fire particles, and so on for each element.
+- **Every element changes how the spell looks on every form (Done):** it has its own body, not only a color, drawn as moving noise
+  in steps of an art pixel (`magic/spellLook`). Several elements in one spell all show.
+- **The runes shape it (Done)**, so a spell can be read by looking at it. A rune says what it does as data (`look = {stretch = 1}`),
+  the same ones add up: Speed a longer tail, Decelerate a stubby one, Damage a white hot spiky core, Weaken see-through,
+  Focus a bit of both heat and length, Pierce a sharp tip, Rebound rings, Gravity a dark core, Dig turning chunks, Repel a wave in front.
+- **Every hit has a short impact (Done):** a puff of flame, flying shards, a splat, crawling arcs, a ring for plain spells.
+  Looks only: hitboxes and damage dont depend on any of it. Joined computers see the same.
 - **Done:** resistances per element, blocking `r / (r + 50)` of that element like defense blocks plain damage(below 0 is a weakness).
   Armor blocks plain damage, resistances block element damage(burn and poison ticks, lightning jumps, elemental touches).
   Armor pieces can carry `resist`, enemies `resistances`, an elemental touch(`contactElement`, `contactElements`) hurts and leaves statuses.
@@ -402,7 +408,7 @@ Tying elements to forms would remove a choice, a fire laser and a frost laser sh
 - Still to come: forge armor with resistances, biome enemies that resist or are weak to elements, tanning table crit sets.
 - **Done:** Fire burns 4/s for 3s(refreshes), Frost slows 40% for 3s, Poison 2/s for 8s stacking to x3, Lightning jumps 50% of the hit
   to 2 enemies within 6 tiles. Damage before an element makes it stronger, Size makes it last longer(or jump further), Weaken weakens it.
-  The numbers are in `magic/elements`, the status rules in `magic/statuses`, the look in `magic/elementFx`.
+  The numbers are in `magic/elements`, the status rules in `magic/statuses`, the look in `magic/spellLook`, the particles in `magic/elementFx`.
 - **Each element at most once per circle:** a second Fire rune in the same circle is refused (shown as blocked in the editor).
   Each trigger circle counts on its own, so an OnHit child circle can have its own Fire.
 - **Different elements can share a circle:** a Fire + Frost bullet burns and slows.

@@ -1,5 +1,5 @@
--- What elements look like: particles from spells and from things burning, frozen or poisoned, a glow around projectiles
--- and the bolts Lightning jumps along. World space, drawn with the spells(over the time of day light, so they glow at night)
+-- What elements look like: particles from spells and from things burning, frozen or poisoned, and the bolts
+-- Lightning jumps along(the spells themselves are drawn by magic/spellLook). World space, drawn with the spells(over the time of day light, so they glow at night)
 local ElementFx = {}
 
 -- How each element moves: colors to fade through, speed ranges, how long a particle lives and how big it is
@@ -133,22 +133,6 @@ local function colorAt(colors, t)
     local i = math.min(#colors - 1, math.floor(f))
     local a, b, k = colors[i + 1], colors[math.min(#colors, i + 2)], f - i
     return a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k, a[3] + (b[3] - a[3]) * k
-end
-
-
-function ElementFx.glow(elements, x, y, radius)
-    -- A soft halo of every element color around a projectile, they flicker a little
-    love.graphics.push("all")
-    love.graphics.setBlendMode("add")
-    for i, element in ipairs(elements) do
-        local c = ElementFx.COLORS[element]
-        local flicker = 0.85 + 0.15 * math.sin(love.timer.getTime() * 18 + i * 2)
-        love.graphics.setColor(c[1], c[2], c[3], 0.18 * flicker)
-        love.graphics.circle("fill", x, y, radius * 2.6, 20)
-        love.graphics.setColor(c[1], c[2], c[3], 0.3 * flicker)
-        love.graphics.circle("fill", x, y, radius * 1.6, 20)
-    end
-    love.graphics.pop()
 end
 
 

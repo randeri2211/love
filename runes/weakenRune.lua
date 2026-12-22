@@ -3,6 +3,7 @@ local Rune = require "runes.rune"
 local WeakenRune = Rune:new("Weaken", "modifier", 1, 0, {0.6, 0.6, 0.68})
 registerRune("Weaken", WeakenRune)
 WeakenRune.lore = "A smaller spell asks less of its caster."    -- A line of lore, the grimoire shows it
+WeakenRune.look = {heat = -1}     -- See-through(see magic/spellLook)
 
 -- A minus in a circle, less power(it used to be two chevrons, too close to Speed when drawn)
 WeakenRune.glyph = {

@@ -1,5 +1,6 @@
 local Form = require "forms.form"
 local Players = require "entities.players"
+local SpellLook = require "magic.spellLook"
 
 local Area = Form:new()
 
@@ -162,68 +163,15 @@ function Area:fxSpot()
 end
 
 
--- An area is drawn as one square by a shader: a faint fill, a bright 2 pixel ring at its edge and a fainter one at 60%,
--- and with gravity three rings shrinking toward the center. It gives back colors already multiplied by their alpha, so
--- with the premultiplied blend the fill blends like paint and the rings add light, in one draw
-local SHADER = [[
-extern number radius;       // Pixels
-extern number fade;         // 1 while it grows, down to 0 as it fades
-extern number pull;         // 1 with gravity
-extern number time;
-extern number size;         // Pixels across the square
-
-float ring(float d, float r) {
-    // How much of a 2 pixel line around radius r covers this pixel
-    return clamp(1.5 - abs(d - r), 0.0, 1.0);
-}
-
-vec4 effect(vec4 color, Image tex, vec2 uv, vec2 screen) {
-    float d = length(uv - 0.5) * size;
-    float fill = 0.18 * fade * clamp(radius - d + 0.5, 0.0, 1.0);
-    float light = 0.9 * fade * ring(d, radius) + 0.4 * fade * ring(d, radius * 0.6);
-    if (pull > 0.0) {
-        for (int k = 0; k < 3; k++) {
-            float f = 1.0 - fract(time * 0.8 + float(k) / 3.0);
-            light += 0.6 * fade * f * ring(d, radius * f);
-        }
-    }
-    return vec4(color.rgb * (fill + light), fill);
-}
-]]
-
-local shader = nil
-local pixel = nil   -- A white pixel stretched over the square, so the shader gets 0 to 1 across it
-
-
 function Area:draw()
     local radius = self:currentRadius()
     if radius <= 0 then
         return
     end
-    if shader == nil then
-        shader = love.graphics.newShader(SHADER)
-        pixel = love.graphics.newImage(love.image.newImageData(1, 1, "rgba8", string.char(255, 255, 255, 255)))
-    end
     -- Fades out after it finished growing
     local fadeTime = math.max(0.001, self.lifetime - self.expandTime)
     local fade = 1 - math.max(0, (self.time - self.expandTime) / fadeTime)
-    local c = self.color
-    local size = radius * 2 + 4
-
-    local oldShader = love.graphics.getShader()
-    local blend, alphaMode = love.graphics.getBlendMode()
-    love.graphics.setShader(shader)
-    shader:send("radius", radius)
-    shader:send("fade", fade)
-    shader:send("pull", self.pull > 0 and 1 or 0)
-    shader:send("time", self.time)
-    shader:send("size", size)
-    love.graphics.setBlendMode("alpha", "premultiplied")
-    love.graphics.setColor(c[1], c[2], c[3], 1)
-    love.graphics.draw(pixel, self.x - size / 2, self.y - size / 2, 0, size, size)
-    love.graphics.setColor(1, 1, 1, 1)
-    love.graphics.setBlendMode(blend, alphaMode)
-    love.graphics.setShader(oldShader)
+    SpellLook.burst(self, self.x, self.y, radius, math.max(0, fade), self.pull > 0)
 end
 
 return Area

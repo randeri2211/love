@@ -170,6 +170,7 @@ WILDFIRE_RANGE = 5 * TILE_SIZE
 WILDFIRE_COMPLEXITY = 2         -- Extra complexity and mana a spark costs, it adds power instead of trading it
 WILDFIRE_MANA = 1
 ELEMENT_PARTICLES = 1500        -- Most element particles at once
+HELD_IMPACT_TIME = 0.12         -- Seconds between the impacts a held laser shows
 
 -- Self form(spells on the caster)
 SELF_HEAL = 20                  -- HP the first Damage rune heals over a Self spell, more runes heal more

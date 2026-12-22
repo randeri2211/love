@@ -49,6 +49,7 @@ Everything about a thing goes on the thing. The game's systems collect it:
 | `wears = {set, chance, perLevel, max, drop}` | humanoid entity class | Wears each piece of an armor set with `chance` at level 1 plus `perLevel` a level, up to `max` (shown, real defense), each worn piece drops with `drop` |
 | `holds = {tools = {{kind, level, weight}}, chance, perLevel, max, drop}` | humanoid entity class | Holds a wand or staff built from random parts of its level. Poses for it are in `entities/apprenticeMage.lua` |
 | `part.enemyLevels = {from, to}` | wand or staff part item | Enemies of those levels can have it in the tool they hold. Leave out `to` for no end |
+| `look = {stretch, heat, point, rings, weight, grit, push}` | rune | How it shapes the spells it is in, each a number, leave out what it doesnt do (see `magic/spellLook.lua`). A new element without a body of its own is drawn as a plain spell in the color of its runes |
 | `panel = "ui.chestPanel"` | block class | The screen it opens (a module with `:new(screen)` and `:update(x, y, w, h, block)`) |
 | `fuel = seconds` | item | Burns in a station with no mana |
 | `bindsInto = "ItemName"` / `boundSpell = true` | item | Takes a spell at the Scribe's Desk / holds one |

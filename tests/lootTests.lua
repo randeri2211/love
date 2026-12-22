@@ -2438,6 +2438,102 @@ function Tests.spellGhosts()
 end
 
 
+function Tests.spellLook()
+    section = "spellLook"
+    -- What spells look like(see magic/spellLook): runes add up to a shape, every form draws with every element, and
+    -- hits show on joined computers
+    local SpellLook = require "magic.spellLook"
+    local SpellSync = require "network.spellSync"
+    local Players = require "entities.players"
+    initVars()
+    local function look(core, slots)
+        for i = #slots + 1, SPELL_SLOTS do slots[i] = false end
+        return Spell:new(core, slots):getParams().look
+    end
+    local plain = look("Bullet", {})
+    check("a plain spell has no shape of its own", plain == nil)
+    local two = look("Bullet", {"Damage", "Damage", "Pierce"})
+    check("the same runes add up", two[2] == 2 and two[3] == 1 and two[1] == 0)
+    local slow = look("Bullet", {"Speed", "Decelerate"})
+    check("opposite runes cancel out", slow[1] == 0)
+    for name, rune in pairs(RUNE_REGISTRY) do
+        for trait in pairs(rune.look or {}) do
+            local known = false
+            for i, each in ipairs(SpellLook.TRAITS) do known = known or each == trait end
+            check(name .. " has a known trait", known, trait)
+        end
+    end
+
+    -- Every form with every element, and one no shader knows(a mod's)
+    local caster = Players.localPlayer
+    local cx, cy = caster.body:getWorldCenter()
+    for i, element in ipairs({false, "Fire", "Frost", "Poison", "Lightning"}) do
+        for core, rune in pairs(RUNE_REGISTRY) do
+            if rune.kind == "form" then
+                caster.manaBar.currentMana = 1000
+                Spell:new(core, {element, "Speed", "Damage", "Rebound", false, false}):shoot(caster, cx, cy - TILE_SIZE * 3, 1, 0)
+            end
+        end
+    end
+    local ok, err = pcall(function()
+        for step = 1, 5 do spells:update(1 / 60) spells:draw() end
+        local odd = {elements = {"Shadow"}, color = {1, 0, 1}}
+        SpellLook.orb(odd, 0, 0, 1, 0, 10)
+        SpellLook.beam(odd, {0, 0, 50, 0}, 4, 1)
+        SpellLook.impact(odd.elements, odd.color, 0, 0, 20)
+        SpellLook.drawImpacts()
+    end)
+    check("every form draws with every element", ok, tostring(err))
+    local state = nil
+    for i, entry in ipairs(SpellSync.snapshotFor(caster)) do
+        if entry.form == "Bullet" and entry.state.elements ~= nil then state = entry.state end
+    end
+    check("a joined computer is sent the shape", state ~= nil and state.look ~= nil and state.look[1] == 1 and state.lookSeed ~= nil)
+
+    -- One spell's update removing several others
+    local list = spells.spells
+    spells.spells = {}
+    for i = 1, 4 do
+        spells.spells[i] = {instance = {update = function() if i == 4 then spells.spells = {spells.spells[1]} end end}}
+    end
+    check("an update can remove several spells", pcall(spells.update, spells, 1 / 60))
+    spells.spells = list
+
+    -- The strip of a beam: one piece while straight, more where it turns
+    local straight, long = SpellLook.beamStrip({0, 0, 10, 0, 20, 0, 30, 0}, 5)
+    check("a straight beam is one piece", #straight == 4 and long == 30, #straight)
+    local bounced = SpellLook.beamStrip({0, 0, 10, 0, 10, 10}, 5)
+    check("a bounce starts a new piece", #bounced == 8, #bounced)
+
+    -- Hits
+    SpellLook.clear()
+    local sent, before = {}, SpellLook.onImpact
+    SpellLook.onImpact = function(elements, color, x, y, size) table.insert(sent, {elements, x, size}) end
+    local bullet = {elements = {"Fire"}, color = {1, 1, 1}, impactSize = 20}
+    setmetatable(bullet, {__index = require "forms.form"})
+    bullet:showImpact(5, 6)
+    check("a hit shows and is told to the others", SpellLook.impactCount() == 1 and #sent == 1 and sent[1][3] == 20)
+    bullet.impactSize = nil
+    bullet:showImpact(5, 6)
+    check("a burst has none, it is one itself", SpellLook.impactCount() == 1)
+    bullet.impactSize, bullet.held = 20, true
+    bullet:showImpact(5, 6) bullet:showImpact(5, 6)
+    check("a held laser doesnt pile them up", SpellLook.impactCount() == 2)
+    for i = 1, 200 do SpellLook.impact(nil, {1, 1, 1}, 0, 0, 10) end
+    check("only so many at once", SpellLook.impactCount() <= 80)
+    SpellLook.update(2)
+    check("they are gone soon", SpellLook.impactCount() == 0)
+    SpellLook.onImpact = before
+    local fine = pcall(function()
+        SpellSync.applyImpacts({list = {{x = 1, y = 2, s = 20, c = {1, 0, 0}, e = {"Frost"}}, {x = "a"}, {x = 1, y = 2, s = 9e9, c = {1, 1, 1}, e = "x"}, 5 and {}}})
+        SpellLook.drawImpacts()
+    end)
+    check("a joined computer shows them, bad ones are left out", fine and SpellLook.impactCount() == 2, SpellLook.impactCount())
+    SpellLook.clear()
+    initVars()
+end
+
+
 function Tests.ownState()
     section = "ownState"
     -- A joined player's own state and everyone's look from the host(see network/stateSync)
@@ -2690,7 +2786,7 @@ end
 
 
 function Tests.run()
-    for _, name in ipairs({"registry", "chests", "drops", "sets", "accessories", "offHand", "rods", "events", "echo", "poses", "origins", "toolLook", "graph", "shiftClick", "enemyArmor", "enemyTools", "golem", "storm", "speedups", "players", "anchors", "foes", "credit", "actors", "sides", "networks", "commands", "smoothing", "multiplayerMenu", "network", "spellGhosts", "ownState", "screens", "windups", "chat", "session", "server", "saves"}) do
+    for _, name in ipairs({"registry", "chests", "drops", "sets", "accessories", "offHand", "rods", "events", "echo", "poses", "origins", "toolLook", "graph", "shiftClick", "enemyArmor", "enemyTools", "golem", "storm", "speedups", "players", "anchors", "foes", "credit", "actors", "sides", "networks", "commands", "smoothing", "multiplayerMenu", "network", "spellGhosts", "spellLook", "ownState", "screens", "windups", "chat", "session", "server", "saves"}) do
         local ok, err = pcall(Tests[name])
         if not ok then
             table.insert(failed, name .. ": crashed: " .. tostring(err))
