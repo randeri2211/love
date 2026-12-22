@@ -1,5 +1,6 @@
 local Entity = require "entities.entity"
 local Players = require "entities.players"
+local EnemyCasting = require "magic.enemyCasting"
 
 local Enemy = Entity:new()
 registerEntity("Enemy",Enemy)
@@ -48,6 +49,7 @@ function Enemy:netState()
     return {
         facing = self.facing, flash = (self.flashTime or 0) > 0, level = self.level,
         hp = self.hpBar.currentHP, maxHp = self.hpBar.maxHP,
+        casting = EnemyCasting.netState(self),      -- The circle it is building
     }
 end
 
@@ -60,6 +62,7 @@ function Enemy:applyNetState(state)
     if state.flash == true then
         self.flashTime = HIT_FLASH_TIME
     end
+    EnemyCasting.applyNetState(self, state.casting)
     self.level = tonumber(state.level) or self.level
     self.hpBar.currentHP = tonumber(state.hp) or self.hpBar.currentHP
     self.hpBar.maxHP = tonumber(state.maxHp) or self.hpBar.maxHP
@@ -67,7 +70,8 @@ end
 
 
 function Enemy:remoteUpdate(dt)
-    -- A copy each step: only its animation, walking while it moves
+    -- A copy each step: only its animation, walking while it moves, and the circle it is building
+    EnemyCasting.remoteUpdate(self, dt)
     if self.updateAnimation ~= nil then
         local vx = self.body:getLinearVelocity()
         self:updateAnimation(dt, math.abs(vx) > 1)

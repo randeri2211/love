@@ -297,7 +297,9 @@ SKELETON_RANGE = {5 * TILE_SIZE, 11 * TILE_SIZE}    -- It backs off closer than 
 SKELETON_SIGHT = 18 * TILE_SIZE
 SKELETON_AIM_TIME = 0.7             -- Seconds drawing the bow before it shoots
 SKELETON_SHOT_REST = 1.8            -- Seconds between shots
-SKELETON_ARMOR_WEAR = 0.3           -- Chance each Bone armor piece is worn by a skeleton(see Zombie:rollArmor)
+SKELETON_ARMOR_WEAR = 0.3           -- Chance each Bone armor piece is worn by a level 1 skeleton(see Zombie:rollArmor)
+SKELETON_ARMOR_LEVEL = 0.04         -- Added to it for every level past 1
+SKELETON_ARMOR_MAX = 0.8
 SKELETON_ARMOR_DROP = 0.12          -- Chance each piece it wore drops when it dies
 -- Apprentice mages(see entities/apprenticeMage): keep their distance and cast a fire or frost bullet
 -- The Unicorn, the first boss(see entities/unicorn)
@@ -327,6 +329,14 @@ MAGE_RANGE = {6 * TILE_SIZE, 12 * TILE_SIZE}  -- It backs off closer than this a
 MAGE_SIGHT = 18 * TILE_SIZE
 MAGE_MANA = 50
 MAGE_MANA_REGEN = 6
+-- The wand or staff a mage holds(see ApprenticeMage.holds, Zombie:rollTool)
+MAGE_WAND_LEVEL = 2             -- Wands from this level
+MAGE_STAFF_LEVEL = 6            -- Staves too from this one
+MAGE_TOOL_CHANCE = 0.4          -- Chance to hold one, at level 1 numbers(it holds nothing before MAGE_WAND_LEVEL)
+MAGE_TOOL_CHANCE_LEVEL = 0.06   -- Added to it for every level past 1
+MAGE_TOOL_CHANCE_MAX = 0.95
+MAGE_TOOL_DROP = 0.1            -- Chance it drops when the mage dies
+MAGE_THRUST_TIME = 0.35         -- Seconds the arms stay pointed after a cast goes off
 ARROW_DAMAGE = 9                    -- Plain damage(armor blocks it), Strength makes it stronger like a touch
 ARROW_SPEED = 16 * TILE_SIZE
 ARROW_GRAVITY = 0.45                -- Of the world gravity, arrows fly in a shallow arc

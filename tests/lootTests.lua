@@ -983,6 +983,107 @@ function Tests.enemyArmor()
 end
 
 
+function Tests.enemyTools()
+    section = "enemy tools"
+    -- Mages hold wands and staves by level(see Zombie:rollTool, Tools.roll)
+    local Zombie = require "entities.zombie"
+    local Tools = require "items.tools"
+    local Levels = require "components.stats.levels"
+    local Players = require "entities.players"
+    local Mage = ENTITY_REGISTRY.ApprenticeMage
+    local function has(list, name)
+        for i, each in ipairs(list) do if each == name then return true end end
+        return false
+    end
+    for level = 1, 40 do
+        for kind in pairs(Tools.KINDS) do
+            local stack = Tools.roll(kind, level)
+            if not (stack and Tools.isValid(stack)) then
+                check("every level can build a " .. kind, false, level)
+            end
+        end
+    end
+    check("low levels have wooden cores, not gold", has(Tools.partPool("core", 2), "WoodenCore") and not has(Tools.partPool("core", 2), "GoldCore"))
+    check("high levels have gold cores, not wooden", has(Tools.partPool("core", 20), "GoldCore") and not has(Tools.partPool("core", 20), "WoodenCore"))
+    check("enemies never get a slime core", not has(Tools.partPool("core", 10), "SlimeCore"))
+
+    local gear = {chance = 0.4, perLevel = 0.1, max = 0.8}
+    check("the chance grows with the level", Zombie.gearChance(gear, 1) == 0.4 and math.abs(Zombie.gearChance(gear, 3) - 0.6) < 1e-9)
+    check("up to its most", Zombie.gearChance(gear, 50) == 0.8)
+
+    initVars()
+    local px, py = Players.localPlayer.body:getPosition()
+    local function mageAt(level, chance)
+        local mage = Mage:new(px + 200, py)
+        Levels.setLevel(mage, level, mage.build)
+        mage.holds = {tools = Mage.holds.tools, chance = chance, drop = 1}
+        mage:rollGear()
+        return mage
+    end
+    local function complexity(mage) return mage.spells[1]:getParams().complexity end
+    local low = mageAt(MAGE_WAND_LEVEL - 1, 1)
+    check("no wand before its level", not (low.equipment and low.equipment.mainHand))
+    local bare = mageAt(16, 0)
+    check("at chance 0 it holds nothing", not (bare.equipment and bare.equipment.mainHand))
+    local staves, wands = 0, 0
+    local early = 0
+    for i = 1, 30 do
+        local a, b = mageAt(16, 1), mageAt(MAGE_STAFF_LEVEL - 1, 1)
+        if a.equipment.mainHand.item == "Staff" then staves = staves + 1 else wands = wands + 1 end
+        if b.equipment.mainHand.item == "Staff" then early = early + 1 end
+        a:destroy()
+        b:destroy()
+    end
+    check("a high level holds either", staves > 0 and wands > 0, staves)
+    check("no staff before its level", early == 0, early)
+
+    local armed = mageAt(16, 0)
+    armed:setGear({mainHand = Tools.build("Staff", {"LargeOakRod", "GoldCore", "GoldCore", "GoldMote"})})
+    check("better cores put more runes in its spell", complexity(armed) > complexity(bare))
+    local wooden = mageAt(16, 0)
+    wooden:setGear({mainHand = Tools.build("Wand", {"OakRod", "WoodenCore", "WoodenMote"})})
+    check("a wooden core adds none", complexity(wooden) == complexity(bare))
+    for i, mage in ipairs({armed, wooden, bare}) do mage:update(0) end
+    check("it can cast its spell", armed.spells[1]:canCast(armed) == true)
+    check("a staff makes it hit harder", armed.spells[1]:getDamage(armed) > bare.spells[1]:getDamage(bare))
+
+    -- Saved and across the network it is the same tool
+    local copied = Mage:new(px + 260, py)
+    copied:applyNetState(armed:netState())
+    check("a joined computer's copy holds the same", copied.equipment.mainHand and copied.equipment.mainHand.item == "Staff"
+        and copied.equipment.mainHand.data.parts[2] == "GoldCore")
+    copied:applyNetState(bare:netState())
+    check("and nothing when the host's has nothing", not copied.equipment.mainHand)
+    map.enemies:addEnemy(armed)
+    local saved = nil
+    for i, data in ipairs(saveEntities()) do if data.name == "ApprenticeMage" then saved = data end end
+    local loaded = Mage:new(px + 300, py)
+    loaded:load(saved)
+    check("a saved guard keeps its staff", loaded.equipment.mainHand and loaded.equipment.mainHand.data.parts[2] == "GoldCore")
+    check("and its spell", complexity(loaded) == complexity(armed))
+
+    -- Its circle shows on a copy, builds on there and goes when the cast ends
+    local EnemyCasting = require "magic.enemyCasting"
+    local MagicCircle = require "magic.magicCircle"
+    armed.casting = {spell = armed.spells[1], timeline = MagicCircle.timeline(armed.spells[1], 0.4, 0.2), clock = 0.1, ring = 0.4, rune = 0.2}
+    copied:applyNetState(armed:netState())
+    check("a copy shows the circle being built", copied.casting ~= nil and math.abs(copied.casting.timeline.total - armed.casting.timeline.total) < 1e-6)
+    EnemyCasting.remoteUpdate(copied, 0.05)
+    check("and builds it on", copied.casting and math.abs(copied.casting.clock - 0.15) < 1e-6)
+    armed.casting = nil
+    copied:applyNetState(armed:netState())
+    check("until the cast ends", copied.casting == nil)
+
+    local dropped = {}
+    armed.loot, armed.holds = {}, {tools = Mage.holds.tools, drop = 1}
+    with({map = {drops = {spawn = function(self, item, count, x, y, popped, delay, data) table.insert(dropped, {item = item, data = data}) end}}}, function()
+        armed:dropLoot()
+    end)
+    check("its staff drops with its parts", #dropped == 1 and dropped[1].item == "Staff" and dropped[1].data.parts[2] == "GoldCore")
+    initVars()
+end
+
+
 function Tests.speedups()
     section = "speed-ups"
     local function same(a, b)
@@ -2248,7 +2349,7 @@ end
 
 
 function Tests.run()
-    for _, name in ipairs({"registry", "chests", "drops", "sets", "accessories", "offHand", "rods", "events", "echo", "poses", "origins", "toolLook", "graph", "shiftClick", "enemyArmor", "speedups", "players", "anchors", "foes", "credit", "actors", "sides", "networks", "commands", "smoothing", "multiplayerMenu", "network", "spellGhosts", "ownState", "screens", "windups", "chat", "session", "server", "saves"}) do
+    for _, name in ipairs({"registry", "chests", "drops", "sets", "accessories", "offHand", "rods", "events", "echo", "poses", "origins", "toolLook", "graph", "shiftClick", "enemyArmor", "enemyTools", "speedups", "players", "anchors", "foes", "credit", "actors", "sides", "networks", "commands", "smoothing", "multiplayerMenu", "network", "spellGhosts", "ownState", "screens", "windups", "chat", "session", "server", "saves"}) do
         local ok, err = pcall(Tests[name])
         if not ok then
             table.insert(failed, name .. ": crashed: " .. tostring(err))

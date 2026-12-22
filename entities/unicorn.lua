@@ -177,7 +177,8 @@ end
 
 function Unicorn:startCast(spell, state)
     -- Its circle builds while it holds still(the tell), the attack goes off when the circle is done
-    self.casting = {spell = spell, timeline = MagicCircle.timeline(spell, UNICORN_RING_TIME, UNICORN_RUNE_TIME), clock = 0}
+    self.casting = {spell = spell, timeline = MagicCircle.timeline(spell, UNICORN_RING_TIME, UNICORN_RUNE_TIME), clock = 0,
+        ring = UNICORN_RING_TIME, rune = UNICORN_RUNE_TIME}
     self.state = state
     self.clock = math.max(self.casting.timeline.total, state == "rear" and REAR_TIME or 0)
 end

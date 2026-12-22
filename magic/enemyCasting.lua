@@ -1,13 +1,77 @@
 local MagicCircle = require "magic.magicCircle"
 local Statuses = require "magic.statuses"
 local ElementFx = require "magic.elementFx"
+local Spell = require "magic.spell"
+local binser = require "libraries.binser.binser"
 
 -- Enemies casting real spells(see docs: enemy spellcasting): an enemy with a spell list and a mana bar
 -- builds a circle in front of itself part by part(MagicCircle.timeline: the ring spirals in, then every rune in flow order,
 -- trigger children in between), and when it is done the spell goes off toward the player
 -- Only a full freeze breaks a cast(Statuses.isFrozen), the mana is paid when the spell goes off
--- An enemy keeps enemy.spells(a list, the first one it can cast is used) and enemy.casting({spell, timeline, clock}) while it builds
+-- An enemy keeps enemy.spells(a list, the first one it can cast is used) and enemy.casting({spell, timeline, clock, ring, rune})
+-- while it builds, ring and rune the seconds each takes. A joined computer's copy of it shows the same circle, from
+-- where the host last said(netState, applyNetState), whatever kind of enemy it is
 local EnemyCasting = {}
+
+local shownSpells = {}      -- Spells of the host's enemies on a joined computer, by their data
+
+
+local function rest(enemy)
+    -- Seconds between casts, a wand rests less and a staff more(the cooldown of the tool it holds)
+    local tool = enemy.combatStats and enemy.combatStats.tool
+    return ENEMY_CAST_REST * (tool and tool.cooldown or 1)
+end
+
+
+function EnemyCasting.netState(enemy)
+    -- The circle it is building, for its copies, nil for none
+    local casting = enemy.casting
+    if casting == nil then
+        return nil
+    end
+    local x, y = EnemyCasting.circlePosition(enemy)
+    return {spell = casting.spell:toData(), clock = casting.clock, ring = casting.ring, rune = casting.rune, x = x, y = y}
+end
+
+
+function EnemyCasting.applyNetState(enemy, state)
+    -- A copy builds the circle the host's enemy is building
+    if type(state) ~= "table" or type(state.spell) ~= "table" then
+        enemy.casting = nil
+        return
+    end
+    local clock, x, y = tonumber(state.clock), tonumber(state.x), tonumber(state.y)
+    local ring, rune = tonumber(state.ring), tonumber(state.rune)
+    if not (clock and x and y and ring and rune) or ring <= 0 or rune <= 0 then
+        enemy.casting = nil
+        return
+    end
+    local key = binser.serialize(state.spell)
+    local casting = enemy.casting
+    if casting == nil or casting.key ~= key then
+        if shownSpells[key] == nil then
+            local ok, spell = pcall(Spell.fromData, state.spell)
+            shownSpells[key] = ok and spell or false
+        end
+        local spell = shownSpells[key]
+        if not spell then
+            enemy.casting = nil
+            return
+        end
+        casting = {key = key, spell = spell, timeline = MagicCircle.timeline(spell, ring, rune)}
+    end
+    casting.clock, casting.x, casting.y = math.min(clock, casting.timeline.total), x, y
+    enemy.casting = casting
+end
+
+
+function EnemyCasting.remoteUpdate(enemy, dt)
+    -- A copy's circle builds on between what the host says
+    local casting = enemy.casting
+    if casting ~= nil then
+        casting.clock = math.min(casting.clock + dt, casting.timeline.total)
+    end
+end
 
 
 local function target(enemy)
@@ -33,7 +97,10 @@ end
 
 function EnemyCasting.circlePosition(enemy)
     -- Where the circle builds: a little in front of the enemy toward its target, at chest height
-    -- An enemy can say where its own circles go(the Unicorn's at its horn or its hooves)
+    -- An enemy can say where its own circles go(the Unicorn's at its horn or its hooves), a copy's is where the host's is
+    if enemy.casting ~= nil and enemy.casting.x ~= nil then
+        return enemy.casting.x, enemy.casting.y
+    end
     if enemy.castCirclePosition ~= nil then
         return enemy:castCirclePosition()
     end
@@ -58,13 +125,13 @@ function EnemyCasting.update(enemy, dt)
             local cx, cy = EnemyCasting.circlePosition(enemy)
             ElementFx.emit("Frost", cx, cy, TILE_SIZE, 24)
             enemy.casting = nil
-            enemy.castRest = ENEMY_CAST_REST
+            enemy.castRest = rest(enemy)
             return
         end
         casting.clock = casting.clock + dt
         if casting.clock >= casting.timeline.total then
             enemy.casting = nil
-            enemy.castRest = ENEMY_CAST_REST
+            enemy.castRest = rest(enemy)
             local who = target(enemy)
             if who ~= nil then
                 -- From the circle toward where the target is now
@@ -87,7 +154,8 @@ function EnemyCasting.update(enemy, dt)
     for i, spell in ipairs(enemy.spells) do
         if spell:canCast(enemy) then
             local speed = enemy.combatStats and enemy.combatStats.castSpeed or 1
-            enemy.casting = {spell = spell, timeline = MagicCircle.timeline(spell, CAST_RING_TIME / speed, CAST_RUNE_TIME / speed), clock = 0}
+            local ring, rune = CAST_RING_TIME / speed, CAST_RUNE_TIME / speed
+            enemy.casting = {spell = spell, timeline = MagicCircle.timeline(spell, ring, rune), clock = 0, ring = ring, rune = rune}
             return
         end
     end

@@ -184,6 +184,41 @@ end
 
 
 -- ----------------------------------------------------------------------------------------------------------------
+function Report.mages()
+    title("Apprentice mages by level: with nothing, and with the best core their level can have")
+    line("%-4s %-8s %6s %-7s %6s %6s %7s %8s", "Lvl", "Holds", "Chance", "Core", "Hit", "Bolts", "Cycle", "To kill")
+    local class = ENTITY_REGISTRY.ApprenticeMage
+    local order = {"WoodenCore", "CopperCore", "IronCore", "GoldCore"}
+    for i, level in ipairs({1, 3, 6, 9, 13, 18}) do
+        local pool, core = {}, nil
+        for j, name in ipairs(Tools.partPool("core", level)) do
+            pool[name] = true
+        end
+        for j, name in ipairs(order) do
+            core = pool[name] and name or core
+        end
+        local chance = level >= MAGE_WAND_LEVEL and class.gearChance(class.holds, level) or 0
+        for j, held in ipairs({{"nothing"}, {"wand", wand("OakRod", core), MAGE_WAND_LEVEL}, {"staff", staff("LargeOakRod", core), MAGE_STAFF_LEVEL}}) do
+            if level >= (held[3] or 1) then
+                local leveled = {stats = zeroStats()}
+                Levels.setLevel(leveled, level, class.build)
+                local c = creature(MAGE_HP, leveled.stats, equipment({mainHand = held[2]}))
+                c.element = "Fire"
+                class.learnSpell(c)
+                local spell, cs = c.spells[1], c.combatStats
+                local hit = spell:getDamage(c)
+                local cycle = math.max(spell:getCooldown(c), ENEMY_CAST_REST * cs.tool.cooldown)
+                    + MagicCircle.timeline(spell, CAST_RING_TIME / cs.castSpeed, CAST_RUNE_TIME / cs.castSpeed).total
+                line("%-4d %-8s %5.0f%% %-7s %6.1f %6.1f %6.2fs %8d", level, held[1], chance * 100,
+                    held[2] and (core:gsub("Core", "")) or "-", hit, spell:getParams().count, cycle, math.ceil(BASE_HP / hit))
+            end
+        end
+    end
+    line("Hit: one bolt, no armor. Bolts: a cast on average. To kill: bolts that kill 100 HP.")
+end
+
+
+-- ----------------------------------------------------------------------------------------------------------------
 local function dropsOf(item)
     -- Every enemy that drops it, with how many on average a kill gives
     local found = {}
@@ -330,7 +365,7 @@ end
 
 
 function Report.run()
-    for i, part in ipairs({"setups", "enemies", "levels", "kills", "sustain"}) do
+    for i, part in ipairs({"setups", "enemies", "mages", "levels", "kills", "sustain"}) do
         local ok, err = pcall(Report[part])
         if not ok then
             print("Balance report: " .. part .. " failed: " .. tostring(err))

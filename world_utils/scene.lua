@@ -277,7 +277,11 @@ function saveEntities()
         -- boss fight isnt picked up again(the boss goes back to its lair, see blocks/summoningAltar)
         if not entity.dying and not entity.spawned and not entity.boss then
             entity:prepSave()
-            table.insert(data, plainCopy(entity))
+            local copy = plainCopy(entity)
+            if entity.equipment ~= nil then
+                copy.equipment = Equipments.toData(entity.equipment)    -- A guard keeps its gear(see Zombie:load)
+            end
+            table.insert(data, copy)
         end
     end
     return data

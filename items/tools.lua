@@ -91,6 +91,34 @@ function Tools.build(kind, parts)
 end
 
 
+function Tools.partPool(kind, level)
+    -- Names of the parts of a kind("core") enemies of that level carry(part.enemyLevels, see items/wandParts)
+    local pool = {}
+    for name, item in pairs(ITEM_REGISTRY) do
+        local levels = item.part and item.part.kind == kind and item.part.enemyLevels
+        if levels and level >= levels[1] and level <= (levels[2] or math.huge) then
+            table.insert(pool, name)
+        end
+    end
+    return pool
+end
+
+
+function Tools.roll(kind, level)
+    -- A random tool of a kind for an enemy of that level, every slot picked from its part pool
+    -- nil when a slot has nothing to pick from
+    local parts = {}
+    for i, partKind in ipairs(Tools.LAYOUTS[kind] or {}) do
+        local pool = Tools.partPool(partKind, level)
+        if #pool == 0 then
+            return nil
+        end
+        parts[i] = pool[love.math.random(1, #pool)]
+    end
+    return Tools.LAYOUTS[kind] and Tools.build(kind, parts)
+end
+
+
 function Tools.isValid(stack)
     -- True for a tool stack whose parts all still exist and fit(checked when a save loads)
     -- Empty slots are false, not nil

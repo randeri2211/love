@@ -525,6 +525,9 @@ function Structures.spawnGuards()
             local enemy = class:new(x, y)
             if enemy.build ~= nil then
                 Levels.setLevel(enemy, guard.level, enemy.build)
+                if enemy.rollGear ~= nil then
+                    enemy:rollGear()        -- Gear for that level, not the one of where it stands
+                end
             end
             enemy.structureId = guard.id
             map.enemies:addEnemy(enemy)

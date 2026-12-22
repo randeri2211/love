@@ -12,8 +12,9 @@ SkeletonArcher.entityName = "SkeletonArcher"
 SkeletonArcher.skin = "skeleton"
 SkeletonArcher.hp = SKELETON_HP
 SkeletonArcher.loot = {{item = "Bone", min = 1, max = 2, chance = 0.8}}
--- Some wear pieces of Bone armor: harder to kill, and a piece can drop(see Zombie:rollArmor)
-SkeletonArcher.wears = {set = "Bone", chance = SKELETON_ARMOR_WEAR, drop = SKELETON_ARMOR_DROP}
+-- Some wear pieces of Bone armor, more at higher levels: harder to kill, and a piece can drop(see Zombie:rollArmor)
+SkeletonArcher.wears = {set = "Bone", chance = SKELETON_ARMOR_WEAR, perLevel = SKELETON_ARMOR_LEVEL, max = SKELETON_ARMOR_MAX,
+    drop = SKELETON_ARMOR_DROP}
 -- Where it appears(see Zombie.spawns), the surface only at night
 SkeletonArcher.spawns = {
     {biome = "Plains", where = "surface", weight = 4, group = {1, 2}, time = "night"},
@@ -129,6 +130,20 @@ function SkeletonArcher:update(dt)
     end
     self.body:setLinearVelocity(vx, vy)
     self:updateAnimation(dt, walking)
+end
+
+
+function SkeletonArcher:netState()
+    -- A copy draws its bow when this one does(see Enemy:netState)
+    local state = Zombie.netState(self)
+    state.aim = self.aimTime
+    return state
+end
+
+
+function SkeletonArcher:applyNetState(state)
+    Zombie.applyNetState(self, state)
+    self.aimTime = tonumber(state.aim)
 end
 
 

@@ -307,7 +307,14 @@ their arm.
   every step. Casting it is raised up and forward while the circle builds (`STAFF_RAISE`) and thrust at the target
   when the spell goes off, the hand further down it, the other hand lower still (`STAFF_GRIP`).
 - The character screen preview holds the same items in the walk pose (`Humanoid.showEquipment`).
-- Not yet: enemies don't hold anything (the same `Humanoid` calls would do it).
+- **Enemies hold them too** (`Zombie:rollTool`, done for apprentice mages): the same art and poses as the player.
+  - From level 2 a mage can hold a wand, from level 6 a staff too. The chance is 46% at level 2 and grows 6% a level to 95%.
+  - Every part is picked at random from its level's pool (`enemyLevels` on the part, `Tools.roll`): wooden cores up to
+    level 7, copper 4 to 12, iron 8 to 18, gold from 13, horn rods from 14. No Slime Core, its arc would make them miss.
+  - It is a real tool for them: a staff hits harder, a wand rests less between casts, and a better core gives the
+    complexity for more runes in their bullet (Damage, Split, Pierce, Speed, Damage, in that order). `--balance` shows it by level.
+  - It drops with its parts 10% of the time. A tower's guards keep theirs through a save.
+  - Joined computers see the same gear, the circle being built and a skeleton's bow being drawn (`Enemy:netState`).
 
 ### Trinkets and focuses (Done in part)
 More creative bonuses: laser speed and width, area growth rate, Split amplification and so on.
@@ -461,8 +468,8 @@ structures placed by world generation.
   - **Cave bats** (`entities/bat`): fly at the player in a wavy line, bite, fly off for a moment and swoop again. Caves only.
   - **Skeleton archers** (`entities/skeletonArcher`): the zombie body with a skeleton skin, keep 5 to 11 tiles away,
     draw a bow and shoot arrows aimed for their arc. Surface at night and in caves. Each one wears every Bone armor
-    piece with a 30% chance (real defense, shown on the body), and each piece it wore drops with a 12% chance.
-  - **Enemy armor** (`Zombie:rollArmor`): any humanoid enemy class can say `wears = {set, chance, drop}` to put on that
+    piece with a 30% chance, 4% more a level up to 80% (real defense, shown on the body), and each piece it wore drops with a 12% chance.
+  - **Enemy armor** (`Zombie:rollArmor`): any humanoid enemy class can say `wears = {set, chance, perLevel, max, drop}` to put on that
     armor set's pieces when it spawns. A structure guard keeps its armor through a save.
   - **Arrows** (`world_utils/projectiles`) are real projectiles, not spells: plain damage (armor blocks it), stronger with
     the archer's Strength, they stick in blocks for 3s, and a mana block in the way takes the hit and fires back.

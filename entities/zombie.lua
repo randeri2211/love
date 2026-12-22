@@ -8,6 +8,8 @@ local EnemyCasting = require "magic.enemyCasting"
 local Levels = require "components.stats.levels"
 local Equipment = require "components.equipment"
 local Equipments = require "items.equipments"
+local Tools = require "items.tools"
+local binser = require "libraries.binser.binser"
 
 -- A slow humanoid that shambles toward the player with its arms out, the same body as the player
 local Zombie = Enemy:new()
@@ -34,6 +36,7 @@ local ARM_REACH = math.rad(12)      -- Arms point a little below level, reaching
 local ARM_SPREAD = math.rad(6)      -- Small angle between the arms so they dont draw on top of each other
 local ARM_BOB = math.rad(7)         -- How far the arms sway while it walks
 local WALK_CYCLE = 1.4              -- Seconds per shuffling step cycle
+Zombie.WALK_CYCLE = WALK_CYCLE      -- For enemies that step what they hold with it(see ApprenticeMage)
 -- Swipe shown when a touch hits the player: arms snap up, swing down past level, then settle back
 local SWIPE_RAISE = math.rad(65)    -- How far the arms go up
 local SWIPE_STRIKE = math.rad(40)   -- How far past level they swing down
@@ -83,51 +86,107 @@ function Zombie:new(x, y)
 
     zombie:setBody()
     zombie:animationSetup()
-    zombie:rollArmor()
+    zombie:rollGear()
     return zombie
 end
 
 
+function Zombie:rollGear()
+    -- What it wears and holds for its level, rolled when it is made and again when a structure gives it another level
+    -- It is real equipment: defense, set bonuses and what a wand does to spells all count(see CombatStats)
+    self.equipment = nil
+    self:rollArmor()
+    self:rollTool()
+    self:showGear()
+end
+
+
+function Zombie.gearChance(gear, level)
+    -- Chance of a piece of gear at a level: chance at level 1, perLevel more for each level after, at most max
+    return math.min(gear.max or 1, (gear.chance or 1) + (gear.perLevel or 0) * ((level or 1) - 1))
+end
+
+
+function Zombie:rollTool()
+    -- A class that holds wands or staves(class.holds = {tools = {{kind, level, weight}}, chance, perLevel, max, drop})
+    -- gets one with its chance: a kind its level is high enough for, built from the parts of its level(see Tools.roll)
+    local holds = self.holds
+    if holds == nil then
+        return
+    end
+    local level = self.level or 1
+    local kinds, total = {}, 0
+    for i, tool in ipairs(holds.tools) do
+        if level >= (tool.level or 1) then
+            table.insert(kinds, tool)
+            total = total + (tool.weight or 1)
+        end
+    end
+    if #kinds == 0 or love.math.random() >= Zombie.gearChance(holds, level) then
+        return
+    end
+    local roll, picked = love.math.random() * total, kinds[#kinds]
+    for i, tool in ipairs(kinds) do
+        roll = roll - (tool.weight or 1)
+        if roll < 0 then
+            picked = tool
+            break
+        end
+    end
+    self.equipment = self.equipment or Equipment()
+    self.equipment.mainHand = Tools.roll(picked.kind, level) or false
+end
+
+
 function Zombie:rollArmor()
-    -- A class that wears armor(class.wears = {set, chance, drop}) puts on each piece of the set with chance, so no
-    -- two look the same. It is real equipment: its defense, resistances and set bonuses count(see CombatStats)
-    -- and each piece can drop when it dies(see dropLoot). Any humanoid enemy, a mod's too, can wear any armor set
+    -- A class that wears armor(class.wears = {set, chance, perLevel, max, drop}) puts on each piece of the set with its
+    -- chance(see gearChance), so no two look the same, and each piece can drop when it dies(see dropLoot)
+    -- Any humanoid enemy, a mod's too, can wear any armor set
     local wears = self.wears
     if wears == nil or ARMOR_SET_REGISTRY[wears.set] == nil then
         return
     end
-    self.equipment = Equipment()
+    self.equipment = self.equipment or Equipment()
     for i, slot in ipairs(ARMOR_SLOTS) do
         local name = wears.set .. slot.word
-        if ITEM_REGISTRY[name] ~= nil and love.math.random() < (wears.chance or 1) then
+        if ITEM_REGISTRY[name] ~= nil and love.math.random() < Zombie.gearChance(wears, self.level) then
             self.equipment[slot.name] = {item = name, count = 1}
         end
     end
-    self:showArmor()
 end
 
 
-function Zombie:showArmor()
-    -- Puts the worn armor on the body(see Humanoid.setArmor), each slot's set or nothing
-    if self.anim == nil then
+function Zombie:showGear()
+    -- Puts what it wears on the body and what it holds in its hands(see Humanoid.showEquipment)
+    self.statsDirty = true
+    if self.anim == nil or (self.wears == nil and self.holds == nil) then
         return
     end
-    for i, slot in ipairs(ARMOR_SLOTS) do
-        local stack = self.equipment and self.equipment[slot.name]
-        local item = stack and ITEM_REGISTRY[stack.item]
-        Humanoid.setArmor(self.anim, slot.name, item and item.armor and item.armor.set or nil)
-    end
-    self.statsDirty = true
+    self.heldKinds = Humanoid.showEquipment(self.anim, self.equipment or {}, HELD_POSES.walk)
+end
+
+
+function Zombie:setGear(data)
+    -- Wears saved gear, or the gear its original on the host wears(see Equipments.toData)
+    self.equipment = Equipments.fromData(data)
+    self:showGear()
 end
 
 
 function Zombie:dropLoot()
-    -- Its loot table, then each armor piece it wore with the class's drop chance
+    -- Its loot table, then each armor piece it wore and the tool it held with the class's drop chances
     Enemy.dropLoot(self)
-    if self.equipment == nil or self.wears == nil then
+    if self.equipment == nil then
         return
     end
     local x, y = self.body:getWorldCenter()
+    local tool = self.equipment.mainHand
+    if tool and self.holds ~= nil and love.math.random() < (self.holds.drop or 0) then
+        map.drops:spawn(tool.item, 1, x, y, true, nil, tool.data)      -- With its parts
+    end
+    if self.wears == nil then
+        return
+    end
     for i, slot in ipairs(ARMOR_SLOTS) do
         local stack = self.equipment[slot.name]
         if stack and love.math.random() < (self.wears.drop or 0) then
@@ -280,6 +339,15 @@ function Zombie:netState()
     -- A copy swings its arms when this one does(see Enemy:netState)
     local state = Enemy.netState(self)
     state.swipe = self.swipe ~= nil and self.swipe.side or nil
+    if self.wears ~= nil or self.holds ~= nil then
+        -- Only the slots with something in them
+        state.gear = {}
+        for slot, stack in pairs(self.equipment or {}) do
+            if stack then
+                state.gear[slot] = {item = stack.item, count = 1, data = stack.data}
+            end
+        end
+    end
     return state
 end
 
@@ -289,6 +357,14 @@ function Zombie:applyNetState(state)
     local side = tonumber(state.swipe)
     if side ~= nil and self.swipe == nil then
         self.swipe = {time = 0, side = side < 0 and -1 or 1}
+    end
+    -- It wears what the host's one wears(a copy rolled its own when it was made), put on when that changes
+    if type(state.gear) == "table" then
+        local key = binser.serialize(state.gear)
+        if key ~= self.gearKey then
+            self.gearKey = key
+            self:setGear(state.gear)
+        end
     end
 end
 
@@ -393,6 +469,9 @@ function Zombie:draw()
     if self.poseStale then
         self.anim.actor:Update(0)
         self.poseStale = false
+        if self.holds ~= nil then
+            Humanoid.updateHeld(self.anim, love.timer.getTime())      -- What the hands hold follows the arms
+        end
     end
     self.anim.actor:Draw()
 end
@@ -401,10 +480,9 @@ end
 function Zombie:load(data)
     -- Position comes from new(x, y), the rest from the save
     self.hpBar = data.hpBar or self.hpBar
-    -- A structure guard keeps the armor it had(new rolled its own first)
-    if self.wears ~= nil and type(data.equipment) == "table" then
-        self.equipment = Equipments.fromData(data.equipment)
-        self:showArmor()
+    -- A structure guard keeps the gear it had(new rolled its own first)
+    if (self.wears ~= nil or self.holds ~= nil) and type(data.equipment) == "table" then
+        self:setGear(data.equipment)
     end
     self.statsDirty = true
     self.lastHitTime = nil      -- The game clock starts over when a world loads
