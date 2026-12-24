@@ -1136,6 +1136,21 @@ Development: key N or the Stream Deck's `weather` command changes it. The host's
   window is in front). Both are kept in `settings` next to the saves.
 - Not there yet: music, footsteps, and sounds of its own for each boss.
 
+### The wiki (first version done)
+A local wiki in `tools/wiki`: open `index.html` by double-clicking it, no server or internet needed. Items, creatures, runes,
+places and biomes get their pages from the game's own registries, mods included, so they are never typed by hand.
+
+- **Refresh it** after changing the game: `"C:\Program Files\LOVE\lovec.exe" . --wiki`. It rewrites `data.js` and the pictures in
+  `img`, drawn by the game itself.
+- **Hand-written text** is in `text.js`, which the refresh never touches: guides and the line or two under a page's name.
+  `[[CopperBar]]` links to a page and `{{BASE_HP}}` is a number from the game. A test checks that every linked name exists.
+- **What creatures do** is the `behavior` list in `text.js`, written from their code. Its numbers are read from the game when the wiki is
+  refreshed, `{{KNIGHT_TURN_TIME}}` a constant and `{{Unicorn.STUN_TIME}}` a local of that creature's file. The sentences are not, so
+  change them when an attack changes. A test fails for a creature without a behavior or a number that is gone.
+- **Spoilers** (bosses, their places and runes, and every item that needs a boss first) are hidden until "Show spoilers" is on.
+  `wiki.js` works out which items those are from the recipes and drops.
+- Still to come: guides for spells, mana networks, reactions and bosses, and hosting it.
+
 ## Build order (proposed)
 
 1. Trees, plants and enemy drops (materials) **Done**

@@ -11,6 +11,7 @@ Enemy.loot = {}
 Enemy.resistances = nil
 Enemy.contactElement = nil
 Enemy.contactElements = nil
+Enemy.passive = false       -- A creature that never attacks, only the wiki reads it so far(see tools/wiki)
 Enemy.climb = ENEMY_CLIMB   -- Blocks high it can jump up
 Enemy.scales = true         -- Its level makes it tougher and hit harder past its stat points(see CombatStats), not a boss
 

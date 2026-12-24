@@ -230,21 +230,34 @@ function Dump.data()
 end
 
 
-function Dump.run()
-    local text = "// Made by the game with --loot-graph(see tools/lootGraph/dump.lua), dont edit by hand\nwindow.LOOT_DATA = "
-        .. table.concat(encode(Dump.data(), {})) .. ";\n"
-    local path = love.filesystem.getSource() .. "/" .. OUT_FILE
-    local file = io.open(path, "w")
+function Dump.write(name, text)
+    -- Writes a file of the project(name from its folder), the wiki's too(see tools/wiki/dump)
+    local path = love.filesystem.getSource() .. "/" .. name
+    local file = io.open(path, "wb")
     if file == nil then
         -- io cant open every path(non ASCII folders on Windows), the save folder always works
-        love.filesystem.write("lootGraph-data.js", text)
-        path = love.filesystem.getSaveDirectory() .. "/lootGraph-data.js"
-        print("Loot graph: couldnt write " .. OUT_FILE .. ", wrote " .. path .. " instead")
+        local other = name:gsub("/", "-")
+        love.filesystem.write(other, text)
+        print("Couldnt write " .. name .. ", wrote " .. love.filesystem.getSaveDirectory() .. "/" .. other .. " instead")
     else
         file:write(text)
         file:close()
-        print("Loot graph: wrote " .. path)
     end
+end
+
+
+function Dump.json(value)
+    return table.concat(encode(value, {}))
+end
+
+
+Dump.withStandInMap = withStandInMap
+
+
+function Dump.run()
+    Dump.write(OUT_FILE, "// Made by the game with --loot-graph(see tools/lootGraph/dump.lua), dont edit by hand\nwindow.LOOT_DATA = "
+        .. Dump.json(Dump.data()) .. ";\n")
+    print("Loot graph: done")
 end
 
 return Dump

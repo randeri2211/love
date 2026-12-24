@@ -25,6 +25,7 @@ ART_PIXELS = 32
 -- Started with --loot-graph it writes the item graph data and quits(see tools/lootGraph/dump.lua)
 BENCHMARK = false
 LOOT_GRAPH = false
+WIKI = false                    -- --wiki writes the wiki's data and pictures and quits(see tools/wiki/dump.lua)
 RUN_TESTS = false               -- --test runs tests/lootTests and quits
 BALANCE_REPORT = false          -- --balance prints tests/balanceReport and quits
 -- Multiplayer without the menu(see network/net.lua): --host <world> plays that world and listens for players,
@@ -40,6 +41,7 @@ SERVER_SAVE_INTERVAL = 300          -- Seconds between a dedicated server's own 
 for i, a in ipairs(arg or {}) do
     BENCHMARK = BENCHMARK or a == "--bench"
     LOOT_GRAPH = LOOT_GRAPH or a == "--loot-graph"
+    WIKI = WIKI or a == "--wiki"
     RUN_TESTS = RUN_TESTS or a == "--test"
     BALANCE_REPORT = BALANCE_REPORT or a == "--balance"
     local value = (arg or {})[i + 1]
@@ -74,6 +76,7 @@ if RELEASE then
     DEV_LINK_PORT = nil
     BENCHMARK = false
     LOOT_GRAPH = false
+    WIKI = false
     RUN_TESTS = false
     BALANCE_REPORT = false
 end

@@ -44,7 +44,7 @@ local SHARD_WAIT = 0.4              -- Between the two fans
 local ICICLE_TELL = 0.9
 local ICICLE_WAVES = 2
 local ICICLE_GAP = 2.2 * TILE_SIZE  -- Never closer than this, so there is room to stand between two however many players
-local CEILING = 16                  -- Most tiles over a player the ceiling is looked for
+local CEILING = 24                  -- Most tiles over a player the ceiling is looked for, its hall's spire is 21 high
 local HATCH_SHARDS = 10             -- Flying out of the egg when it hatches
 local ICE = {elements = {"Frost"}, color = {0.6, 0.85, 1}, lookSeed = 2}    -- What its ice looks like(see SpellLook)
 local GUST = {elements = {"Frost"}, color = {0.6, 0.85, 1}, lookSeed = 5, look = {3, 0, 0, 0, 0, 0, 1}}     -- Around it in a dive

@@ -76,7 +76,7 @@ end
 
 function love.load(args)
     love.graphics.setFont(GAME_FONT)    -- The pixel font for every text(see assets/assetLoader)
-    if BALANCE_REPORT or RUN_TESTS or LOOT_GRAPH or BENCHMARK then
+    if BALANCE_REPORT or RUN_TESTS or LOOT_GRAPH or WIKI or BENCHMARK then
         moveToOtherDisplay()
     end
     game_state = MENU_STATE
@@ -95,6 +95,11 @@ function love.load(args)
     end
     if LOOT_GRAPH then
         require("tools.lootGraph.dump").run()   -- Writes the item graph data and quits(see tools/lootGraph)
+        love.event.quit()
+        return
+    end
+    if WIKI then
+        require("tools.wiki.dump").run()        -- Writes the wiki's data and pictures and quits(see tools/wiki)
         love.event.quit()
         return
     end

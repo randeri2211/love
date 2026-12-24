@@ -4,7 +4,7 @@ them, name some to draw only those: creatureArt.py golem beetle. Run it from the
 Pillow and numpy."""
 import math, random, sys
 import numpy as np
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFilter
 
 ART = "assets/art32/creatures/"
 CELL, GAP = 128, 2          # 64 at the 16 pixel layout, a pixel between cells
@@ -59,6 +59,19 @@ def polygon(points):
     m = Image.new("L", (CELL, CELL))
     ImageDraw.Draw(m).polygon([(round(x), round(y)) for x, y in points], fill=255)
     return np.asarray(m) > 0
+
+
+def lit_by(img, sources, tint, reach, strength):
+    """Everything near the glowing colors catches their light, in three steps"""
+    a = np.array(img)
+    glow = np.zeros(a.shape[:2], bool)
+    for c in sources:
+        glow |= (a[..., :3] == c).all(-1) & (a[..., 3] > 0)
+    near = np.asarray(Image.fromarray((glow * 255).astype("uint8")).filter(ImageFilter.GaussianBlur(reach)), float) / 255
+    near = np.floor(np.minimum(1, near * 2.6) * 4) / 4 * strength
+    body = (a[..., 3] > 0) & ~glow
+    a[body, :3] = np.minimum(255, a[body, :3] + near[body][:, None] * np.array(tint))
+    return Image.fromarray(a)
 
 
 def outline(img, color):
@@ -123,87 +136,108 @@ def fist(img, x, y, seed, colors, hot, down):
         d.line((x + i, y1, x + i, y2), fill=(GLOW[1 + (hot > 1)] if hot > .8 else DARK) + (255,))
 
 
-GOLEM = {   # back elbow, back hand, front elbow, front hand, stride, how far it crouches, heat
-    "idle": ((24, 76), (30, 103), (106, 78), (102, 106), 0, 0, 1),
-    "walkA": ((22, 74), (22, 100), (108, 76), (112, 102), 7, 0, 1),
-    "walkB": ((28, 78), (38, 104), (102, 80), (92, 107), -7, -2, 1),
-    "raise": ((22, 34), (40, 16), (106, 34), (92, 16), 0, -3, 2),
-    "slam": ((24, 92), (34, 114), (110, 92), (106, 114), 0, 13, 2),
-    "throw": ((22, 78), (28, 102), (111, 52), (99, 39), 4, -2, 2),
-    "erupt": ((22, 62), (17, 84), (108, 62), (110, 84), 0, 3, 3),
-    "cracked": ((24, 90), (28, 114), (106, 92), (102, 114), 0, 14, 3),
+GOLEM = {   # back elbow, back hand, front elbow, front hand, stride, how far it crouches, heat, how far its jaw is open
+    "idle": ((20, 78), (26, 106), (92, 84), (90, 111), 0, 0, 1, 0),
+    "walkA": ((17, 76), (17, 102), (98, 82), (103, 106), 8, 0, 1, 0),
+    "walkB": ((26, 80), (37, 108), (86, 84), (77, 110), -8, -2, 1, 0),
+    "raise": ((16, 38), (34, 15), (93, 34), (76, 15), 0, 2, 2, 3),
+    "slam": ((20, 94), (32, 115), (102, 94), (106, 115), 0, 13, 2, 4),
+    "throw": ((18, 80), (24, 106), (92, 45), (77, 33), 4, 0, 2, 2),
+    "erupt": ((17, 66), (17, 92), (100, 78), (110, 98), 0, 4, 3, 6),
+    "cracked": ((22, 94), (26, 115), (94, 98), (100, 115), 0, 14, 3, 5),
 }
 
 
 def golem(frame):
+    """Hunched over: a hump of rock with spikes, the head low in front of it and arms down to the floor"""
     img = Image.new("RGBA", (CELL, CELL))
-    be, bh, fe, fh, stride, low, hot = GOLEM[frame]
+    be, bh, fe, fh, stride, low, hot, jaw = GOLEM[frame]
     open_ = frame == "cracked"
     at = lambda points, dx=0, dy=0: [(x + dx, y + dy + low) for x, y in points]
-    bs, fs = (39, 50 + low), (87, 52 + low)
+    bs, fs = (33, 52 + low), (74, 58 + low)
     up = frame in ("raise", "throw")
-    # The arm and the leg behind
-    limb(img, [bs, be, bh], (15, 15), hot)
-    slab(img, bs, be, 19, 16, 11, BACK)
-    slab(img, be, bh, 17, 23, 12, BACK)
+    limb(img, [bs, be, bh], (16, 15), hot)
+    slab(img, bs, be, 20, 17, 11, BACK)
+    slab(img, be, bh, 17, 25, 12, BACK)
     fist(img, bh[0], bh[1], 13, BACK, hot, frame != "raise")
-    hip = 90 + low
-    for x, sx, colors, seed in ((50, -stride, BACK, 21), (74, stride, ROCK, 22)):
+    hip = 92 + low
+    for x, sx, colors, seed in ((44, -stride, BACK, 21), (68, stride, ROCK, 22)):
         foot = x + sx + (3 if colors is ROCK else -3)
-        limb(img, [(x, hip), (foot, 118)], (17,), hot)
-        if hip < 100:
-            slab(img, (x, hip - 3), (foot, 114), 24, 22, seed, colors)
-        rock(img, [(foot - 13, 127), (foot - 12, 117), (foot - 6, 112), (foot + 8, 112), (foot + 15, 119), (foot + 17, 127)], seed + 2, colors, 5)
-    # Spikes on its back, a vent between them
-    for x, y, h, lean, seed in ((36, 40, 22, -9, 31), (49, 34, 27, -5, 32), (62, 34, 19, 0, 33)):
-        rock(img, at([(x - 8, y + 10), (x + lean, y - h), (x + 9, y + 8)]), seed, BACK, 5, .08)
-        crack(img, at([(x + lean * .6, y - h * .55), (x + lean * .2, y - h * .1), (x, y + 6)]), hot - 1)
+        limb(img, [(x, hip), (foot, 118)], (18,), hot)
+        if hip < 102:
+            slab(img, (x, hip - 3), (foot, 114), 26, 21, seed, colors)
+        rock(img, [(foot - 14, 127), (foot - 13, 117), (foot - 6, 111), (foot + 8, 111), (foot + 15, 118), (foot + 19, 127)], seed + 2, colors, 5)
+        d = ImageDraw.Draw(img)
+        for i in (4, 10):                   # Toes
+            d.line((foot + i, 122, foot + i, 126), fill=DARK + (255,))
+    for x, y, h, lean, seed in ((27, 40, 21, -14, 31), (37, 32, 25, -13, 32), (50, 27, 23, -8, 33), (63, 29, 16, -2, 34)):
+        rock(img, at([(x - 7, y + 10), (x + lean - 1, y - h), (x + 8, y + 7)]), seed, BACK, 5, .1)
+        crack(img, at([(x + lean * .5, y - h * .45), (x + lean * .15, y - h * .1), (x, y + 6)]), hot - 1)
     # The magma of its body, then the plates over it
-    limb(img, at([(62, 56), (62, 88)]), (40,), hot)
-    rock(img, at([(44, 84), (58, 90), (80, 84), (78, 99), (63, 105), (48, 99)]), 41)
-    rock(img, at([(43, 70), (59, 74), (59, 86), (45, 81)]), 42, ROCK, 4)
-    rock(img, at([(62, 75), (82, 70), (80, 81), (63, 87)]), 43, ROCK, 4)
-    gap = 6 if open_ else 1 if hot < 2 else 2
-    rock(img, at([(32, 44), (46, 36), (61 - gap, 40), (60 - gap, 70), (44, 67), (35, 58)]), 44)
-    rock(img, at([(64 + gap, 40), (82, 37), (94, 46), (90, 60), (82, 67), (63 + gap, 71)]), 45)
-    crack(img, at([(41, 45), (48, 52), (46, 60)]), hot)
-    crack(img, at([(88, 48), (78, 54), (80, 63)]), hot)
+    limb(img, at([(52, 50), (56, 88)]), (44,), hot)
+    limb(img, at([(66, 48), (86, 44)]), (20,), hot)                         # Its neck
+    rock(img, at([(37, 88), (54, 94), (74, 88), (72, 101), (56, 108), (41, 102)]), 41)
+    rock(img, at([(36, 74), (53, 79), (53, 90), (38, 85)]), 42, ROCK, 4)
+    rock(img, at([(57, 80), (77, 75), (76, 85), (58, 91)]), 43, ROCK, 4)
+    gap = 7 if open_ else 1 if hot < 2 else 2
+    rock(img, at([(30, 52), (44, 48), (56 - gap, 50), (55 - gap, 76), (39, 70), (31, 62)]), 44)
+    rock(img, at([(58 + gap, 50), (78, 48), (84, 58), (80, 70), (58 + gap, 77)]), 45)
+    # Its hump, in three plates
+    rock(img, at([(22, 54), (23, 40), (32, 30), (44, 27), (47, 46), (38, 57)]), 46, ROCK, 8)
+    rock(img, at([(46, 27), (60, 24), (73, 30), (74, 45), (60, 52), (48, 46)]), 47, ROCK, 8, .05)
+    crack(img, at([(30, 38), (36, 44), (33, 51)]), hot)
+    crack(img, at([(56, 31), (61, 38), (57, 46)]), hot)
     if open_:                               # Its heart shows
         d = ImageDraw.Draw(img)
-        x, y = 62, 56 + low
+        x, y = 56, 63 + low
         for r, c in ((13, DARK), (12, GLOW[1]), (10, GLOW[2]), (7, GLOW[3]), (4, GLOW[4])):
             d.ellipse((x - r, y - r, x + r, y + r), fill=c + (255,))
-    # The head, low between its shoulders
-    hx, hy = (2, -4) if open_ else (-3, -7) if up else (1, -5)
-    head = lambda points: at(points, hx, hy)
-    rock(img, head([(64, 44), (86, 43), (87, 49), (80, 54), (68, 53)]), 51, BACK, 4)
-    d = ImageDraw.Draw(img)
-    d.line(head([(69, 44), (85, 43)]), fill=GLOW[2 + (hot > 1)] + (255,), width=3 if hot > 1 else 2)
-    rock(img, head([(61, 37), (64, 24), (74, 19), (84, 23), (90, 33), (89, 40), (82, 42), (64, 43)]), 52, ROCK, 6, .06)
-    rock(img, head([(66, 32), (77, 28), (92, 31), (90, 35), (67, 36)]), 53, ROCK, 3, .12)     # Its brow
-    d = ImageDraw.Draw(img)
-    for ex in (73, 83):
-        d.polygon(head([(ex, 36), (ex + 5, 35), (ex + 5, 38), (ex + 1, 39)]), fill=GLOW[1 if open_ else 3] + (255,))
-        if not open_:
-            d.point(head([(ex + 3, 36)]), fill=GLOW[4] + (255,))
-    # The arm in front, under a great shoulder
-    limb(img, [fs, fe, fh], (17, 17), hot)
-    slab(img, fs, fe, 22, 18, 61, ROCK)
-    slab(img, fe, fh, 19, 26, 62, ROCK)
-    crack(img, [((fe[0] * .7 + fh[0] * .3) - 3, fe[1] * .7 + fh[1] * .3), ((fe[0] + fh[0]) / 2 + 2, (fe[1] + fh[1]) / 2), ((fe[0] * .3 + fh[0] * .7) - 2, fe[1] * .3 + fh[1] * .7)], hot)
-    if frame == "throw":                    # What it is about to throw, over its palm
-        x, y = fh[0], 17
-        limb(img, [(x - 3, y), (x + 3, y)], (21,), 3)
-        rock(img, [(x - 15, y + 4), (x - 11, y - 9), (x - 2, y - 12), (x - 5, y - 1), (x - 3, y + 8)], 71, ROCK, 4)
-        rock(img, [(x + 1, y - 12), (x + 11, y - 8), (x + 15, y + 3), (x + 7, y + 2), (x + 2, y - 4)], 72, ROCK, 4)
-        rock(img, [(x, y + 1), (x + 6, y + 5), (x + 13, y + 6), (x + 5, y + 12), (x - 1, y + 11)], 73, ROCK, 3)
-    fist(img, fh[0], fh[1], 63, ROCK, hot, not up)
-    sx, sy = fs[0], fs[1]
+
+    def head():
+        hx, hy = (99 if up else 91), 43 + low + (5 if up else 4 if open_ else 0)
+        h = lambda points, dy=0: [(hx + x, hy + y + dy) for x, y in points]
+        d = ImageDraw.Draw(img)
+        d.polygon(h([(-13, 1), (13, 1), (13, 8 + jaw), (-11, 8 + jaw)]), fill=GLOW[1 + (hot > 1)] + (255,))
+        d.rectangle(h([(-6, 3), (10, 5 + jaw)]), fill=GLOW[2 + (hot > 1)] + (255,))
+        rock(img, h([(-16, 5), (-8, 8), (13, 7), (17, 10), (11, 16), (-5, 17), (-15, 12)], jaw), 51, ROCK, 4, -.03)
+        d = ImageDraw.Draw(img)
+        for i in (-2, 5, 12):               # Teeth, from below
+            d.polygon(h([(i - 2, 9), (i, 4), (i + 2, 9)], jaw), fill=ROCK[4] + (255,), outline=DARK + (255,))
+        for x1, x2, y in ((-14, -20, -8), (-5, -13, -13)):                  # Horns, swept back
+            rock(img, h([(x1 - 2, y + 6), (x2 - 3, y - 9), (x1 + 6, y)]), 54, BACK, 3, .15)
+        rock(img, h([(-17, 4), (-16, -8), (-7, -15), (5, -13), (14, -6), (17, 1), (15, 4), (6, 2), (-6, 3)]), 52, ROCK, 6, .05)
+        d = ImageDraw.Draw(img)
+        for ex in (1, 10):
+            d.polygon(h([(ex - 3, -3), (ex + 3, -2), (ex + 3, 0), (ex - 2, 0)]), fill=GLOW[1 if open_ else 3] + (255,))
+            if not open_:
+                d.point(h([(ex + 1, -1)]), fill=GLOW[4] + (255,))
+        rock(img, h([(-9, -8), (3, -8), (18, -4), (16, -1), (4, -4), (-8, -4)]), 53, ROCK, 2, .14)     # Its brow
+
+    if not up:
+        head()
+    limb(img, [fs, fe, fh], (18, 18), hot)
+    slab(img, fs, fe, 24, 20, 61, ROCK)
+    slab(img, fe, fh, 20, 29, 62, ROCK)
+    mid = lambda t, dx: (fe[0] + (fh[0] - fe[0]) * t + dx, fe[1] + (fh[1] - fe[1]) * t)
+    crack(img, [mid(.25, -4), mid(.45, 3), mid(.65, -2)], hot)
     if up:
-        sy -= 4
-    rock(img, [(sx - 12, sy + 8), (sx - 13, sy - 3), (sx - 5, sy - 11), (sx + 5, sy - 11), (sx + 15, sy - 19), (sx + 15, sy - 7), (sx + 20, sy), (sx + 17, sy + 11), (sx + 4, sy + 15)], 64, ROCK, 7, .05)
-    crack(img, [(sx - 6, sy - 5), (sx + 2, sy - 1), (sx + 1, sy + 5), (sx + 9, sy + 9)], hot)
-    return img
+        head()
+    if frame == "throw":                    # What it is about to throw, over its palm
+        x, y = fh[0], 14
+        limb(img, [(x - 4, y), (x + 4, y)], (21,), 3)
+        rock(img, [(x - 16, y + 4), (x - 12, y - 8), (x - 2, y - 11), (x - 5, y - 1), (x - 3, y + 9)], 71, ROCK, 4)
+        rock(img, [(x + 1, y - 11), (x + 12, y - 8), (x + 16, y + 3), (x + 7, y + 2), (x + 2, y - 4)], 72, ROCK, 4)
+        rock(img, [(x, y + 1), (x + 6, y + 5), (x + 14, y + 6), (x + 5, y + 12), (x - 1, y + 11)], 73, ROCK, 3)
+    fist(img, fh[0], fh[1], 63, ROCK, hot, not up)
+    sx, sy = fs[0], fs[1] - (4 if up else 0)
+    rock(img, [(sx - 15, sy + 6), (sx - 16, sy - 6), (sx - 7, sy - 15), (sx + 6, sy - 14), (sx + 15, sy - 6), (sx + 17, sy + 5), (sx + 9, sy + 14), (sx - 6, sy + 14)], 64, ROCK, 8, .06)
+    crack(img, [(sx - 9, sy - 5), (sx - 1, sy - 1), (sx - 3, sy + 6), (sx + 6, sy + 9)], hot)
+    d = ImageDraw.Draw(img)
+    if hot > 1:                             # Magma runs out of it
+        for x, y, n in ((48, 104, 6), (62, 105, 9), (95, 58 + jaw, 6)):
+            d.line((x, y + low, x, min(124, y + low + n)), fill=GLOW[2] + (255,), width=2)
+            d.point((x, min(125, y + low + n + 1)), fill=GLOW[3] + (255,))
+    return lit_by(img, GLOW, (120, 44, 4), 5, (.55, .75, 1)[hot - 1])
 
 
 def sheet(name, frames, draw):
@@ -259,6 +293,16 @@ def bolt(img, a, b, seed, width=1, wild=5):
     d.line(pts, fill=SPARK[3] + (255,), width=width)
 
 
+def tail(points, r1, r2):
+    """A chain of shrinking balls through points, for a wisp torn off a cloud"""
+    out, n = [], len(points) - 1
+    for i in range(n * 6 + 1):
+        k, t = min(n - 1, i // 6), i / 6 - min(n - 1, i // 6)
+        (x1, y1), (x2, y2) = points[k], points[k + 1]
+        out.append((x1 + (x2 - x1) * t, y1 + (y2 - y1) * t, r1 + (r2 - r1) * i / (n * 6)))
+    return out
+
+
 def whirl(img, path, seed, turn_, dim):
     """The whirlwind it stands on: rings around a path(x, y, half width), light on the front of each"""
     d = ImageDraw.Draw(img)
@@ -275,7 +319,7 @@ def whirl(img, path, seed, turn_, dim):
 def claw(img, x, y, angle, seed, dim):
     """A hand of cloud with fingers of lightning"""
     for k in (-.7, -.05, .6):
-        tip = turn(17, 0, angle + k)
+        tip = turn(19, 0, angle + k)
         if dim:
             ImageDraw.Draw(img).line((x, y, x + tip[0] * .8, y + tip[1] * .8), fill=CLOUD[2] + (255,), width=3)
         else:
@@ -284,55 +328,59 @@ def claw(img, x, y, angle, seed, dim):
 
 
 def storm(frame):
+    """A thunderhead with a cowl and torn wisps streaming behind it"""
     img = Image.new("RGBA", (CELL, CELL))
     dim, dash = frame == "stunned", frame == "dash"
     s = {"hoverA": -1, "hoverB": 1}.get(frame, 0)
-    low = 9 if dim else -3 if frame == "cast" else 0
-    inside = () if dim else (((52, 60), (86, 78)),) if dash else (
-        ((46, 62 + low), (66, 74 + low)), ((66, 74 + low), (84, 60 + low)), ((66, 74 + low), (63, 88 + low)))
+    low = 9 if dim else -2 if frame == "cast" else 0
     if dash:
-        whirl(img, [(9 + i * 8, 78 - i * 1.2 + (i % 2) * 2, 4 + i * 2.1) for i in range(7)], 1, 0, 0)
-        puffs(img, [(30, 62, 10), (42, 70, 13), (46, 56, 13), (58, 72, 15)], 3, -.12)
-        claw(img, 98, 88, .5, 31, False)
-        puffs(img, [(82, 82, 9), (72, 76, 12)], 5, -.1)
-        puffs(img, [(60, 62, 20), (74, 74, 17), (70, 52, 18), (86, 64, 15)], 7, 0, inside)
-        hx, hy = 92, 48
+        inside = (((50, 60), (84, 76)),)
+        puffs(img, tail([(60, 70), (34, 78), (8, 72)], 14, 1.5) + tail([(56, 58), (28, 54), (6, 60)], 13, 1)
+              + tail([(66, 48), (40, 38), (16, 42)], 12, 1), 3, -.16)
+        claw(img, 98, 92, .5, 31, False)
+        puffs(img, [(84, 86, 9), (72, 78, 12)], 5, -.12)
+        puffs(img, [(56, 63, 18), (72, 74, 17), (68, 52, 18), (86, 62, 15)], 7, -.04, inside)
+        claw(img, 106, 77, .15, 41, False)
+        puffs(img, [(97, 74, 8), (89, 70, 11)], 9, .02)
+        hx, hy = 92, 45
+        cowl = tail([(hx - 8, hy - 4), (hx - 24, hy - 14), (hx - 42, hy - 12)], 12, 1.5)
     else:
+        inside = () if dim else (((44, 60 + low), (64, 74 + low)), ((64, 74 + low), (86, 58 + low)), ((64, 74 + low), (62, 92 + low)))
         whirl(img, [(64 + s * math.sin(i * 1.3) * 4, 123 - i * (5.4 - low * .1), 3 + i * 2.9) for i in range(8)], 1, s, dim)
-        hands = {"cast": ((20, 24), (108, 22)), "stunned": ((32, 106), (98, 107))}.get(frame, ((21, 78 + s * 3), (107, 76 - s * 3)))
+        hands = {"cast": ((19, 24), (109, 22)), "stunned": ((31, 106), (98, 107))}.get(frame, ((20, 80 + s * 3), (108, 76 - s * 3)))
         angles = {"cast": (-1.9, -1.2), "stunned": (1.7, 1.4)}.get(frame, (1.9, 1.0))
-        elbows = {"cast": ((24, 40), (104, 38)), "stunned": ((29, 88), (100, 88))}.get(frame, ((22, 62), (106, 60)))
+        elbows = {"cast": ((22, 42), (106, 39)), "stunned": ((28, 88), (101, 88))}.get(frame, ((20, 63), (108, 60)))
+        # A wisp off its shoulder
+        drift = 5 if dim else s * 2
+        if frame != "cast":
+            puffs(img, tail([(38, 50 + low), (20, 38 + low + drift), (6, 41 + low + drift)], 12, 1), 3, -.2)
         claw(img, hands[0][0], hands[0][1], angles[0], 30, dim)
-        puffs(img, [(elbows[0][0], elbows[0][1], 10), ((elbows[0][0] + 36) / 2, (elbows[0][1] + 52 + low) / 2, 11)], 4, -.12)
-        puffs(img, [(64, 82 + low, 14), (52, 74 + low, 13), (77, 74 + low, 13), (64, 70 + low, 18)], 6, -.1, inside)
-        puffs(img, [(37, 53 + low, 15), (92, 53 + low, 15), (49, 60 + low, 17), (80, 60 + low, 17), (64, 56 + low, 17)], 7, 0, inside)
+        puffs(img, tail([(36, 54 + low), elbows[0], hands[0]], 13, 7), 4, -.14)
+        puffs(img, [(63, 77 + low, 15), (50, 72 + low, 14), (78, 72 + low, 14), (64, 68 + low, 18)], 6, -.14, inside)
+        puffs(img, [(36, 51 + low, 16), (94, 51 + low, 16), (49, 59 + low, 17), (81, 59 + low, 17), (65, 54 + low, 17)], 7, -.03, inside)
         claw(img, hands[1][0], hands[1][1], angles[1], 40, dim)
-        puffs(img, [(elbows[1][0], elbows[1][1], 10), ((elbows[1][0] + 92) / 2, (elbows[1][1] + 52 + low) / 2, 12)], 5, .03)
-        hx, hy = 68, 36 + low
-    # The storm in its chest
+        puffs(img, tail([(93, 53 + low), elbows[1], hands[1]], 14, 7), 5, .02)
+        hx, hy = 68, 34 + low
+        cowl = tail([(hx - 8, hy - 3), (hx - 22, hy - 9), (hx - 38, hy - 3 + drift)], 13, 1.5)
+    if not dim:                             # The storm in its chest
+        for i, (a, b) in enumerate(inside):
+            bolt(img, a, b, 13 + i, 2 if i < 2 else 1)
+    # Its cowl, a point of cloud behind it, and the dark in it
+    puffs(img, cowl + [(hx - 10, hy + 6, 11), (hx + 12, hy + 7, 9), (hx - 5, hy - 5, 14), (hx + 7, hy - 4, 12)], 8, .02)
     if not dim:
-        if dash:
-            bolt(img, (52, 60), (86, 78), 12, 2)
-        else:
-            bolt(img, (46, 62 + low), (66, 74 + low), 13, 1)
-            bolt(img, (66, 74 + low), (84, 60 + low), 14, 1)
-            bolt(img, (66, 74 + low), (63, 90 + low), 15, 1)
-        for k in (-14, 0, 13):              # A crown of it
-            bolt(img, (hx + k * .7, hy - 12), (hx + k * 1.35 - (12 if dash else 0), hy - 29 + abs(k) * .4), 16 + k, 1, 3)
-    # Its hood, and the dark in it
-    puffs(img, [(hx - 11, hy + 5, 11), (hx + 12, hy + 7, 9), (hx - 7, hy - 5, 13), (hx + 7, hy - 5, 12)], 8, .06)
+        for k in (-15, -2, 12):             # A crown of lightning
+            bolt(img, (hx + k * .7, hy - 13), (hx + k * 1.4 - (12 if dash else 0), max(2, hy - 33 + abs(k) * .5)), 16 + k, 1, 3)
     d = ImageDraw.Draw(img)
-    d.ellipse((hx - 9, hy - 6, hx + 15, hy + 13), fill=NIGHT + (255,))
-    d.arc((hx - 9, hy - 6, hx + 15, hy + 13), 190, 330, fill=CLOUD[1] + (255,), width=2)
-    for ex, k in ((hx - 2, 1), (hx + 8, -1)):
+    d.polygon([(hx - 9, hy + 2), (hx - 4, hy - 7), (hx + 6, hy - 9), (hx + 14, hy - 4), (hx + 17, hy + 5), (hx + 11, hy + 14), (hx - 1, hy + 14), (hx - 8, hy + 9)], fill=NIGHT + (255,))
+    for ex, k in ((hx, 1), (hx + 10, -1)):
         y = hy + 3
         if dim:
             d.line((ex - 2, y - 2, ex + 2, y + 2), fill=CLOUD[5] + (255,))
             d.line((ex - 2, y + 2, ex + 2, y - 2), fill=CLOUD[5] + (255,))
         else:
-            d.polygon([(ex - 3, y - 2 - k), (ex + 3, y - 2 + k), (ex + 2, y + 2), (ex - 2, y + 2)], fill=SPARK[1] + (255,))
+            d.polygon([(ex - 4, y - 2 - k * 2), (ex + 4, y - 2 + k * 2), (ex + 2, y + 2), (ex - 2, y + 2)], fill=SPARK[1] + (255,))
             d.line((ex - 1, y, ex + 1, y), fill=SPARK[3] + (255,))
-    return img
+    return img if dim else lit_by(img, SPARK, (70, 80, 110), 4, .8)
 
 
 STORM = ["hoverA", "hoverB", "cast", "dash", "stunned"]
@@ -343,9 +391,10 @@ DRAW["storm"] = lambda: sheet("stormElemental", STORM, storm)
 ICE = [(20, 34, 84), (34, 68, 138), (58, 112, 190), (98, 164, 226), (152, 210, 244), (208, 240, 253), (248, 255, 255)]
 GOLD = [(128, 74, 30), (206, 142, 58), (250, 212, 122)]
 DEEP = (10, 18, 48)
+DUSK = [(58, 40, 128), (98, 72, 190), (150, 124, 236)]        # The tips of its long feathers
 
 
-def feather(img, base, angle, length, width, tone, bend=0):
+def feather(img, base, angle, length, width, tone, bend=0, tip=False):
     """A feather of ice: a light half and a dark half along its quill, bent toward its end"""
     d = ImageDraw.Draw(img)
     mid, top, bottom = [], [], []
@@ -363,8 +412,33 @@ def feather(img, base, angle, length, width, tone, bend=0):
         top, bottom = bottom, top
     d.polygon(top + bottom[::-1], fill=ICE[max(0, tone - 1)] + (255,), outline=DEEP + (255,))
     d.polygon([p for p in top[:-1]] + mid[::-1], fill=ICE[tone] + (255,))
+    if tip:
+        d.polygon(top[5:] + bottom[5:][::-1], fill=DUSK[0] + (255,))
+        d.polygon(top[5:] + mid[5:][::-1], fill=DUSK[1] + (255,))
+        d.line((top[5], mid[4], bottom[5]), fill=ICE[max(1, tone - 1)] + (255,))
     d.line(top + bottom[::-1] + top[:1], fill=DEEP + (255,))
     d.line(mid[:-1], fill=ICE[min(6, tone + 2)] + (255,))
+    if tip:
+        d.line(mid[5:-1], fill=DUSK[2] + (255,))
+
+
+def streamer(img, base, angle, length, wave, tone):
+    """A ribbon of the tail: it swings to one side and back, a drop of ice at its end"""
+    points = []
+    for i in range(25):
+        t = i / 24
+        x, y = turn(length * t, wave * math.sin(t * 4.2) * (.3 + t), angle)
+        points.append((base[0] + x, base[1] + y))
+    d = ImageDraw.Draw(img)
+    for grow, color in ((1, DEEP), (0, None)):
+        for i, (x, y) in enumerate(points):
+            r = 3.2 - 1.8 * i / 24 + grow
+            c = color or (DUSK[1] if i > 15 else ICE[tone])
+            d.ellipse((x - r, y - r, x + r, y + r), fill=c + (255,))
+    d.line(points, fill=ICE[min(6, tone + 2)] + (255,))
+    x, y = points[-1]
+    d.polygon([(x - 6, y), (x, y - 5), (x + 6, y), (x, y + 5)], fill=ICE[2] + (255,), outline=DEEP + (255,))
+    d.polygon([(x - 3, y), (x, y - 3), (x + 3, y), (x, y + 3)], fill=ICE[6] + (255,))
 
 
 def wing(img, root, elbow, wrist, fan, way, size, dim):
@@ -375,7 +449,7 @@ def wing(img, root, elbow, wrist, fan, way, size, dim):
         p = lerp(wrist, root, i / 7)
         feather(img, p, fan + way * (.95 + i * .13), size * (.72 - i * .045), 12, 2 + i % 2 - dim, .12 * way)
     for i in range(6, -1, -1):              # The long ones
-        feather(img, wrist, fan + way * i * .165, size * (1 - i * .045), 11, 3 + i % 2 - dim, .22 * way)
+        feather(img, wrist, fan + way * i * .165, size * (1 - i * .045), 11, 3 + i % 2 - dim, .22 * way, True)
     for i in range(7, -1, -1):              # The rows over them
         p = lerp(wrist, root, i / 8)
         feather(img, p, fan + way * (.35 + i * .13), size * .36, 9, 4 - dim, .1 * way)
@@ -386,25 +460,20 @@ def wing(img, root, elbow, wrist, fan, way, size, dim):
 
 def bird(frame):
     img = Image.new("RGBA", (CELL, CELL))
-    lift = {"flyA": 8, "flyC": -7}.get(frame, 0)
-    cx, cy = {"cast": (62, 78), "dive": (66, 68)}.get(frame, (64, 70 + lift))
+    lift = {"flyA": 8, "flyC": -9}.get(frame, 0)
+    cx, cy = {"cast": (63, 80), "dive": (68, 66)}.get(frame, (68, 72 + lift))
     tilt = {"dive": .55, "cast": -.75}.get(frame, -.18)
 
     def at(x, y):
         a, b = turn(x, y, tilt)
         return cx + a, cy + b
-    # The tail: streamers with an eye of ice at each end
-    sway = {"flyA": .1, "flyC": -.1}.get(frame, 0)
-    for i, (off, length) in enumerate(((-.34, 38), (.34, 36), (-.17, 46), (.17, 44), (0, 50))):
-        angle = math.pi + tilt + off + sway + (.55 if frame == "cast" else 0)
-        feather(img, at(-13, 3), angle, length, 7, 2 + i % 3, -.35 + off)
-        if i > 1:
-            a = angle + (-.35 + off) * .55
-            x, y = at(-13, 3)
-            x, y = x + math.cos(a) * length * .86, y + math.sin(a) * length * .86
-            d = ImageDraw.Draw(img)
-            d.polygon([(x - 5, y), (x, y - 4), (x + 5, y), (x, y + 4)], fill=ICE[1] + (255,), outline=DEEP + (255,))
-            d.polygon([(x - 2, y), (x, y - 2), (x + 2, y), (x, y + 2)], fill=GOLD[2] + (255,))
+    # The tail: a fan of short feathers, then long ribbons
+    sway = {"flyA": 3, "flyC": -3}.get(frame, 0)
+    back = math.pi + tilt + (.6 if frame == "cast" else 0)
+    for off in (-.42, .42, -.2, .2, 0):
+        feather(img, at(-11, 3), back + off, 27, 9, 3, 0, True)
+    for off, length, wave in ((-.36, 40, -6), (.36, 38, 6), (0, 47, 5)):
+        streamer(img, at(-14, 3), back + off, length, wave + sway, 4)
     poses = {   # root to elbow, elbow to wrist, first long feather, which way, size: the far wing, the near one
         "flyA": (((9, -13), (4, -17), -1.75, -1, 41), ((5, -14), (-2, -19), -2.0, -1, 45)),
         "flyB": (((-2, -13), (-12, -7), -2.75, -1, 40), ((-5, -11), (-15, -5), -2.95, -1, 43)),
@@ -427,7 +496,7 @@ def bird(frame):
         for k in (-3, 0, 3):
             d.line((a + x, b + y, a + x + k - 2, b + y + 4), fill=GOLD[0] + (255,))
     # Its body and neck in one sweep, feathers down the chest
-    line = [(-16, 3, 5), (-10, 2, 9), (-3, 1, 12), (5, -1, 12.5), (12, -6, 10.5), (17, -13, 8), (20, -20, 7), (24, -26, 7.5)]
+    line = [(-17, 4, 4), (-10, 3, 7.5), (-3, 2, 10), (5, 0, 11), (12, -5, 9.5), (17, -13, 6.5), (18, -22, 5.2), (20, -29, 5.4), (25, -33, 6.5)]
     m = Image.new("L", (CELL, CELL))
     md = ImageDraw.Draw(m)
     for (x1, y1, r1), (x2, y2, r2) in zip(line, line[1:]):
@@ -438,22 +507,23 @@ def bird(frame):
             md.ellipse((x - r, y - r, x + r, y + r), fill=255)
     shaded(img, np.asarray(m) > 0, ICE[2:], 9, DEEP, noise(9, 5), .1, .12)
     d = ImageDraw.Draw(img)
-    for x, y in ((-6, 5), (0, 8), (1, 1), (7, 4), (7, -4), (13, -1), (13, -9), (18, -8), (-10, -1), (-4, -4)):
+    for x, y in ((-6, 5), (0, 8), (1, 1), (7, 4), (7, -4), (12, -1), (13, -8), (17, -13), (-9, 1), (-4, -3)):
         a, b = at(x, y)
         d.arc((a - 4, b - 4, a + 3, b + 3), 20, 150, fill=ICE[3] + (255,))
-    # The head: a crest of ice, a hooked beak, a fierce eye
-    for i in range(5):
-        feather(img, at(23 - i * 2.2, -30 + i * 2.6), tilt - 1.95 - i * .24, 21 - i * 2.4, 6, 5 - i % 2, -.35)
-    d.polygon([at(29, -30), at(37, -29), at(42, -24), at(41, -18), at(37, -22), at(29, -22)], fill=GOLD[1] + (255,), outline=DEEP + (255,))
-    d.line([at(30, -28), at(36, -28), at(40, -24)], fill=GOLD[2] + (255,), width=1)
-    d.line([at(30, -22), at(37, -22)], fill=GOLD[0] + (255,))
-    d.polygon([at(20, -25), at(31, -26), at(26, -21)], fill=ICE[1] + (255,))
-    x, y = at(26, -25)
+    # The head: a crown of ice, a hooked beak, a fierce eye in a dark stripe
+    hd = lambda points: [at(x + 26, y - 34) for x, y in points]
+    for i in range(6):
+        feather(img, hd([(-1 - i * 1.6, -4 + i * 1.8)])[0], tilt - 1.7 - i * .27, 23 - i * 2.2, 6, 5 - i % 2, -.35, i % 2 == 0)
+    d.polygon(hd([(4, -5), (11, -4), (17, 1), (16, 7), (12, 3), (4, 3)]), fill=GOLD[1] + (255,), outline=DEEP + (255,))
+    d.line(hd([(5, -3), (11, -3), (15, 1)]), fill=GOLD[2] + (255,), width=1)
+    d.line(hd([(5, 2), (12, 2)]), fill=GOLD[0] + (255,))
+    d.polygon(hd([(-7, 1), (0, -3), (6, -2), (1, 3)]), fill=DUSK[0] + (255,))
+    x, y = hd([(1, -1)])[0]
     d.rectangle((x - 1, y - 1, x + 1, y), fill=GOLD[2] + (255,))
     d.point((x + 1, y), fill=DEEP + (255,))
-    d.line([at(19, -28), at(30, -27)], fill=ICE[6] + (255,), width=1)
+    d.line(hd([(-5, -4), (5, -4)]), fill=ICE[6] + (255,), width=1)
     if frame == "cast":                     # Its beak is open
-        d.polygon([at(29, -21), at(36, -16), at(29, -18)], fill=GOLD[0] + (255,), outline=DEEP + (255,))
+        d.polygon(hd([(4, 4), (11, 9), (4, 7)]), fill=GOLD[0] + (255,), outline=DEEP + (255,))
     spread(at(1, -5), poses[1], 0)
     return img
 

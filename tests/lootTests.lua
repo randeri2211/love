@@ -1607,7 +1607,7 @@ function Tests.toad()
     toad.clock = 0.1
     local seen, hurtBy, out = {}, 0, false
     local t = 0
-    step(60 * 60, function()
+    step(60 * 240, function()         -- A minute, longer when chance kept an attack back
         t = t + 1 / 60
         hurtBy = hurtBy + player.hpBar.maxHP - player.hpBar.currentHP
         heal()
@@ -1615,6 +1615,7 @@ function Tests.toad()
         seen[toad.state] = true
         local tx, ty = toad.body:getWorldCenter()
         out = out or math.abs(tx - altarX) > TOAD_ARENA * TILE_SIZE or toad:floorY() > floor + TILE_SIZE + 4 or ty < (top + 6) * TILE_SIZE
+        return t > 60 and seen.leap and seen.spit and seen.tongue
     end)
     check("it leaps, spits and uses its tongue", seen.leap and seen.spit and seen.tongue)
     check("its attacks hurt", hurtBy > 0, hurtBy)
@@ -2094,7 +2095,10 @@ function Tests.phoenix()
             local x, y = phoenix.body:getWorldCenter()
             out = math.max(out, math.abs(x - altarX) / TILE_SIZE, (y - floor) / TILE_SIZE + 15, (floor - 11 * TILE_SIZE - y) / TILE_SIZE + 20)
             if phoenix.state == "icicles" then
-                for i, mark in ipairs(phoenix.marks) do seen.ceiling = seen.ceiling or math.abs(mark.y - (floor - 11 * TILE_SIZE)) < 1 end
+                for i, mark in ipairs(phoenix.marks) do     -- The hall is vaulted: rock over every one, air under it
+                    local mx, my = math.floor(mark.x / TILE_SIZE) + map.center.x + 1, map.center.y + 1 - math.floor(mark.y / TILE_SIZE + 0.5)
+                    seen.ceiling = seen.ceiling ~= false and map:isSolid(mx, my + 1) and not map:isSolid(mx, my)
+                end
             end
         end
     end
@@ -2102,7 +2106,7 @@ function Tests.phoenix()
     fight(40)
     for try = 1, 6 do
         -- Chance kept an attack back, or knocked the player out of its reach: back to the start and on with the fight
-        if seen.dive and seen.volley and seen.icicles and seen.ceiling then break end
+        if seen.dive and seen.volley and seen.icicles and seen.ceiling ~= nil then break end
         player.body:setPosition(startX, startY)
         fight(20)
     end
@@ -2304,7 +2308,9 @@ function Tests.storm()
     -- A whole fight: all three attacks, a stun from a rod, it hurts, and stays around its altar
     storm:rest()
     local seen, hurtBy, far, wasStunned = {}, 0, 0, false
-    for step = 1, 60 * 40 do
+    for step = 1, 60 * 200 do
+        -- 40 seconds, longer when chance kept an attack back
+        if step > 60 * 40 and seen.strikes and seen.bolts and seen.dash then break end
         if player.hpBar.currentHP < player.hpBar.maxHP then
             hurtBy = hurtBy + player.hpBar.maxHP - player.hpBar.currentHP
             player.hpBar.currentHP = player.hpBar.maxHP
@@ -5080,8 +5086,60 @@ function Tests.reactions()
 end
 
 
+function Tests.wikiText()
+    -- The wiki's hand-written text(tools/wiki/text.js) names things by their name in the game, a renamed one would leave a dead link
+    local text = love.filesystem.read("tools/wiki/text.js")
+    if text == nil then
+        return      -- A build has no tools
+    end
+    local places = {}
+    for _, structure in ipairs(STRUCTURE_REGISTRY) do
+        places[structure.name] = structure
+    end
+    local kinds = {item = ITEM_REGISTRY, creature = ENTITY_REGISTRY, rune = RUNE_REGISTRY, place = places, biome = BIOME_REGISTRY}
+    local links, missing = 0, {}
+    local function look(kind, name)
+        links = links + 1
+        for registered, registry in pairs(kinds) do
+            if (kind == nil or kind == registered) and registry[name] ~= nil then
+                return
+            end
+        end
+        table.insert(missing, name)
+    end
+    text = text:gsub("^.-window%.WIKI_TEXT", "")        -- Its header explains the links with examples
+    for link in text:gmatch("%[%[(.-)%]%]") do
+        local kind, name = link:match("^(%w+):(%w+)")
+        look(kind, name or link:match("^%w+"))
+    end
+    for kind, name in text:gmatch('\n%s*"(%w+):(%w+)":') do
+        look(kind, name)
+    end
+    check("every name in the wiki's text exists, missing: " .. table.concat(missing, ", "), links > 40 and #missing == 0)
+
+    -- Its numbers are named too, a constant or a value in a creature's file(see tools/wiki/dump)
+    local Dump = require "tools.wiki.dump"
+    local gone, silent = {}, {}
+    for name in pairs(Dump.numbersIn(text)) do
+        if name ~= "DAY_MINUTES" and Dump.number(name) == nil then
+            table.insert(gone, name)
+        end
+    end
+    check("every number in the wiki's text exists, missing: " .. table.concat(gone, ", "), #gone == 0)
+    check("a number that isnt there is nil", Dump.number("Unicorn.NOTHING") == nil and Dump.number("NOTHING.1") == nil
+        and Dump.number("Unicorn.STUN_TIME") ~= nil and Dump.number("SKELETON_RANGE.2") == SKELETON_RANGE[2])
+    -- A new creature needs a word on what it does
+    for name in pairs(ENTITY_REGISTRY) do
+        if not Dump.HIDDEN[name] and not text:find("\n%s+" .. name .. ": `") then
+            table.insert(silent, name)
+        end
+    end
+    check("the wiki tells how every creature behaves, missing: " .. table.concat(silent, ", "), #silent == 0)
+end
+
+
 function Tests.run()
-    for _, name in ipairs({"registry", "chests", "drops", "sets", "accessories", "offHand", "rods", "events", "echo", "poses", "origins", "toolLook", "graph", "shiftClick", "enemyArmor", "enemyTools", "golem", "storm", "bossLoot", "castle", "phoenix", "marsh", "toad", "perks", "towerGlyphs", "guides", "reactions", "speedups", "players", "anchors", "foes", "credit", "actors", "sides", "networks", "commands", "smoothing", "multiplayerMenu", "network", "spellGhosts", "spellLook", "ownState", "screens", "windups", "chat", "session", "enemyLevels", "dayAndNight", "explored", "rootedFlora", "structuresAway", "structureLooks", "sounds", "portForward", "server", "saves"}) do
+    for _, name in ipairs({"registry", "chests", "drops", "sets", "accessories", "offHand", "rods", "events", "echo", "poses", "origins", "toolLook", "graph", "shiftClick", "enemyArmor", "enemyTools", "golem", "storm", "bossLoot", "castle", "phoenix", "marsh", "toad", "perks", "towerGlyphs", "guides", "reactions", "speedups", "players", "anchors", "foes", "credit", "actors", "sides", "networks", "commands", "smoothing", "multiplayerMenu", "network", "spellGhosts", "spellLook", "ownState", "screens", "windups", "chat", "session", "enemyLevels", "dayAndNight", "explored", "rootedFlora", "structuresAway", "structureLooks", "sounds", "portForward", "server", "saves", "wikiText"}) do
         local ok, err = pcall(Tests[name])
         if not ok then
             table.insert(failed, name .. ": crashed: " .. tostring(err))
