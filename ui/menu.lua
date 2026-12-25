@@ -136,7 +136,7 @@ local function newWorldDialog()
         if create then
             -- Builds and saves the world, then stays in the world list where it now shows up
             closeNewWorld()
-            initVars({biomeWidth = BIOME_SIZES[biomeSize][2], dayLength = DAY_LENGTH, biomes = BIOMES_VERSION, flora = FLORA_VERSION, structures = STRUCTURES_VERSION, caves = CAVES_VERSION,
+            initVars({biomeWidth = BIOME_SIZES[biomeSize][2], dayLength = DAY_LENGTH,
                 friendlyFire = friendlyFire})      -- New random seed, the generator builds the terrain from it
             saveScene(newWorldText)
             worlds = nil
@@ -243,9 +243,9 @@ end
 
 
 local function biomeLabel(settings)
-    -- The size choice the world was made with, worlds made before biomes are all plains
+    -- The size choice the world was made with
     if settings == nil or settings.biomeWidth == nil then
-        return "Classic world"
+        return ""     -- Its map file cant be read
     end
     for i, size in ipairs(BIOME_SIZES) do
         if size[2] == settings.biomeWidth then

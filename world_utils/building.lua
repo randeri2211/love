@@ -30,7 +30,7 @@ end
 
 
 local function usesNetwork(name)
-    -- True for blocks that join or draw from a mana network: nodes, turrets and powered stations
+    -- True for blocks that join or draw from a mana network: nodes and powered stations
     local class = BLOCK_REGISTRY[name]
     return class ~= nil and (class.manaNode == true or class.usesManaNetwork == true)
 end
@@ -124,7 +124,6 @@ function Building.place(player, x, y)
         end
     end
     local block = map:newBlock(target.block, target.mx, target.my)
-    block.placedBy = player     -- A turret's kills count for whoever placed it(see SpellTurret, Entity:killer)
     if block.placed ~= nil then
         block:placed(player)
     end

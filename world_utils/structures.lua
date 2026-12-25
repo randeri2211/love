@@ -20,9 +20,8 @@ local Sound = require "world_utils.sound"
 --   blueprint = rows of characters, legend = what each character is:
 --     a block name, false for air(carved out), nothing for keeping what the world has there,
 --     {filler = true}(the ground of the biome it stands in), {chest = block name}, {glyph = true}, {guard = true}(air with a guard standing in it, {guard = entity} always that one), {ore = true}(def.ore(depth))
---   layouts = {{blueprint, ground, maxSlope}...}: other shapes of it with the same legend, each place picks one that fits its
---     ground(in worlds from STRUCTURE_LAYOUT_VERSION, older ones keep the def's own blueprint). With a find they are all as
---     wide as the blueprint. mirror = {[character] = the one it turns into}: every layout is also there the other way around
+--   layouts = {{blueprint, ground, maxSlope}...}: the shapes of one that has several, instead of a blueprint and ground of its
+--     own, each place picks one that fits its ground. With a find they are all as wide as the first. mirror = {[character] = the one it turns into}: every layout is also there the other way around
 --   decays = {[character] = chance} blocks of ruins left out, guards = {{entity, weight}} or by biome name,
 --   backWall = {[character] = true} cells with a wall drawn behind them(backWallTile, see Structures.drawBackWalls),
 --   loot = what its chests hold, by the structure's level(see Structures.lootBand), title = its name in messages:
@@ -33,7 +32,6 @@ local Sound = require "world_utils.sound"
 --     structures that stand in one of them. A plain {{item, min, max, chance}...} is every level
 --   find(def, cell, seed, settings) = the column it starts at, nil when its cell has none: for a structure placed by
 --     something other than chance(a lair on a ley line crossing), it then sits on the surface like a surface one
---   version = the lowest STRUCTURES_VERSION a world needs to have it(older worlds already saved chunks without it)
 --   glyph = the rune its glyph walls teach(a boss rune, never taught anywhere else, see Structures.bossRunes)
 --   boss, summon = the boss its altar({altar = true}) summons and the item that does it(see blocks/summoningAltar),
 --     beating the boss clears the structure and unseals its glyph walls, {door = true} cells are air that a Lair Seal
@@ -43,14 +41,14 @@ local Sound = require "world_utils.sound"
 --     {throne = true}: a boss that isnt summoned, it waits there until a player comes in(see blocks/throne)
 --   minLevel = its guards and loot are never of a lower level than this
 --   away = tiles from where the world starts that never have one, for the ones a new player cant take on(STRUCTURE_SPAWN_CLEAR
---     for the rest, and for all of them in worlds from before STRUCTURE_AWAY_VERSION)
+--     for the rest)
 --   fill = {[character] = block name}: under a column whose bottom blueprint cell is that character, the block fills
 --     down to the ground, so it never stands over a slope with air under it(found.fill = the ground row per column,
 --     found.extra = how many rows the deepest one goes past the blueprint)
 local Structures = {}
 
 local cache = {}            -- Structures worked out so far by def name and cell, false for an empty cell
-local cacheSeed, cacheVersion = nil, nil
+local cacheSeed = nil
 
 
 local function hash(seed, i, salt)
@@ -60,12 +58,9 @@ local function hash(seed, i, salt)
 end
 
 
-local function clearOf(def, settings)
+local function clearOf(def)
     -- How many tiles around where the world starts never have this type
-    if def.away ~= nil and settings ~= nil and (settings.structures or 0) >= STRUCTURE_AWAY_VERSION then
-        return math.max(def.away, STRUCTURE_SPAWN_CLEAR)
-    end
-    return STRUCTURE_SPAWN_CLEAR
+    return math.max(def.away or 0, STRUCTURE_SPAWN_CLEAR)
 end
 
 
@@ -78,7 +73,7 @@ function Structures.flattest(def, cell, seed, settings, biome, foot)
     -- Kept off the cell edges, so a lair is always found by the chunks it overlaps(see inArea)
     local w = #def.blueprint[1]
     local best, bestSlope = nil, math.huge
-    local clear = clearOf(def, settings)
+    local clear = clearOf(def)
     for tx = cell * def.cell + w, (cell + 1) * def.cell - w * 2, FLAT_STEP do
         local center = tx + math.floor(w / 2)
         if math.abs(center) >= clear and Biomes.surface(center, seed, settings).name == biome then
@@ -101,34 +96,16 @@ local function overlaps(a, b)
 end
 
 
-local function inWorld(def)
-    -- Whether this world has the type, one newer than the world isnt in it
-    return (def.version or 1) <= (map.settings and map.settings.structures or 0)
-end
-
-
-local function saltOf(index)
-    -- The place of a type among the ones this world has, so a type added later never moves the others of an older world
-    local place = 0
-    for i = 1, index do
-        if inWorld(STRUCTURE_REGISTRY[i]) then
-            place = place + 1
-        end
-    end
-    return place * 17.3
-end
-
-
 local place
 
 local function build(def, index, cell)
     -- The structure of one grid cell, false when the cell has none
     local seed, settings = map.seed, map.settings
-    local salt = saltOf(index)
+    local salt = index * 17.3
     if hash(seed, cell, salt) >= def.chance then
         return false
     end
-    if def.layouts == nil or (settings.structures or 0) < STRUCTURE_LAYOUT_VERSION then
+    if def.layouts == nil then
         return place(def, def, cell, salt)
     end
     -- The layout this place picks, or the next one that fits its ground
@@ -158,7 +135,7 @@ function place(def, layout, cell, salt)
     end
     local center = tx + math.floor(w / 2)
     -- Never on top of where the world starts, the late ones not near it either
-    if math.abs(center) < clearOf(def, settings) then
+    if math.abs(center) < clearOf(def) then
         return false
     end
     local ground = Generator.surfaceRow(center, seed, settings)
@@ -195,9 +172,8 @@ end
 
 local function structure(def, index, cell)
     -- The structure of a cell from the cache, rarer types placed first win where two would overlap
-    local version = map.settings and map.settings.structures
-    if cacheSeed ~= map.seed or cacheVersion ~= version then
-        cache, cacheSeed, cacheVersion = {}, map.seed, version
+    if cacheSeed ~= map.seed then
+        cache, cacheSeed = {}, map.seed
     end
     cache[def.name] = cache[def.name] or {}
     local found = cache[def.name][cell]
@@ -207,7 +183,7 @@ local function structure(def, index, cell)
     found = build(def, index, cell)
     if found then
         for j, other in ipairs(STRUCTURE_REGISTRY) do
-            if other.priority > def.priority and other.where == def.where and inWorld(other) then
+            if other.priority > def.priority and other.where == def.where then
                 for c = math.floor((found.tx - 64) / other.cell), math.floor((found.tx + found.w + 64) / other.cell) do
                     local rival = structure(other, j, c)
                     if rival and overlaps(found, rival) then
@@ -229,14 +205,9 @@ end
 function Structures.inArea(tx1, ty1, tx2, ty2)
     -- Every structure overlapping the tiles tx1, ty1 to tx2, ty2
     local list = {}
-    if map.settings == nil or map.settings.structures == nil then
-        return list     -- Worlds made before structures dont get them, their saved chunks were made without
-    end
     for index, def in ipairs(STRUCTURE_REGISTRY) do
         local w = def.widest
-        -- A type newer than the world isnt in it
-        local cells = inWorld(def) and math.floor(tx2 / def.cell) or math.floor((tx1 - w) / def.cell) - 1
-        for cell = math.floor((tx1 - w) / def.cell), cells do
+        for cell = math.floor((tx1 - w) / def.cell), math.floor(tx2 / def.cell) do
             local found = structure(def, index, cell)
             if found and found.tx <= tx2 and found.tx + found.w > tx1 and found.ty <= ty2 and found.ty + found.h + found.extra > ty1 then
                 table.insert(list, found)
@@ -315,9 +286,9 @@ end
 
 
 function Structures.nearest(name, tx)
-    -- The structure of a type nearest to a column, nil when there is none close by or the world is older than the type
+    -- The structure of a type nearest to a column, nil when there is none close by
     for index, def in ipairs(STRUCTURE_REGISTRY) do
-        if def.name == name and inWorld(def) then
+        if def.name == name then
             local home = math.floor(tx / def.cell)
             local best, far = nil, math.huge
             for cell = home - 4, home + 4 do
@@ -533,7 +504,7 @@ function Structures.bossRunes()
         end
     end
     for i, def in ipairs(STRUCTURE_REGISTRY) do
-        if def.glyph ~= nil and (map == nil or inWorld(def)) then     -- A world without the lair learns it from towers
+        if def.glyph ~= nil then
             runes[def.glyph] = true
         end
     end
@@ -547,9 +518,8 @@ local dealtFor = nil
 function Structures.towerRunes(level)
     -- The runes the glyph wall of a mage tower of this level can teach, in the order this world deals them: not the ones
     -- the player starts with or a boss teaches, the strong ones only from their towerLevel(see runes/rune)
-    local world = map.seed .. ":" .. tostring(map.settings and map.settings.structures)
-    if dealtFor ~= world then
-        dealt, dealtFor = {}, world
+    if dealtFor ~= map.seed then
+        dealt, dealtFor = {}, map.seed
     end
     if dealt[level] ~= nil then
         return dealt[level]

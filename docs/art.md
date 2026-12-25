@@ -20,7 +20,6 @@ The UI font (`assets/pixelFont.png`) is not part of this.
 | `backgrounds/<biome>/sky.png` | The sky gradient, top to bottom, stretched over the screen (smoothly, any small size works). Day colors, the game tints it by the time of day |
 | `backgrounds/<biome>/<layer>.png` | A parallax layer (the placeholders are `far`, `middle`, `near`, 2048 wide): repeats sideways so its left and right edges must match, transparent above its hills, its bottom row is stretched down to the bottom of the screen. Day colors. The biome's `background.layers` lists its layers far to near with `parallax`, `rise` and `baseline` (the row where its hills meet their flat ground, at the 16 pixel layout), any number of layers |
 | `machines/scribesDesk.png` | 32 x 32, one tile |
-| `machines/spellTurret.png` | Cells of 32 x 32, 2 pixels apart. Columns are the tiers (wood, copper, iron, gold, arcanite), rows the kinds (arcane, rapid, attuned) |
 | `machines/manaBattery.png` | 64 x 64, the whole 2 x 2 battery. The glass window (12, 10 to 52, 54) stays dark, the game draws the mana in it (`ManaBattery.WINDOW` in `blocks/manaBattery.lua`, at the 16 pixel layout) |
 
 Slimes are drawn bigger than their art for the medium (1.5x) and big (2x) sizes, small slimes are their art size.

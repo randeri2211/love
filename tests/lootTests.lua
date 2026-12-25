@@ -199,11 +199,6 @@ function Tests.registry()
     local drew, drawWhy = pcall(require("items.items").drawIcon, "TestTypoIcon", 0, 0, 32)
     check("an item with a missing icon draws without crashing", drew, tostring(drawWhy))
     ITEM_REGISTRY.TestTypoIcon = nil
-    -- Drops lying in a saved world get the new names too(a CopperCap became a mote)
-    local spawned
-    require("world_utils.drops").loadData({spawn = function(self, name) spawned = name end},
-        {{item = "CopperCap", count = 1, x = 0, y = 0}})
-    check("a saved drop of a renamed item comes back renamed", spawned ~= nil and spawned ~= "CopperCap" and ITEM_REGISTRY[spawned] ~= nil, tostring(spawned))
     -- Tool kinds say everything about themselves(see Tools.KINDS): a socket, a bench spot per part, a hold style
     local Tools = require "items.tools"
     for kind, def in pairs(Tools.KINDS) do
@@ -564,11 +559,6 @@ function Tests.offHand()
     warded:updateShield(0.1)
     check("taking the tome off takes the shield", warded.shield == nil)
 
-    -- Saves from before: a focus in the old focus slot moves to the off hand, or to the bag when a wand is there
-    local moved = Equipments.fromData({focus = {item = "EmberFocus", count = 1}})
-    check("an old focus moves to the off hand", moved.offHand and moved.offHand.item == "EmberFocus")
-    local kept, leftover = Equipments.fromData({mainHand = wand(), offHand = wand("PineRod"), focus = {item = "EmberFocus", count = 1}})
-    check("with two wands it goes back to the bag", kept.offHand.item == "Wand" and #leftover == 1 and leftover[1].item == "EmberFocus")
     local _, none = Equipments.fromData({})
     check("nothing left over from a new save", #none == 0)
     -- A piece that doesnt fit its slot anymore goes back to the bag instead of being lost
@@ -636,7 +626,7 @@ function Tests.events()
             damageReduction = function() return 0 end, selfHit = function() end, die = function() end}, {__index = Entity})
         alive:damage(10)
         check("no heal when the enemy lives", player.hpBar.currentHP == 55)
-        -- Who killed it: an enemy's spell killing another enemy isnt the player's kill, a turret's is
+        -- Who killed it: an enemy's spell killing another enemy isnt the player's kill, a helper's is
         local function victim()
             return setmetatable({hpBar = {currentHP = 3, maxHP = 3}, xpReward = 1, level = 1,
                 damageReduction = function() return 0 end, selfHit = function() end, die = function() end}, {__index = Entity})
@@ -646,7 +636,7 @@ function Tests.events()
         victim():damage(10, nil, nil, player)
         check("the player's own kill counts", player.hpBar.currentHP == 60, player.hpBar.currentHP)
         victim():damage(10, nil, nil, {alliedWithPlayer = true})
-        check("a turret's kill counts as the player's", player.hpBar.currentHP == 65, player.hpBar.currentHP)
+        check("a helper's kill counts as the player's", player.hpBar.currentHP == 65, player.hpBar.currentHP)
     end)
     Levels.gain = realGain
 
@@ -819,10 +809,6 @@ function Tests.toolLook()
     end
     check("A mote goes in front of its rod half the way round", fronts == 4, fronts)
     check("A mote stays on its ring", inRing)
-    local Items0 = require "items.items"
-    local old = Items0.renameOld({item = "Wand", count = 1, data = {parts = {"OakRod", "IronCore", "GoldCap"}}})
-    check("An old wand's cap loads as a mote", old.data.parts[3] == "GoldMote" and Tools.isValid(old))
-    check("An old staff tip in the bag loads as a mote", Items0.renameOld({item = "CopperTip", count = 2}).item == "CopperMote")
     check("A plain wand stack has no pieces", ToolLook.pieces({item = "Wand", count = 1}) == nil)
     local Items = require "items.items"
     local canvas = love.graphics.newCanvas(64, 64)
@@ -1156,13 +1142,9 @@ function Tests.golem()
         return true
     end)())
     check("a Molten Heart points at it", Structures.pointTo("GolemLair", 0, 0):find("down") ~= nil)
-    local kept = map.settings.structures
-    map.settings.structures = 2
-    check("an older world has none", Structures.nearest("GolemLair", 0) == nil)
-    map.settings.structures = kept
 
-    -- Its other layouts only add rows on top, so everything is counted from where its first row would be
-    local top = found.ty + found.h - #found.def.blueprint
+    -- Counted in rows up from its bottom, a roof can be higher
+    local top = found.ty + found.h - 12
     -- Stand in it, call it with the altar
     local player = Players.localPlayer
     local floor = (top + 10) * TILE_SIZE
@@ -1392,15 +1374,12 @@ function Tests.bossLoot()
     Players.remove(friend)
     Players.remove(away)
 
-    -- Who got a core is saved, broken data isnt believed, a save from before has none
+    -- Who got a core is saved, broken data isnt believed
     player.bossCores = {MagmaGolem = true}
     local saved = savePlayer(player)
     player.bossCores = {}
     player:load(saved)
     check("the first win is saved", player.bossCores.MagmaGolem == true and player.bossCores.Unicorn == nil)
-    saved.bossCores = nil
-    player:load(saved)
-    check("an older save has won nothing", next(player.bossCores) == nil)
 
     -- What the parts do to a cast
     local Spell = require "magic.spell"
@@ -1442,12 +1421,6 @@ function Tests.toad()
     uihandler = {toast = function() end}
     initVars()
 
-    -- Worlds from before it: no hollow, Poison still from towers, the other lairs where they were
-    local kept = map.settings.structures
-    map.settings.structures = 4
-    check("an older world has none", Structures.nearest("ToadHollow", 0) == nil)
-    check("its towers can still teach Poison", not Structures.bossRunes().Poison and Structures.bossRunes().Frost)
-    map.settings.structures = kept
     check("mage towers dont teach Poison with one", Structures.bossRunes().Poison == true)
     local left = 0
     for name in pairs(RUNE_REGISTRY) do
@@ -1486,8 +1459,8 @@ function Tests.toad()
     for i, input in ipairs(ITEM_REGISTRY.BugTrap.recipes[1].inputs) do recipe = recipe or input.item == "ArcaniteBar" end
     check("the trap takes arcanite, so it comes after the golem", recipe)
 
-    -- Its other layouts only add rows on top, so everything is counted from where its first row would be
-    local top = found.ty + found.h - #found.def.blueprint
+    -- Counted in rows up from its bottom, a roof can be higher
+    local top = found.ty + found.h - 18
     -- Call it
     local player = Players.localPlayer
     local floor, altarX = (top + 16) * TILE_SIZE, (found.tx + 19.5) * TILE_SIZE
@@ -1824,10 +1797,7 @@ function Tests.castle()
     end)())
     check("its ground row is its last", def.ground == #def.blueprint)
     check("seven guards", def.guardCount == 7, def.guardCount)
-    local kept, seedKept = map.settings.structures, map.seed
-    map.settings.structures = 5
-    check("an older world has none", Structures.nearest("KnightCastle", 0) == nil and Structures.bossRunes().Block == nil)
-    map.settings.structures = kept
+    local seedKept = map.seed
     check("mage towers dont teach Block with one", Structures.bossRunes().Block == true)
     local near, plains, worst = 0, true, 0
     for seed = 1, 6 do
@@ -2208,33 +2178,10 @@ function Tests.phoenix()
     local realUi = uihandler
     uihandler = {toast = function() end}
 
-    -- Worlds made before it: no fortress, and nothing else moved
-    local kept, seedKept = map.settings.structures, map.seed
-    map.settings.structures = 3
-    check("an older world has none", Structures.nearest("PhoenixFortress", 0) == nil)
-    check("its towers can still teach Frost", Structures.bossRunes().Frost == nil and Structures.bossRunes().Fire == true)
-    local function towers()
-        local list = {}
-        for i, name in ipairs({"MageTower", "RuinedCamp", "SlimePit", "GolemLair"}) do
-            for at = -6000, 6000, 1500 do
-                local found = Structures.nearest(name, at)
-                table.insert(list, found and found.id .. "@" .. found.tx .. "," .. found.ty or "none")
-            end
-        end
-        return table.concat(list, " ")
-    end
-    local with = towers()
-    local index, def
+    local seedKept, def = map.seed, nil
     for i, each in ipairs(STRUCTURE_REGISTRY) do
-        if each.name == "PhoenixFortress" then index, def = i, each end
+        if each.name == "PhoenixFortress" then def = each end
     end
-    table.remove(STRUCTURE_REGISTRY, index)
-    map.settings.structures = 2     -- Lets go of what is remembered
-    Structures.nearest("MageTower", 0)
-    map.settings.structures = 3
-    check("the others stand where they stood", towers() == with)
-    table.insert(STRUCTURE_REGISTRY, index, def)
-    map.settings.structures = kept
 
     -- Where it stands, over a few seeds
     local near, inSnow, worst = 0, true, 0
@@ -2274,7 +2221,7 @@ function Tests.phoenix()
 
     -- The climb: from the doors to under the gate, a jump of at most 3 up and 3 across at a time
     local function solidAt(c, r)
-        local char = (def.blueprint[r] or ""):sub(c, c)
+        local char = (def.blueprint[r + #def.blueprint - 50] or ""):sub(c, c)
         return char == "I" or char == "i" or char == "l" or char == "H"
     end
     local function stand(c, r) return r > 2 and solidAt(c, r) and not solidAt(c, r - 1) and not solidAt(c, r - 2) and c >= 15 and c <= 31 end
@@ -2321,8 +2268,8 @@ function Tests.phoenix()
     for i, each in ipairs(RECIPE_REGISTRY) do if each.output == "FrozenEgg" then recipe = each end end
     check("the Frozen Egg is made by hand", recipe ~= nil and recipe.station == nil and #recipe.inputs == 3)
 
-    -- Its other layouts only add rows on top, so everything is counted from where its first row would be
-    local top = found.ty + found.h - #found.def.blueprint
+    -- Counted in rows up from its bottom, a roof can be higher
+    local top = found.ty + found.h - 50
     -- The hall: closed until the guards are dead
     local floor = (top + 13) * TILE_SIZE
     local altarX = (found.tx + 21.5) * TILE_SIZE
@@ -2762,7 +2709,7 @@ function Tests.storm()
     check("bad data is ignored", fine and #copy.marks == 0 and #copy.trail == 0 and #copy.links == 0)
     copy.body:destroy()
 
-    -- Who learns Lightning: everyone that hurt it, by hand, by turret or by burn, and nobody else
+    -- Who learns Lightning: everyone that hurt it, by hand, by helper or by burn, and nobody else
     check("mage towers dont teach it", Structures.bossRunes().Lightning == true)
     local people = {player}
     for i, name in ipairs({"Turret", "Burn", "Watcher"}) do
@@ -3044,7 +2991,7 @@ function Tests.credit()
         local turretKill = victim(0)
         turretKill.lastHitBy = b
         turretKill:damage(10, nil, nil, {alliedWithPlayer = true})
-        check("a turret's kill counts for the player who last hit it", gained[b] == 2 and gained[a] == nil)
+        check("a helper's kill counts for the player who last hit it", gained[b] == 2 and gained[a] == nil)
         gained = {}
         victim(90):damage(10)
         check("with nobody known the nearest player gets it", gained[b] == 2 and gained[a] == nil)
@@ -3134,13 +3081,12 @@ function Tests.actors()
     TorchBlock.interact({name = "Torch", destroy = function() end, x = 0, y = 0, width = 1, height = 1}, c)
     check("a torch goes back to the player taking it", Inventories.count(c.inventory, "Torch") == 1)
 
-    -- A turret's kill counts for the player who placed it
+    -- A helper's kill counts for its owner
     local victim = setmetatable({body = {getWorldCenter = function() return 0, 0 end}}, {__index = Entity})
     victim.lastHitBy = a
-    check("a turret's kill counts for its builder", victim:killer({alliedWithPlayer = true, owner = b}) == b)
-    local saved = plainCopy({placedBy = a, casterData = {owner = b, name = "turret"}})
-    check("the builder isnt saved with the block", saved.placedBy == nil and saved.casterData.owner == nil
-        and saved.casterData.name == "turret")
+    check("a helper's kill counts for its owner", victim:killer({alliedWithPlayer = true, owner = b}) == b)
+    local saved = plainCopy({setBy = a, helper = {owner = b, name = "Helper"}})
+    check("players arent saved with a block", saved.setBy == nil and saved.helper.owner == nil and saved.helper.name == "Helper")
     Players.all, Players.localPlayer = keptAll, keptLocal
 end
 
@@ -3163,21 +3109,20 @@ function Tests.sides()
     Players.add(a)
     Players.add(b)
     local enemy = {body = {getWorldCenter = function() return 10, 0 end}}
-    local turret = {alliedWithPlayer = true, turret = {}}
+    local guard = {alliedWithPlayer = true}
     local function spellBy(caster) return setmetatable({player = caster}, {__index = Form}) end
     with({map = {settings = {}}}, function()
         check("friendly fire is off by default", not Players.friendlyFire())
         check("a player's spell passes the other player", spellBy(a):isCaster(b))
         check("a player's spell still hits enemies", not spellBy(a):isCaster(enemy))
         check("an enemy's spell hits every player", not spellBy(enemy):isCaster(a) and not spellBy(enemy):isCaster(b))
-        check("a turret's spell passes every player", spellBy(turret):isCaster(a) and spellBy(turret):isCaster(b))
-        check("a turret's spell passes its own block", spellBy(turret):isCaster(turret.turret))
+        check("a helper's spell passes every player", spellBy(guard):isCaster(a) and spellBy(guard):isCaster(b))
     end)
     with({map = {settings = {friendlyFire = true}}}, function()
         check("friendly fire comes from the world settings", Players.friendlyFire())
         check("with friendly fire a player's spell hits the other player", not spellBy(a):isCaster(b))
         check("but never its own caster", spellBy(a):isCaster(a))
-        check("a turret still spares players", spellBy(turret):isCaster(b))
+        check("a helper still spares players", spellBy(guard):isCaster(b))
     end)
 
     -- A player's mana block casts as the player who made it
@@ -3684,15 +3629,14 @@ end
 
 function Tests.saves()
     section = "saves"
-    -- Each player has their own folder in a world(multiplayer step 11), old saves load their player as the host
+    -- Each player has their own folder in a world(multiplayer step 11)
     -- A real world is made, saved, loaded and deleted, so this runs last
     local world = "__test_saves__"
     deleteWorld(world)
     if p_world ~= nil and not p_world:isDestroyed() then
         p_world:destroy()
     end
-    initVars({biomeWidth = BIOME_SIZES[DEFAULT_BIOME_SIZE][2], dayLength = DAY_LENGTH, flora = FLORA_VERSION,
-        structures = STRUCTURES_VERSION, caves = CAVES_VERSION})
+    initVars()
     local Players = require "entities.players"
     local player = Players.localPlayer
     player.xp = 123
@@ -3711,21 +3655,6 @@ function Tests.saves()
     check("loading gives the player back", player.xp == 123)
     check("with their bag", player.inventory.slots[1] and player.inventory.slots[1].item == "Stone"
         and player.inventory.slots[1].count == 7)
-
-    -- An old save: the player's files at the world folder
-    for i, file in ipairs({PLAYER_FILENAME, SPELLS_FILENAME, INVENTORY_FILENAME, EQUIPMENT_FILENAME}) do
-        love.filesystem.write(root .. "/" .. file, love.filesystem.read(folder .. "/" .. file))
-        love.filesystem.remove(folder .. "/" .. file)
-    end
-    love.filesystem.remove(folder)
-    loadScene(world)
-    player = Players.localPlayer
-    check("an old save loads its player as the host", player.xp == 123 and player.inventory.slots[1]
-        and player.inventory.slots[1].count == 7)
-    saveScene(world)
-    check("saving moves them into the player's folder", love.filesystem.getInfo(folder .. "/" .. PLAYER_FILENAME) ~= nil
-        and love.filesystem.getInfo(root .. "/" .. PLAYER_FILENAME) == nil
-        and love.filesystem.getInfo(root .. "/" .. SPELLS_FILENAME) == nil)
 
     -- A player whose name isnt a safe folder name
     check("a name is made safe for a folder", playerFolder("w", {name = "a/b:c"}) == SAVE_FOLDER .. "/w/" .. PLAYERS_FOLDER .. "/a_b_c")
@@ -4280,7 +4209,7 @@ function Tests.structureLooks()
     -- The pieces that dress the early structures up: nothing in the way, and what they stand on is there
     local Structures = require "world_utils.structures"
     initVars()
-    local bad, uneven, floating, stuck, holes, tight = {}, {}, {}, {}, {}, {}
+    local bad, uneven, floating, stuck, holes = {}, {}, {}, {}, {}
     local function look(def, layout, label)
         local rows = layout.blueprint
         local w, h = #rows[1], #rows
@@ -4376,12 +4305,6 @@ function Tests.structureLooks()
                 if not ok then table.insert(stuck, label .. " " .. rows[r]:sub(c, c) .. " " .. c .. "," .. r) end
             end
         end end
-        if def.boss ~= nil and layout ~= def and def.find ~= nil or def.name == "GolemLair" then
-            for r, row in ipairs(def.blueprint) do for c = 1, w do
-                local lower = r + h - #def.blueprint
-                if row:sub(c, c) == "," and c < 40 and solid(c, lower) then table.insert(tight, label .. " " .. c .. "," .. lower) end
-            end end
-        end
     end
     for i, def in ipairs(STRUCTURE_REGISTRY) do
         look(def, def, def.name)
@@ -4404,14 +4327,18 @@ function Tests.structureLooks()
     check("nothing in them floats", #floating == 0, table.concat(floating, ", "))
     check("everything in them can be walked to and left again", #stuck == 0, table.concat(stuck, ", "))
     check("no hall has a hole in its walls", #holes == 0, table.concat(holes, ", "))
-    check("a boss hall never has less room than its first shape", #tight == 0, table.concat(tight, ", "))
 
     -- The ground under a camp is the one around it
     local camp
     for i, def in ipairs(STRUCTURE_REGISTRY) do if def.name == "RuinedCamp" then camp = def end end
+    local at    -- One of its foundation cells, tiles from its corner
+    for r, row in ipairs(camp.blueprint) do for c = 1, #row do
+        local entry = camp.legend[row:sub(c, c)]
+        if type(entry) == "table" and entry.filler then at = {c - 1, r - 1} end
+    end end
     local function under(biome)
-        local found = {def = camp, layout = camp, id = "Camp:1", tx = 0, ty = 0, w = 17, h = 10, cell = 1, biome = biome, depth = 0, extra = 0}
-        return Structures.cells(found, 3, 7, 3, 7)[1].entry
+        local found = {def = camp, layout = camp, id = "Camp:1", tx = 0, ty = 0, w = #camp.blueprint[1], h = #camp.blueprint, cell = 1, biome = biome, depth = 0, extra = 0}
+        return Structures.cells(found, at[1], at[2], at[1], at[2])[1].entry
     end
     check("a desert camp stands on sand", under("Desert") == "Sand")
     check("a plains camp on dirt", under("Plains") == "Dirt")
@@ -4432,14 +4359,13 @@ end
 
 function Tests.structuresAway()
     section = "structuresAway"
-    -- The late structures stay away from the start in new worlds, an older world keeps them where they were
+    -- The late structures stay away from the start 
     local Structures = require "world_utils.structures"
     initVars()
-    local keptSeed, keptVersion = map.seed, map.settings.structures
+    local keptSeed = map.seed
     local away = {KnightCastle = CASTLE_AWAY, PhoenixFortress = FORTRESS_AWAY, ToadHollow = TOAD_HOLLOW_AWAY}
-    local function count(version)
+    local function count()
         -- How many of them are too close, and how many there are at all
-        map.settings.structures = version
         local close, all = 0, 0
         for i = 1, 12 do
             map.seed = i * 977 + 5
@@ -4453,11 +4379,10 @@ function Tests.structuresAway()
         end
         return close, all
     end
-    local close, all = count(STRUCTURES_VERSION)
+    local close, all = count()
     check("none of the late structures is near the start", close == 0)
     check("they are still in the world", all > 12)
-    check("an older world keeps the near ones", count(STRUCTURE_AWAY_VERSION - 1) > 0)
-    map.seed, map.settings.structures = keptSeed, keptVersion
+    map.seed = keptSeed
     initVars()
 end
 
@@ -4472,8 +4397,7 @@ function Tests.rootedFlora()
         grows[species.trunk] = true
         if species.rare ~= nil then grows[species.rare] = true end
     end
-    local settings = {biomeWidth = 400, dayLength = DAY_LENGTH, biomes = BIOMES_VERSION, flora = FLORA_VERSION,
-        structures = STRUCTURES_VERSION, caves = CAVES_VERSION}
+    local settings = {biomeWidth = 400, dayLength = DAY_LENGTH}
     local standing, floating, openings = 0, 0, 0
     for i = 1, 4 do
         local seed = i * 977
@@ -4527,7 +4451,7 @@ function Tests.explored()
         Explored.look(0, -5 * TILE_SIZE, 6 * TILE_SIZE, 0)
         check("seen again it is air", Explored.colorAt(lit[1], lit[2])[1] < 0.2)
         Explored.fromData(nil)
-        check("an older world starts unknown", Explored.colorAt(lit[1], lit[2]) == nil)
+        check("a new world starts unknown", Explored.colorAt(lit[1], lit[2]) == nil)
     end)
     Lighting.at = kept
     initVars()
@@ -4814,7 +4738,7 @@ function Tests.sounds()
     saved = {volume = 0.3}
     Sound.muteUnfocused = true
     Sound.loadSettings()
-    check("settings from before keep the default", Sound.muteUnfocused == true and Sound.volume == 0.3)
+    check("a setting that isnt there keeps the default", Sound.muteUnfocused == true and Sound.volume == 0.3)
     love.window.hasFocus = function() return true end
     check("never quiet in front", not Sound.muted())
     love.window.hasFocus, writeData, readData = focus, write, read
@@ -4911,38 +4835,19 @@ end
 
 function Tests.marsh()
     section = "marsh"
-    -- The marsh(see biomes/marsh): only in worlds made with it, pools of bog that slow, fireflies at night, its own rain
+    -- The marsh(see biomes/marsh): pools of bog that slow, fireflies at night, its own rain
     local Biomes = require "world_utils.biomes"
     local Generator = require "world_utils.generator"
     local Weather = require "world_utils.weather"
     local WorldClock = require "world_utils.worldClock"
     local Players = require "entities.players"
-    local old = {biomeWidth = 200, flora = 1, structures = 4, caves = 1}
-    local new = {biomeWidth = 200, flora = 1, structures = 4, caves = 1, biomes = BIOMES_VERSION}
+    local new = {biomeWidth = 200, dayLength = DAY_LENGTH}
     local seed = 4242
 
-    -- What an old world rolls, worked out the way it was before biomes had versions
-    local function hash(i, salt)
-        local v = math.sin(i * 127.1 + (seed % 10007) * 311.7 + salt * 74.7) * 43758.5453
-        return v - math.floor(v)
-    end
-    local before = {BIOME_REGISTRY.Desert, BIOME_REGISTRY.Plains, BIOME_REGISTRY.Snow}
-    local total = 0
-    for i, biome in ipairs(before) do total = total + biome.weight end
-    local same, oldMarsh, newMarsh = true, 0, 0
+    local newMarsh = 0
     for cell = -150, 150 do
-        local tx = cell * 200 + 100     -- The middle of a cell is always its own, borders move less than that
-        local roll, expected = hash(cell, 1) * total, nil
-        for i, biome in ipairs(before) do
-            roll = roll - biome.weight
-            if roll < 0 and expected == nil then expected = biome end
-        end
-        local found = Biomes.surface(tx, seed, old)
-        same = same and found == expected
-        oldMarsh = oldMarsh + (found.name == "Marsh" and 1 or 0)
-        newMarsh = newMarsh + (Biomes.surface(tx, seed, new).name == "Marsh" and 1 or 0)
+        newMarsh = newMarsh + (Biomes.surface(cell * 200 + 100, seed, new).name == "Marsh" and 1 or 0)
     end
-    check("an older world keeps its biomes where they were", same and oldMarsh == 0, oldMarsh)
     check("new worlds have marshes", newMarsh > 30 and newMarsh < 150, newMarsh)
 
     -- Its ground: every bog tile is held in by ground or more bog, nothing grows on it
@@ -5260,8 +5165,7 @@ function Tests.towerGlyphs()
     local Players = require "entities.players"
     local templated, testingBook = ALL_RUNES_TEMPLATED, TESTING_SPELLBOOK
     ALL_RUNES_TEMPLATED, TESTING_SPELLBOOK = false, false
-    initVars({biomeWidth = BIOME_SIZES[DEFAULT_BIOME_SIZE][2], dayLength = DAY_LENGTH, flora = FLORA_VERSION,
-        biomes = BIOMES_VERSION, structures = STRUCTURES_VERSION, caves = CAVES_VERSION})
+    initVars()
     map:emptyMap()
     local player = Players.localPlayer
     check("a real start knows three runes", Knowledge.counts(player.knowledge) == #STARTING_RUNES, Knowledge.counts(player.knowledge))
@@ -5338,9 +5242,6 @@ function Tests.towerGlyphs()
     local again = map:newBlock("GlyphWall", 6, 5)
     again:load({hpBar = again.hpBar, rune = "Fire", towerId = "MageTower:3", towerCell = 3, towerLevel = 12})
     check("the wall keeps its tower through a save", again:runeFor(player) == shown)
-    local older = map:newBlock("GlyphWall", 7, 5)
-    older:load({hpBar = older.hpBar, rune = "Speed"})
-    check("a wall saved before this keeps its rune", older:runeFor(player) == "Speed")
     uihandler = realUi
     ALL_RUNES_TEMPLATED, TESTING_SPELLBOOK = templated, testingBook
     initVars()
@@ -7026,7 +6927,7 @@ function Tests.helperJobs()
     local old = stone:saveData()
     old.jobs = nil
     again:load(old)
-    check("a stone from before gets the usual order", names(again) == "guard harvest grow craft")
+    check("one without gets the usual order", names(again) == "guard harvest grow craft")
 
     -- Work in the order it is told
     base("craft", "harvest")
@@ -7368,17 +7269,17 @@ function Tests.blockScreens()
             check(class.panel .. " is wide", type(Panel.size) == "function" and type(Panel.update) == "function")
         end
     end
-    -- What a scroll's spell shows in a turret is what the turret casts
+    -- What a spell shows is what its caster casts
     local SpellView = require "ui.spellView"
     local Spell = require "magic.spell"
-    local turret = BLOCK_REGISTRY.WoodArcaneTurret:new(0, 0, TILE_SIZE, TILE_SIZE)
+    local caster = {combatStats = ENTITY_REGISTRY.Helper.statsAt(5, require("components.equipment")())}
     local spell = Spell:new("Bullet", {"Damage"})
-    local rows = SpellView.rows(spell, turret:caster())
+    local rows = SpellView.rows(spell, caster)
     local values = {}
     for i, row in ipairs(rows) do
         values[row[1]] = row[2]
     end
-    check("a turret's spell in its own numbers", values.Damage ~= nil and values.Mana == tostring(spell:getManaCost(turret:caster())))
+    check("a spell in its caster's numbers", values.Damage ~= nil and values.Mana == tostring(spell:getManaCost(caster)))
 end
 
 
@@ -7670,7 +7571,7 @@ function Tests.helperPatrol()
     local old = stone:saveData()
     old.points = nil
     again:load(old)
-    check("a stone from before has none", #again.points == 0)
+    check("one without has none", #again.points == 0)
     stone.points = {}
     for i = 1, HELPER_POINTS do stone.points[i] = {dx = -20, dy = 0} end
     check("no more than it remembers", stone:mark(cx + 12, cy - 1) == false and #stone.points == HELPER_POINTS)

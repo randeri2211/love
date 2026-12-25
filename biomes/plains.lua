@@ -1,4 +1,4 @@
--- Grassy rolling hills, the world as it was before biomes(worlds saved before biomes are all plains)
+-- Grassy rolling hills
 registerBiome("Plains", {
     kind = "surface",
     weight = 4,                 -- How often it comes up compared to other surface biomes
@@ -9,8 +9,7 @@ registerBiome("Plains", {
     },
     blocks = {top = "Grass", filler = "Dirt", fillerDepth = DIRT_DEPTH, stone = "Stone"},
     -- Caves(see world_utils/caveNetwork): hubs, the tunnels and tendrils between them, entrances and small pockets
-    -- tunnel, network, scale and cavern are the noise caves of worlds made before the network
-    caves = {startDepth = CAVE_START_DEPTH, tunnel = 0.045, network = 0.04, scale = 0.5, cavern = 0.87, hubChance = 0.55, hubSize = {7.5, 13}, tunnelWidth = {2, 4}, tendrils = 2, entranceChance = 0.45, pockets = 0.82},
+    caves = {startDepth = CAVE_START_DEPTH, hubChance = 0.55, hubSize = {7.5, 13}, tunnelWidth = {2, 4}, tendrils = 2, entranceChance = 0.45, pockets = 0.82},
     -- What grows on it(see world_utils/flora): the tree, how many tree spots get one, the small plant and how many ground tiles get one
     flora = {tree = "Oak", treeChance = 0.55, plant = "TallGrass", plantChance = 0.3},
     -- The sky and the hills behind it, far to near(see world_utils/background): images in

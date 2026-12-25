@@ -8,43 +8,11 @@ registerStructure("MageTower", {
     cell = 800,
     chance = 0.95,
     priority = 2,
-    ground = 26,        -- The ground floor sits on the surface
     maxSlope = 3,
     -- B stone bricks, b ledges in the stairwell, T torch, G glyph wall, C chest, z a mage, d foundation(the ground around it), . air,
     -- R / \ A the roof, ^ the crystal on it, W a window, n a banner, h bookshelves, t a desk,
     -- , air inside with a brick wall behind it(backWall)
-    blueprint = {
-        "     ^     ",
-        "     A     ",
-        "    /R\\    ",
-        "   /RRR\\   ",
-        "  /RRRRR\\  ",
-        " /RRRRRRR\\ ",
-        "/RRRRRRRRR\\",
-        "BBBBBBBBBBB",
-        "B,,,,,,,,,B",
-        "BT,n,W,n,,B",
-        "G,,,,,,,,,B",
-        "Bh,,,,,,,,B",
-        "BhCt,z,,,,B",
-        "BBBBBBB,,,B",
-        "B,,,,,,b,,B",
-        "BT,,W,,,,,B",
-        "B,,,,,,,,bB",
-        "Bhh,h,,,,,B",
-        "Bhhzhzt,,,B",
-        "BBBBBBB,,,B",
-        "B,,,,,,b,,B",
-        "BT,nWn,,,,B",
-        "B,,,,,,,,bB",
-        ".,,,,,,h,,B",
-        ".,,z,,th,,B",
-        "BBBBBBBBBBB",
-        "ddddddddddd",
-        "ddddddddddd",
-        "ddddddddddd",
-    },
-    -- The shapes new worlds have(see layouts in world_utils/structures)
+    -- The shapes it comes in(see layouts in world_utils/structures)
     layouts = {
         -- A slim tower that widens at the top
         {ground = 27, blueprint = {

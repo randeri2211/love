@@ -14,7 +14,7 @@ local Orders = require "items.orders"
 -- The home of a bound helper(see docs/game-design: Bound helpers and entities/helper): it makes its helper, holds the
 -- area it works in(radius tiles each way, set in its screen, see ui/bindingPanel) and what is known about the ways
 -- through that area, worked out a little each step and again when a block there changes
--- Its helper lives while the stone runs: near a player or in a running chunk(see world_utils/simulation), like a turret
+-- Its helper lives while the stone runs: near a player or in a running chunk(see world_utils/simulation)
 -- It also keeps what its owner gave the helper: HELPER_SPELLS spells(one) from their spellbook, and gear. When the
 -- helper falls the stone makes it again after HELPER_REFORM seconds, with all of it
 -- jobs is the order its owner wants its work done in, any of it can be turned off: {kind = "guard"|"harvest"|"grow"|"craft",

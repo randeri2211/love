@@ -12,7 +12,7 @@ local SAVEABLE = {string = true, number = true, boolean = true, table = true}
 -- Enemy spells and a cast being built are made again when an enemy loads(see entities/debugCaster)
 local SKIP_KEYS = {anim = true, animations = true, spellbook = true, inventory = true, equipment = true, hud = true, __index = true,
     spells = true, casting = true, channel = true, foePlayer = true, retargetAt = true,
-    lastHitBy = true, killedBy = true, setBy = true, leftBy = true, placedBy = true, owner = true,
+    lastHitBy = true, killedBy = true, setBy = true, leftBy = true, owner = true,
     casterPlayer = true, command = true, remoteCommand = true, placeTimer = true}
 
 
@@ -96,7 +96,7 @@ function deleteWorld(worldName)
     return true
 end
 
--- A player's own files, the same in their folder(see playerFolder) as at the world folder of an old save
+-- A player's own files, in their folder(see playerFolder)
 local PLAYER_FILES = {PLAYER_FILENAME, SPELLS_FILENAME, INVENTORY_FILENAME, EQUIPMENT_FILENAME}
 
 
@@ -151,24 +151,17 @@ function saveScene(worldName)
     if Players.localPlayer ~= nil then
         writeData(playerFolder(worldName, Players.localPlayer) .. "/" .. EXPLORED_FILENAME, Explored.toData())
     end
-    -- A save from before players had folders had the player at the world folder, now in its own it goes
-    for i, file in ipairs(PLAYER_FILES) do
-        if love.filesystem.getInfo(folder .. "/" .. file) ~= nil then
-            love.filesystem.remove(folder .. "/" .. file)
-        end
-    end
 end
 
 
 function loadPlayerItems(files, who)
     -- A player's spells, bag and gear from their files(see readPlayerFiles)
-    -- Saves without a spells file keep the default spells the new player starts with
+    -- A player new to the world has none, and keeps what a new player starts with
     local spellData = files[SPELLS_FILENAME]
     if spellData ~= nil then
         who.spellbook = Spellbooks.fromData(spellData)
     end
 
-    -- Saves made before items start with an empty inventory
     local inventoryData = files[INVENTORY_FILENAME]
     if inventoryData ~= nil then
         who.inventory = Inventories.fromData(inventoryData)
@@ -193,15 +186,10 @@ function loadScene(worldName)
     initVars()
     local folder = SAVE_FOLDER .. "/" .. worldName
 
-    -- The local player is the host: their own folder, or the world folder in a save from before player folders
+    -- The local player is the host
     -- A player with no files there starts new in this world
     local host = Players.localPlayer
-    local hostFolder = playerFolder(worldName, host)
-    if love.filesystem.getInfo(hostFolder .. "/" .. PLAYER_FILENAME) == nil
-        and love.filesystem.getInfo(folder .. "/" .. PLAYER_FILENAME) ~= nil then
-        hostFolder = folder
-    end
-    local hostFiles = readPlayerFiles(hostFolder)
+    local hostFiles = readPlayerFiles(playerFolder(worldName, host))
     if hostFiles[PLAYER_FILENAME] ~= nil then
         loadPlayer(hostFiles[PLAYER_FILENAME], host)
     end

@@ -1,7 +1,6 @@
 local Players = require "entities.players"
 local Generator = require "world_utils.generator"
 local Spellbooks = require "magic.spellbooks"
-local Scrolls = require "items.scrolls"
 local Spell = require "magic.spell"
 
 -- A performance benchmark(started with --bench, see constants.lua): the same scenarios on the same seed every run,
@@ -40,9 +39,7 @@ local function freshWorld()
     if p_world ~= nil and not p_world:isDestroyed() then
         p_world:destroy()
     end
-    -- No biomes version: the biomes it was first measured with, so its numbers stay comparable
-    initVars({biomeWidth = BIOME_SIZES[DEFAULT_BIOME_SIZE][2], dayLength = DAY_LENGTH, flora = FLORA_VERSION,
-        structures = STRUCTURES_VERSION, caves = CAVES_VERSION})
+    initVars()
     map.seed = Benchmark.SEED
     map.time = 0.5 * DAY_LENGTH
     game_state = IN_WORLD_STATE
@@ -153,25 +150,30 @@ add("Mana network", function()
     end
 end)
 
-add("10 turrets, 20 enemies", function()
+add("10 guards, 20 enemies", function()
     local top = freshWorld()
     arena(top, -40, 40)
     local b = put(-2, top, "ManaBattery")
     b:placeParts()
     b.mana = MANA_BATTERY_CAPACITY
-    local entry = Players.localPlayer.spellbook.spells[1]
     for i = 0, 9 do
-        local t = put(-20 + i * 4 + (i >= 5 and 4 or 0), top, "IronArcaneTurret")
-        t.scroll = Scrolls.bind(entry.name, entry.spell)
+        local stone = put(-20 + i * 4 + (i >= 5 and 4 or 0), top, "BindingStone")
+        stone.boundTo = Players.localPlayer.name
+        stone:teach("Guard", Spell:new("Bullet", {"Damage"}))
         put(-20 + i * 4 + (i >= 5 and 4 or 0), top - 5, "ManaConduit")
     end
     for i = 1, 20 do
         enemy(i % 2 == 0 and "Slime" or "Zombie", (i % 2 == 0 and -36 or 36) + (i % 5), top - 2)
     end
 end, function(dt)
-    -- The enemies healed and the battery kept full, so the turrets never stop
+    -- Everyone healed and the battery kept full, so the guards never stop
     for i, e in pairs(map.enemies.enemies) do
         e.hpBar.currentHP = e.hpBar.maxHP
+    end
+    for block in pairs(map.tickers) do
+        if block.helper then
+            block.helper.hpBar.currentHP = block.helper.hpBar.maxHP
+        end
     end
     for node in pairs(map.manaNodes) do
         if node.mana ~= nil then

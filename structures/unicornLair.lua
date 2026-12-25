@@ -11,8 +11,6 @@ registerStructure("UnicornLair", {
     cell = LAIR_CELL,
     chance = 1,                 -- Every cell with a crossing that fits has one(see find)
     priority = 3,               -- Before mage towers and camps
-    version = 2,                -- Worlds from before the lairs dont get them
-    ground = 13,                -- The floor sits on the surface
     find = function(def, cell, seed, settings)
         -- The first crossing in the cell that fits, the hall centered on it, kept off the cell edges so a lair is always
         -- found by the chunks it overlaps(see Structures.inArea)
@@ -31,24 +29,7 @@ registerStructure("UnicornLair", {
     -- q | e a pillar on the wall behind, l and c moon crystals, n a tapestry, 1 to 4 the round window,
     -- D the way in(sealed during the fight), . air outside(cut through any hill), , air inside with the lair stone wall
     -- behind it. Lair stone fills down to the ground under the hall, dirt under the step outside the door
-    blueprint = {
-        "c            c            c            c   ",
-        "LL    LL    LL    LLLL    LL    LL    LL   ",
-        "LLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLL...",
-        "L,,,,,q,,,,,,q,,,,,,,,,,,,q,,,,,,q,,,,,L...",
-        "L,,,,,|,,,,,,|,,,,,12,,,,,|,,,,,,|,,,,,L...",
-        "LT,,,,|,,,,,,|,,n,,34,,n,,|,,,,,,|,,,,TL...",
-        "L,,l,,|,,,l,,|,,,,,,,,,,,,|,,l,,,|,,l,,L...",
-        "L,,,,,|,,,,,,|,,,,,,,,,,,,|,,,,,,|,,,,,L...",
-        "L,,,,,|,,,,,,|,,,,,,,,,,,,|,,,,,,|,,,,,L...",
-        "L,,,,,|,,,,,,|,,,,,,,,,,,,|,,,,,,|,,,,,D...",
-        "G,,,,,|,,,,,,|,,,,,,,,,,,,|,,,,,,|,,,,,D...",
-        "L,,,,,e,,,,,,e,,,,,A,,,,,,e,,,,,,e,,,,,D...",
-        "LLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLddd",
-        "LLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLddd",
-        "LLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLddd",
-    },
-    -- The shapes new worlds have(see layouts in world_utils/structures)
+    -- The shapes it comes in(see layouts in world_utils/structures)
     layouts = {
         -- A high nave over the altar between two spires
         {ground = 19, blueprint = {

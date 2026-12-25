@@ -12,9 +12,7 @@ registerStructure("PhoenixFortress", {
     cell = FORTRESS_CELL,
     chance = 1,                 -- Every cell with tundra in it has one(see find)
     priority = 2.5,             -- After the unicorn's lair, before mage towers and camps
-    version = 4,                -- Worlds from before it dont get them
     away = FORTRESS_AWAY,
-    ground = 50,                -- The tower's floor sits on the surface
     minLevel = PHOENIX_GUARD_LEVEL,
     find = function(def, cell, seed, settings)
         return Structures.flattest(def, cell, seed, settings, "Snow", FOOT)
@@ -23,59 +21,7 @@ registerStructure("PhoenixFortress", {
     -- fight), G the glyph wall, A the summoning altar, z a guard, C and K chests, s the snow outside the doors,
     -- . air outside(cut through any hill), , air inside with the ice wall behind it. Ice fills down to the ground under
     -- the tower, dirt under the snow
-    blueprint = {
-        "II..II..II..II..II..II..II..II..II..II..II..",
-        "IIIIIIllIIIIIIllIIIIIIIIIIIIllIIIIIIllIIIIII",
-        "I,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,I",
-        "I,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,I",
-        "I,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,I",
-        "I,,,c,,,,,,,c,,,,,,,,,,,,,,,,,,c,,,,,,,c,,,I",
-        "l,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,l",
-        "I,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,I",
-        "I,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,I",
-        "I,,,,,,,c,,,,,,,,c,,,,,,,,c,,,,,,,,c,,,,,,,I",
-        "I,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,I",
-        "G,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,I",
-        "I,,,,,,,,,,,,,,,,,,,,A,,,,,,,,,,,,,,,,,,,,,I",
-        "IIIIIIIIIIIIIIIIIIIIIIIIIIIHHHHIIIIIIIIIIIII",
-        "        IIIIII,,,,,,,,,,,,,,,,,IIIIII       ",
-        "           III,,,,c,,,,,,,c,,,,III          ",
-        "             l,,,,,,,,,,,,,,,iiI            ",
-        "             I,,,,,,,,,,,,,,,,,I            ",
-        "             I,,,,,,z,,,,z,,,K,I            ",
-        "             I,,,,IIIIIIIIIIIIII            ",
-        "             I,,,,,,,,,,,,,,,,,I            ",
-        "             I,,,,c,,,,,,,c,,,,I            ",
-        "             Iii,,,,,,,,,,,,,,,l            ",
-        "             I,,,,,,,,,,,,,,,,,I            ",
-        "             I,,C,,z,,,z,,,,,,,I            ",
-        "             IIIIIIIIIIIIII,,,,I            ",
-        "             I,,,,,,,,,,,,,,,,,I            ",
-        "             I,,,,c,,,,,,,c,,,,I            ",
-        "             l,,,,,,,,,,,,,,,iiI            ",
-        "             I,,,,,,,,,,,,,,,,,I            ",
-        "             I,,,,,,,,z,,,,z,,,I            ",
-        "             I,,,,IIIIIIIIIIIIII            ",
-        "             I,,,,,,,,,,,,,,,,,I            ",
-        "             I,,,,c,,,,,,,c,,,,I            ",
-        "             Iii,,,,,,,,,,,,,,,l            ",
-        "             I,,,,,,,,,,,,,,,,,I            ",
-        "             I,,C,,,z,,,z,,,,,,I            ",
-        "             IIIIIIIIIIIIII,,,,I            ",
-        "             I,,,,,,,,,,,,,,,,,I            ",
-        "             I,,,,c,,,,,,,c,,,,I            ",
-        "             l,,,,,,,,,,,,,,,iiI            ",
-        "             I,,,,,,,,,,,,,,,,,I            ",
-        "             I,,,,,,,,,,z,,,,,,I            ",
-        "             I,,,,IIIIIIIIIIIIII            ",
-        "        .....I,,,,,,,,,,,,,,,,,I.....       ",
-        "        .....I,,,,c,,,,,,,c,,,,I.....       ",
-        "        .....,ii,,,,,,,,,,,,,,,,.....       ",
-        "        .....,,,,,,,,,,,,,,,,,,,.....       ",
-        "        .....,,,,,,,,,,,,,,,,,,,.....       ",
-        "        sssssIIIIIIIIIIIIIIIIIIIsssss       ",
-    },
-    -- The shapes new worlds have(see layouts in world_utils/structures)
+    -- The shapes it comes in(see layouts in world_utils/structures)
     layouts = {
         -- The hall rises to a point of ice
         {ground = 61, blueprint = {

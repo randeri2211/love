@@ -820,9 +820,6 @@ SMELT_TIME = 5                  -- Seconds to smelt a bar in an unpowered forge
 INFUSE_TIME = 20                -- Seconds the Infusion Table takes to soak a Hay Bale in mana(it only works powered)
 INFUSE_MANA = 1000              -- Mana it takes from the network for one
 STATION_CHEST_INTERVAL = 0.5    -- Seconds between a powered station taking from and putting into the chests next to it
-TURRET_RANGE = 20               -- Tiles a Spell Turret sees enemies from(it needs a clear line to them)
-TURRET_WISDOM_MANA = 0.01       -- Part of a turret's spell mana cost every point of its Wisdom saves
-TURRET_WISDOM_CAP = 0.5         -- The most Wisdom saves
 SIM_FREE_COLOR = {0.35, 0.75, 1, 0.9}       -- Minimap and world outline of chunks running for free(an anchor or a machine in them)
 SIM_ANCHOR_COLOR = {0.75, 0.5, 1, 0.9}      -- Chunks running around an anchor, paid with mana
 -- How bright the stars in the sky are
@@ -844,16 +841,6 @@ BIOME_SIZES = {
 }
 DEFAULT_BIOME_SIZE = 2      -- Index in BIOME_SIZES
 
--- Runes that were renamed, saves with the old name load the new rune(spells, knowledge)
-RUNE_RENAMES = {Slow = "Decelerate"}
--- Items that were renamed, saves with the old name load the new item(stacks and the parts of tools, see Items.renameOld)
--- Wand caps and staff tips became motes
-ITEM_RENAMES = {}
-for i, metal in ipairs({"Wooden", "Copper", "Iron", "Gold"}) do
-    ITEM_RENAMES[metal .. "Cap"] = metal .. "Mote"
-    ITEM_RENAMES[metal .. "Tip"] = metal .. "Mote"
-end
-
 -- Rune knowledge(see magic/knowledge): unknown runes cant be drawn, discovered ones are drawn from memory,
 -- templated ones have a trace guide and a quality floor
 ALL_RUNES_TEMPLATED = TESTING   -- Every rune starts templated, for testing
@@ -868,15 +855,6 @@ TEMPLATE_QUALITY = 0.7          -- A templated rune always counts as drawn at le
 CRAFT_TIERS = {"Basic", "Copper", "Iron", "Gold", "Arcanite"}  -- Recipe tiers in the order the crafting list shows them
 
 -- Trees and plants(see world_utils/flora)
-BIOMES_VERSION = 2      -- Saved with new worlds, a biome with a higher version isnt in a world(2 has the marsh), so the biomes
-                        -- of older worlds stay where they are(see world_utils/biomes)
-FLORA_VERSION = 1       -- Saved with new worlds, worlds without it grow no trees or plants so their saved chunks still match
-STRUCTURES_VERSION = 8  -- The same for structures(see world_utils/structures), 2 has the unicorn lairs, 3 the golem lairs,
-                        -- 4 the phoenix fortresses, 5 the toad hollows, 6 the castles, 7 keeps the late ones away from the start,
-                        -- 8 has several layouts of them
-STRUCTURE_LAYOUT_VERSION = 8    -- Worlds from this version on pick from a structure's layouts, older ones keep its blueprint
-STRUCTURE_AWAY_VERSION = 7      -- Worlds from this version on keep them away(CASTLE_AWAY, FORTRESS_AWAY, TOAD_HOLLOW_AWAY)
-CAVES_VERSION = 1       -- The same for the cave network(see world_utils/caveNetwork), older worlds keep their noise caves
 STRUCTURE_SPAWN_CLEAR = 60      -- Tiles around where the world starts that never have a structure
 STRUCTURE_XP = 20               -- XP for clearing a structure, times its level
 -- Boss lairs(see structures/unicornLair): tiles per lair grid cell, the ley lines that count as strong(LEY_LINES rate) and

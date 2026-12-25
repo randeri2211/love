@@ -72,7 +72,7 @@ step renames it to `localPlayer`, and from then on any game logic reading it is 
 10. **Fixed tick.** (Done: `TICK`, `MAX_TICKS_PER_FRAME`, drawing smoothed by world_utils/smoothing) `love.update` collects `dt` and runs the game in steps of 1/60 s (at most a few a
     frame). Drawing stays every frame. Timers already use `dt`, so they keep working.
 11. **Saves per player.** (Done) `saves/<world>/players/<name>/` holds each player's player, spellbook,
-    inventory and equipment files. Old saves load their single player as the host.
+    inventory and equipment files.
 12. **Rename and check.** (Done) There is no global `player` anymore: view code uses
     `Players.localPlayer`, game logic the player acting. Reading the old global stops the game with a
     message saying what to use (see main.lua), so nothing can quietly assume one player again.

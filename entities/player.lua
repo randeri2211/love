@@ -479,15 +479,15 @@ function Player:load(playerTable)
     -- The spawn point is where the world first put the player, on its surface
     self.spawnX = playerTable.spawnX or self.spawnX
     self.spawnY = playerTable.spawnY or self.spawnY
-    -- Player base movement comes from the constants, so saves made with older values get the current ones
+    -- Player base movement comes from the constants, so a save always gets the current ones
     self.movement.baseMaxSpeed = BASE_MOVE_SPEED
     self.movement.baseJumpHeight = BASE_JUMP_HEIGHT
     self.direction = playerTable.last_direction
     self.last_direction = playerTable.last_direction
     self.hpBar = playerTable.hpBar
     self.manaBar = playerTable.manaBar
-    self.knowledge = Knowledge.fromData(playerTable.knowledge)     -- Saves from before rune knowledge know the starting runes
-    -- Level, experience and the stats the points went into, saves from before levels start at level 1
+    self.knowledge = Knowledge.fromData(playerTable.knowledge)
+    -- Level, experience and the stats the points went into
     self.level = math.max(1, math.floor(tonumber(playerTable.level) or 1))
     self.xp = math.max(0, tonumber(playerTable.xp) or 0)
     self.statPoints = math.max(0, math.floor(tonumber(playerTable.statPoints) or 0))

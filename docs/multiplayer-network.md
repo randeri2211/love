@@ -197,7 +197,7 @@ upnp.lua), from the checkbox on the host screen or `openPort` in `server.txt`, b
 ## Milestone 3: screens for joiners
 
 What a client changes through screens goes to the host as requests: moving items, chests and stations (who has a chest
-open, its contents), crafting, the spell editor and spellbook, turrets, the mana network screens. Chat.
+open, its contents), crafting, the spell editor and spellbook, the mana network screens. Chat.
 
 **Done** (network/screenSync.lua, ui/chat.lua): no screen was changed for it.
 - A joined computer's screens work on its own copy as before. Ten times a second it compares its player's bag, gear,

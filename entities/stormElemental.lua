@@ -553,7 +553,7 @@ end
 
 
 function StormElemental:damage(damage, power, kind, source)
-    -- Who fought it: the caster, a turret's owner, or whoever set the burn that ticked(see Entity:killer)
+    -- Who fought it: the caster, a helper's owner, or whoever set the burn that ticked(see Entity:killer)
     local who = source
     if source == nil then
         who = self.lastHitBy

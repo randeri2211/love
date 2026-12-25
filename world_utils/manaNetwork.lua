@@ -6,8 +6,8 @@ local Players = require "entities.players"
 -- Nodes are blocks with manaNode(batteries and conduits), two nodes link when their edges are within MANA_NETWORK_REACH tiles,
 -- and nodes linked to each other, directly or through others, are one network
 -- Every network has an owner, the player who placed its nodes(networkOwner, their name, saved on the node): only the
--- owner connects new nodes, turrets and powered stations to it(see othersNear and Building.target), and a network
--- nobody owns yet(an old world's) belongs to the first player who connects to it
+-- owner connects new nodes and powered stations to it(see othersNear and Building.target), and a network
+-- nobody owns yet belongs to the first player who connects to it
 -- Each player joins their own network through the nearest node in their reach, its batteries are one buffer:
 -- - while the player's mana is full, what they regenerate goes into the nearest battery with room instead of being lost
 -- - batteries with "Feed the player" on pay the player's spells first(see available and pay), the pool pays the rest
@@ -174,7 +174,7 @@ end
 
 
 function ManaNetwork.othersNear(who, x, y, w, h)
-    -- True when a love box is in reach of a node of another player's network, so placing a node, turret or powered
+    -- True when a love box is in reach of a node of another player's network, so placing a node or powered
     -- station there would connect it to that network(see Building.target)
     for i, node in ipairs(nodes) do
         local owner = ManaNetwork.ownerOf(node)
@@ -400,18 +400,8 @@ local function feeding(who)
 end
 
 
-local function turretNode(caster)
-    -- The node a Spell Turret's casts are paid through(see blocks/spellTurret), nil when none is in its reach
-    return ManaNetwork.nodeNear(caster.turret:center())
-end
-
-
 function ManaNetwork.available(caster)
-    -- Mana a caster can spend: its own, and for a player the batteries feeding them, a turret has its network's
-    if caster.turret ~= nil then
-        local node = turretNode(caster)
-        return node and ManaNetwork.stored(node) or 0
-    end
+    -- Mana a caster can spend: its own, and for a player the batteries feeding them
     local mana = caster.manaBar.currentMana
     if Players.isPlayer(caster) then
         for i, battery in ipairs(feeding(caster)) do
@@ -428,16 +418,7 @@ end
 
 
 function ManaNetwork.pay(caster, amount)
-    -- Takes the mana of a cast, a player's from the batteries feeding them first(check available before),
-    -- a turret's from its network with a short beam to it
-    if caster.turret ~= nil then
-        local node = turretNode(caster)
-        if node ~= nil then
-            ManaNetwork.take(node, amount)
-            ManaNetwork.flow(node, caster.turret:center())
-        end
-        return
-    end
+    -- Takes the mana of a cast, a player's from the batteries feeding them first(check available before)
     if Players.isPlayer(caster) then
         local state = stateOf(caster)
         for i, battery in ipairs(feeding(caster)) do

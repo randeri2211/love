@@ -10,18 +10,7 @@ registerStructure("SlimePit", {
     depth = {25, 100},
     -- . air, S stone, o ore, z a slime, C chest, T a torch the miner left, a space keeps what the world has
     -- v slime hanging from the ceiling, u a puddle of it, m and g glowing mushrooms, L and | the mine's beams, p a pickaxe
-    blueprint = {
-        "      SSSSoSSSSS      ",
-        "   SSSv...v..v..SSS   ",
-        "  SS.v..........v.SS  ",
-        " SSv....LLLLLL....vSS ",
-        "........|....|........",
-        "o.......|....|.......o",
-        "oomzTuzp|zCgz|uzTuzmoo",
-        "SoSSSSSSSSoSSSSSSSSoSS",
-        " SSoSSSSSSSSSSSSSoSSS ",
-    },
-    -- The shapes new worlds have(see layouts in world_utils/structures)
+    -- The shapes it comes in(see layouts in world_utils/structures)
     layouts = {
         -- A winding shaft of three ledges, the chest at the bottom
         {blueprint = {

@@ -2,7 +2,7 @@ local Spell = require "magic.spell"
 
 -- Spell scrolls(see docs/game-design: Spell scrolls): a Blank Scroll is bound with a spell at the Scribe's Desk and
 -- becomes a Bound Scroll, holding a snapshot of that spell in its stack data(data.spell, data.name), like a wand its parts
--- Held in the hotbar, the place button casts it(see main.lua), and a Spell Turret casts the one in its slot
+-- Held in the hotbar, the place button casts it(see main.lua)
 -- Editing the spell in the spellbook later doesnt change scrolls already bound
 local Scrolls = {}
 
@@ -80,7 +80,7 @@ end
 
 
 -- bindsInto: the Scribe's Desk binds a spell to it and makes it that item(see ui/scribePanel), boundSpell: it holds one
--- (see Scrolls.spellOf), cast from the hotbar and by turrets
+-- (see Scrolls.spellOf), cast from the hotbar
 registerItem("BlankScroll", {displayName = "Blank Scroll", icon = "scroll", tint = PARCHMENT, bindsInto = "BoundScroll",
     recipes = {{tier = 1, category = "Scrolls", inputs = {{item = "PlantFiber", count = 2}}}}})     -- By hand
 

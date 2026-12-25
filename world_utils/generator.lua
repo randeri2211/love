@@ -67,30 +67,6 @@ local function networkWorld(seed, settings)
 end
 
 
-function Generator.isCave(tx, ty, depth, seed, caves)
-    -- The caves of worlds made before the cave network(no caves setting, see CaveNetwork for the new ones)
-    -- Open space underground: long tunnels where a noise layer crosses its middle, and rounder caverns
-    -- caves comes from the biome: {startDepth, tunnel width, cavern threshold, and optionally scale and network}
-    -- scale stretches the tunnels(below 1 is wider tunnels further apart), network adds a second set of tunnels
-    -- at another angle and size that crosses the first one, joining the tunnels into big connected networks
-    if depth < caves.startDepth then
-        return false
-    end
-    local scale = caves.scale or 1
-    local tunnel = math.abs(love.math.noise(tx * 0.03 * scale, ty * 0.05 * scale, offset(seed, 31.7)) * 2 - 1)
-    if tunnel < caves.tunnel then
-        return true
-    end
-    if caves.network ~= nil then
-        local crossing = math.abs(love.math.noise(tx * 0.045 * scale, ty * 0.03 * scale, offset(seed, 210.3)) * 2 - 1)
-        if crossing < caves.network then
-            return true
-        end
-    end
-    return love.math.noise(tx * 0.025, ty * 0.035, offset(seed, 77.1)) > caves.cavern
-end
-
-
 local function nameSalt(name)
     -- A noise layer's spot from a name, so it stays put whatever else is in the list
     local hash = 0
@@ -156,13 +132,7 @@ end
 
 local function isOpen(tx, ty, depth, biome, seed, settings)
     -- True when a cave takes this tile of the ground
-    -- Worlds made before the cave network keep their noise caves, so their unvisited chunks match the saved ones
-    local open
-    if settings ~= nil and settings.caves ~= nil then
-        open = CaveNetwork.isCave(tx, ty, depth, seed, biome.caves, networkWorld(seed, settings))
-    else
-        open = Generator.isCave(tx, ty, depth, seed, biome.caves)
-    end
+    local open = CaveNetwork.isCave(tx, ty, depth, seed, biome.caves, networkWorld(seed, settings))
     -- A cave never opens into a pool, its bog would hang in the air
     return open and not (depth <= POOL_FLOOR and Generator.nearPool(tx, seed, settings))
 end
@@ -186,14 +156,10 @@ function Generator.tile(tx, ty, seed, bottomRow, settings)
 
     local surface = Generator.surfaceRow(tx, seed, settings)
     if ty < surface then
-        -- Worlds made before trees(no flora setting) stay bare, their saved chunks were made that way
-        if settings ~= nil and settings.flora ~= nil then
-            return Flora.tile(tx, ty, surface, seed, settings,
-                function(column) return (Biomes.surface(column, seed, settings)) end,
-                function(column) return Generator.surfaceRow(column, seed, settings) end,
-                function(column) return isBare(column, seed, settings) end)
-        end
-        return nil
+        return Flora.tile(tx, ty, surface, seed, settings,
+            function(column) return (Biomes.surface(column, seed, settings)) end,
+            function(column) return Generator.surfaceRow(column, seed, settings) end,
+            function(column) return isBare(column, seed, settings) end)
     end
     local depth = ty - surface
     if depth < 2 then

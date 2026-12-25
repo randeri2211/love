@@ -116,7 +116,7 @@ function ArcaneTables.fromData(data)
         station.kind = data.kind
     end
     for i = 1, #station.inputs do
-        local stack = Items.renameOld(type(data.inputs) == "table" and data.inputs[i])
+        local stack = type(data.inputs) == "table" and data.inputs[i]
         if type(stack) == "table" and ITEM_REGISTRY[stack.item] ~= nil then
             station.inputs[i] = {item = stack.item, count = 1}
         end

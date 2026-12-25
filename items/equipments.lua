@@ -280,14 +280,13 @@ end
 
 function Equipments.fromData(data)
     -- Pieces that dont exist anymore are left out
-    -- Returns the equipment and the stacks that lost their slot(pieces that dont fit it anymore, a focus from the old
-    -- focus slot), for the inventory
+    -- Returns the equipment and the stacks that lost their slot(pieces that dont fit it anymore), for the inventory
     local equipment = Equipment()
     local leftover = {}
     local function wear(slotName)
         -- The saved piece goes in its slot when it fits, back to the bag when it exists but doesnt fit there anymore
         -- (a focus next to a staff, a second of the same trinket), and is left out when it doesnt exist anymore
-        local stack = Items.renameOld(type(data) == "table" and data[slotName])
+        local stack = type(data) == "table" and data[slotName]
         if type(stack) ~= "table" or ITEM_REGISTRY[stack.item] == nil then
             return
         end
@@ -309,15 +308,6 @@ function Equipments.fromData(data)
     end
     for i, slot in ipairs(ACCESSORY_SLOTS) do
         wear(slot.name)
-    end
-    -- The focus slot is gone: a focus worn there goes to an empty off hand, or back to the bag
-    local focus = Items.renameOld(type(data) == "table" and data.focus)
-    if type(focus) == "table" and ITEM_REGISTRY[focus.item] ~= nil then
-        if not equipment.offHand and Equipments.fits("offHand", focus, equipment) then
-            equipment.offHand = {item = focus.item, count = 1}
-        else
-            table.insert(leftover, {item = focus.item, count = 1})
-        end
     end
     return equipment, leftover
 end

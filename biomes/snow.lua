@@ -6,8 +6,7 @@ registerBiome("Snow", {
     terrain = {baseRow = -6, hillHeight = 26, roughness = 1.5},
     blocks = {top = "Snow", filler = "Dirt", fillerDepth = DIRT_DEPTH, stone = "Stone"},
     -- Caves(see world_utils/caveNetwork): hubs, the tunnels and tendrils between them, entrances and small pockets
-    -- tunnel, network, scale and cavern are the noise caves of worlds made before the network
-    caves = {startDepth = CAVE_START_DEPTH, tunnel = 0.045, network = 0.04, scale = 0.5, cavern = 0.88, hubChance = 0.55, hubSize = {7.5, 13}, tunnelWidth = {2, 4}, tendrils = 2, entranceChance = 0.45, pockets = 0.82},
+    caves = {startDepth = CAVE_START_DEPTH, hubChance = 0.55, hubSize = {7.5, 13}, tunnelWidth = {2, 4}, tendrils = 2, entranceChance = 0.45, pockets = 0.82},
     flora = {tree = "Pine", treeChance = 0.6},
     -- The sky and the hills behind it, far to near(see world_utils/background): images in
     -- assets/art*/backgrounds/snow/ that repeat sideways, parallax is how much of the camera movement a layer follows,

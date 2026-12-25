@@ -42,7 +42,7 @@ function Entity:update(dt)
     self:regen(dt)
     Statuses.update(self, dt)       -- Burning, frozen, poisoned(see magic/statuses)
 
-    -- Horizontal knockback fades out(old saves dont have pushX)
+    -- Horizontal knockback fades out
     local pushX = self.movement.pushX or 0
     pushX = pushX * math.exp(-PUSH_DECAY * dt)
     if math.abs(pushX) < 1 then
@@ -113,7 +113,7 @@ function Entity:regen(dt)
 end
 
 function Entity:killer(source)
-    -- The player a death counts for: the one whose hit killed it, the one who placed the turret that killed it, or for
+    -- The player a death counts for: the one whose hit killed it, the owner of the helper that killed it, or for
     -- a hit with no known source(a burn, poison or lightning chain) the last player that hit it(see lastHitBy),
     -- else the nearest
     -- Nobody when another enemy's spell killed it
@@ -121,7 +121,7 @@ function Entity:killer(source)
         return source
     end
     if source ~= nil and source.alliedWithPlayer == true and Players.isPlayer(source.owner) then
-        return source.owner     -- A turret's kill counts for the player who placed it
+        return source.owner     -- A helper's kill counts for its owner
     end
     if source == nil or source.alliedWithPlayer == true then
         if self.lastHitBy ~= nil and Players.isPlayer(self.lastHitBy) then

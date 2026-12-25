@@ -8,26 +8,11 @@ registerStructure("GolemLair", {
     cell = GOLEM_LAIR_CELL,
     chance = 1,
     priority = 3,
-    version = 3,                -- Worlds from before it dont get them
     depth = {DEEP_DEPTH + 20, DEEP_DEPTH + 60},     -- Past the wobble of the deep layer's top
     -- L basalt, M magma, m magma in the walls and roof that only lights the hall(only M erupts, see entities/magmaGolem),
     -- G the glyph wall(sealed until the golem is beaten), A the summoning altar, D the way in(sealed
     -- during the fight), . air outside, , air inside with the basalt wall behind it
-    blueprint = {
-        "LLLLLmmLLLLLmmLLLLLLLLLLLmmLLLLLmmLLLLLL    ",
-        "L,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,L    ",
-        "L,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,L    ",
-        "m,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,m    ",
-        "m,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,m    ",
-        "L,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,L... ",
-        "L,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,L....",
-        "L,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,D....",
-        "G,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,D....",
-        "L,,,,,,,,,,,,,,,,,,A,,,,,,,,,,,,,,,,,,,D....",
-        "LLLLLMMMLLLLMMMLLLLLLLLLMMMLLLLMMMLLLLLLLLLL",
-        "LLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLL",
-    },
-    -- The shapes new worlds have(see layouts in world_utils/structures)
+    -- The shapes it comes in(see layouts in world_utils/structures)
     layouts = {
         -- A jagged dome with magma in its roof
         {blueprint = {

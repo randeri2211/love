@@ -31,23 +31,6 @@ local function copyData(value)
 end
 
 
-function Items.renameOld(stack)
-    -- A stack read from a save, with the items that were renamed since given their new names(ITEM_RENAMES), the parts
-    -- of a tool too. Changes the stack and returns it, anything that isnt a stack comes back as it is
-    if type(stack) ~= "table" then
-        return stack
-    end
-    stack.item = ITEM_RENAMES[stack.item] or stack.item
-    local parts = type(stack.data) == "table" and stack.data.parts
-    if type(parts) == "table" then
-        for i, name in pairs(parts) do
-            parts[i] = ITEM_RENAMES[name] or name
-        end
-    end
-    return stack
-end
-
-
 function Items.copy(stack, count)
     -- A new stack of the same item with its own copy of the data, count defaults to the same count
     return {item = stack.item, count = count or stack.count, data = copyData(stack.data)}

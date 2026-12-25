@@ -62,7 +62,7 @@ end
 
 function Players.spares(caster, entity)
     -- True when a hit from caster passes entity by because they are on the same side: a player's spells never hurt
-    -- another player unless the world has friendly fire, and a turret's(alliedWithPlayer) never hurt any player
+    -- another player unless the world has friendly fire, and a bound helper's(alliedWithPlayer) never hurt any player
     -- Bound helpers are on the players' side whatever the world allows(see entities/helper)
     if caster == nil or entity == nil then
         return false

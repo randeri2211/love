@@ -229,12 +229,7 @@ end
 
 function BlockPart:load(data)
     self.dx, self.dy = data.dx or 0, data.dy or 0
-    -- Older saves only marked the parts of a Lightning Rod. The other big blocks were solid, they are background blocks now
-    if data.held == nil then
-        self:setOpen(true, data.open)
-    else
-        self:setOpen(data.open, data.held)
-    end
+    self:setOpen(data.open, data.held)
 end
 
 

@@ -6,25 +6,12 @@ registerStructure("RuinedCamp", {
     cell = 250,
     chance = 0.95,
     priority = 1,
-    ground = 6,         -- The stone floor sits on the surface
     maxSlope = 4,       -- The foundation fills dips under the floor, the air rows clear bumps over it
     -- # cracked walls(some missing), B the floor, ^ thatch, | posts, w the plank wall behind it, F campfire, C chest, z a
     -- guard, y one under the roof, k crates, b a bedroll, o bones, d foundation, of the ground around it
     -- S walls that all still stand, P planks, f and e a campfire and a bedroll in the open, T a torch
     -- . air(clears trees and hills inside), a space keeps what the world has
-    blueprint = {
-        ".#.............#.",
-        ".#...^^^^^^^^..#.",
-        "##...|wwwwww|..##",
-        "##...|wwwwww|..##",
-        "##kzC|bywFwo|z.##",
-        "BBBBBBBBBBBBBBBBB",
-        "ddddddddddddddddd",
-        "ddddddddddddddddd",
-        "ddddddddddddddddd",
-        "ddddddddddddddddd",
-    },
-    -- The shapes new worlds have(see layouts in world_utils/structures)
+    -- The shapes it comes in(see layouts in world_utils/structures)
     layouts = {
         -- A house of two floors with half its wall gone, the chest upstairs
         {ground = 12, blueprint = {

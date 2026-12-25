@@ -158,8 +158,7 @@ Tiers (each cap is one point above the block it opens):
   The staff's dig cap is the **higher** of its two cores, not their sum.
 - **Motes** took the place of wand end caps and staff tips: a spark of wood or metal that circles the core (between
   the two cores on a staff) instead of a piece fixed to the rod, so one part fits every rod shape. A mote does twice
-  as much on a staff (`staffBonus`). Saves with caps and tips load them as the mote of the same material
-  (`ITEM_RENAMES`, `Items.renameOld`). Forge: 3 bars, Woodworking Station: 3 wood.
+  as much on a staff (`staffBonus`). Forge: 3 bars, Woodworking Station: 3 wood.
 - A staff is two-handed, so it takes the off hand too and can't be dual-wielded.
 
 ### Rod traits (Done)
@@ -432,7 +431,7 @@ slots they are a choice against damage: one of each is a build. None makes a spe
 ### Gear events (Done)
 Gear can react to what happens, not only change numbers: an effect's `on = {hit, kill, hurt}` (`magic/gearEvents`).
 **hit** fires when a spell of the wearer hits a creature (`Form:hit`, the hit before armor), **kill** when an enemy dies
-(the same deaths that give the player XP, so burns, turrets and lightning count), **hurt** when the player takes damage
+(the same deaths that give the player XP, so burns, helpers and lightning count), **hurt** when the player takes damage
 (`Player:damage`, with the source when known: a touch, an arrow's archer, a spell's caster). An entry has a `chance`, a
 `cooldown` and what it does: `heal`, `mana`, `leech` (part of the damage as HP) or `thorns` (part of the damage taken dealt
 back to the source). Not counted yet: status ticks and lightning jumps as hits.
@@ -621,15 +620,15 @@ structures placed by world generation.
   Shift+interact picks them up. Nothing can be placed over them. Drawn by
   `tools/partart/structureArt.py`. A blueprint keeps its width when it changes, that decides where it stands in every world. New
   rows go on top.
-- **Shapes, not boxes**(worlds from structures version 8): a structure can have `layouts`, and each place picks one that fits its
+- **Shapes, not boxes**: a structure can have `layouts`, and each place picks one that fits its
   ground. Camps are a two-floor house, a lookout on stilts or a ruin with a cellar. Slime pits are a winding shaft, two caverns
   joined by a mine or a dome with a rock in the middle. Mage towers are a slim tower with a wide top, two towers with a bridge or a
   stepped keep. Each also comes mirrored. The unicorn, golem, toad and phoenix halls got a vaulted roof over the same floor, so
   their fights have at least the room they had. Every layout has the guards, chests and glyph walls of the first shape. A test
   walks all of them(jumps of 4 up and 4 across) and fails when something cant be reached or left.
-- **Late structures stay away from the start** (`away` on the structure, `STRUCTURE_AWAY_VERSION`): the castle at least 600
+- **Late structures stay away from the start** (`away` on the structure): the castle at least 600
   tiles, the phoenix fortress and the toad hollow at least 1000. Measured on 40 worlds, the nearest is usually about 770, 1140
-  and 1290 tiles away (before, a quarter of worlds had a fortress within 220). Only worlds made with `STRUCTURES_VERSION` 7.
+  and 1290 tiles away (before, a quarter of worlds had a fortress within 220).
 - **Build order:** 1) XP, levels and enemy levels, 2) slime, bat and skeleton archer in the open world, 3) the structure system
   (blueprints, new blocks, guards and cleared state, chest loot), 4) the camp, slime pit and mage tower.
 
@@ -664,8 +663,6 @@ it, and small air pockets in the rock.
   within 80 tiles of the surface), the underground layer 9 to 16, the deep layer 12 to 21.
 - Trees and plants only grow on ground: a column where a cave opens to the surface stays bare (`isBare` in
   `world_utils/generator`), like a pool.
-- Worlds made before the network (no `caves` setting, `CAVES_VERSION`) keep their noise caves, so explored and unexplored
-  land still meet cleanly.
 
 ### Death (Decided)
 For now **no punishment**: the player respawns after a respawn timer.
@@ -690,9 +687,9 @@ Mana powers the base the way it powers spells: a battery stores it, conduits car
   are one network, linked by **range only** (beams pass through blocks). A beam of the mana effect is drawn between linked nodes.
 - **Consumers** connect to the nearest node in reach, with a beam to it.
 - **Owner** (multiplayer): a network belongs to the player who placed its nodes (saved on each node by player name).
-  Only the owner fills its batteries, is fed by them, and keeps their mana blocks up with it. Placing a node, turret or
+  Only the owner fills its batteries, is fed by them, and keeps their mana blocks up with it. Placing a node or
   powered station in reach of another player's network is refused ("Another player's mana network"), so networks of
-  two players never join. A network nobody owns yet (an old world's) belongs to the first player who connects to it.
+  two players never join. A network nobody owns yet belongs to the first player who connects to it.
 - **Filling it, from the player:** while the player is in reach of a node with full mana, the mana they regenerate goes into
   the network instead of being wasted, with a beam from that node to the player.
 - **Filling it, from the world: ley lines.** Lines of mana running through the world, made from the seed as random lines
@@ -705,8 +702,7 @@ Mana powers the base the way it powers spells: a battery stores it, conduits car
   - **Spell mana blocks** (the Block form) in reach have their lifetime topped up from the network, so a base wall stays up.
     Damage they take is paid in network mana instead of HP, **unless the player dealt it**, which hurts the block as usual
     so the player can still take their own walls down.
-  - **Spell Turret:** a block that casts a spell at enemies in range, paid from the network. The spell comes from a
-    **Bound Scroll** placed in it (see Spell scrolls below), which stays in it for good: the network pays each cast.
+  - **Bound helpers** (see Bound helpers): their mana is filled from it, and every one after an owner's first takes upkeep.
 
 ### Spell scrolls (Decided)
 A spell bound into an item, so a spell can be carried, given to a machine or kept without a spellbook slot.
@@ -720,42 +716,17 @@ A spell bound into an item, so a spell can be carried, given to a machine or kep
   mana cost and complexity.
 - **Casting one:** held in the hotbar, **right click** casts the scroll's spell, like the cast button with a spellbook
   spell (wind-up, held to repeat), paid from the player's mana. (Proposed: the scroll is not used up.)
-- **Giving one to a turret:** the interact key opens the turret's screen next to the inventory, its **scroll slot** takes
-  a Bound Scroll and gives it back like any slot (the arcane table's way).
-- **Turret casts** are paid by the network, the spell's mana cost each cast.
+- **Done** (`items/scrolls`, `blocks/scribesDesk`, `ui/scribePanel`, `ui/slotWidget`): Blank Scrolls (2 Plant Fiber by hand), the
+  Scribe's Desk (10 wood and 4 Plant Fiber at the Woodworking Station), Bound Scrolls with the spell in their tooltip, cast with
+  the place button and not used up.
 
-### Spell Turrets: tiers and kinds (Decided)
-Turrets are casters with stats, for progression and variety: a **tier** gives them a stat budget and a **kind** spreads
-it, the same way enemies get theirs (`Levels.setLevel` with a fixed build), so their spells get stronger through the
-same code that applies the player's stats.
+### Spell Turrets (Retired)
+There were 15 blocks that cast a scroll at enemies in sight, paid by the network. Bound helpers with a Damage spell guard
+instead, so having both was one system too many.
 
-- **Tiers** follow the materials: **Wood, Copper, Iron, Gold, Arcanite**. (Proposed: the stat points of a level 1, 5,
-  10, 15 and 20 player.)
-- **Kinds** in every tier:
-  - **Arcane Turret** (Intelligence first): more spell damage, and more max complexity, so it can run stronger scrolls.
-  - **Rapid Turret** (Concentration first): faster casting and shorter cooldowns.
-  - **Attuned Turret** (Wisdom first): its spells cost the network less mana, for turrets that run all day.
-- What the stats do for a turret: Intelligence +5% spell damage and +2 max complexity a point, Concentration +3% cast
-  speed and 1% cooldown a point, Wisdom **1% less mana a cast a point** for turrets only (the network pays, so max mana
-  means nothing to them; proposed cap 50%) and 1% cooldown. Strength, Swiftness and Constitution do nothing for a turret,
-  kinds dont use them (a Sentinel with Constitution was dropped: enemies chase the player, not turrets).
-- **A scroll too complex for a turret doesnt fit**, the tooltip of the turret says how much it can take. Better turrets
-  run bigger spells.
-- **Seeing and aiming:** a turret sees enemies up to **20 tiles** away and needs a **clear line of sight** to one to cast
-  at it. What it aims at is a setting in its screen: the **nearest** enemy or the one with the **lowest hp**.
-- **Its screen** (interact key): the scroll slot, the aim setting, and its tier, kind and stats with the most complex
-  scroll it can take.
-- **Size:** 1 tile.
-- **Done (step 5)** (`items/scrolls`, `blocks/scribesDesk`, `blocks/spellTurret`, `ui/scribePanel`, `ui/turretPanel`,
-  `ui/slotWidget`): Blank Scrolls (2 Plant Fiber by hand), the Scribe's Desk (10 wood and 4 Plant Fiber at the
-  Woodworking Station), Bound Scrolls with the spell in their tooltip, cast with the place button and not used up.
-  15 turrets, `WoodArcaneTurret` to `ArcaniteAttunedTurret`: wooden ones for 10 wood and 4 Plant Fiber at the Woodworking
-  Station, metal ones for 6 bars and 6 stone at the Forge. A turret builds a cast circle at the enemy it aims at while
-  its network can pay and takes what the cast spent from it; its spells pass through the player and cant break blocks
-  (dig cap 0). A Laser scroll is held on the target while it stays in sight (the laser asks its caster where to aim, a turret answers with its target), paid every tick from the network. Self spells dont go in a turret. A turret holding a scroll doesnt break, so the scroll is never
-  lost. Turrets are not machines that run their chunk: they work near the player or in an anchor's chunks.
-  - **Powered stations** (done, step 7, see below): processing stations work over time, mana replaces their fuel,
-    doubles their speed, unlocks recipes and lets them use the chests next to them.
+### Powered stations and the mana effect
+- **Powered stations** (done, step 7, see below): processing stations work over time, mana replaces their fuel,
+  doubles their speed, unlocks recipes and lets them use the chests next to them.
 - **The mana effect:** one shader (`manaShader`) drawn **smooth at screen resolution**, flowing over time, a deliberate
   contrast with the pixel art (a style snapped to 2 pixel blocks with banded colors was tried and dropped). It is reused
   for the battery fill, the beams, and later mana spell effects.
@@ -816,7 +787,7 @@ same code that applies the player's stats.
   lines in the mana effect tinted violet, and conduit tooltips say what line they stand on and what the network gets;
   the battery screen shows the network's ley line mana a second.
 - **Build order:** 1) the mana shader with the pixel toggle and big blocks, 2) the battery (storage, fill, screen, player
-  overflow), 3) conduits and networks (linking, beams), 4) mana block upkeep and damage, 5) spell scrolls, the Scribe's Desk and the Spell Turret,
+  overflow), 3) conduits and networks (linking, beams), 4) mana block upkeep and damage, 5) spell scrolls and the Scribe's Desk (and Spell Turrets, retired since),
   6) ley lines from the seed and the Ley Goggles, 7) station crafting and powered stations.
 
 ---
@@ -916,8 +887,7 @@ knowledge.
 - **Lair:** an unbreakable hall of Lair Stone, 38 tiles inside and 9 high, the way in on the right, two torches, the
   altar in the middle and the glyph wall in the left wall. Built where two **medium or wider** ley lines cross
   (`LeyLines.crossings`), from 10 tiles above the ground to 5 below, at most one per 1200 columns (`LAIR_CELL`).
-  Measured on 5 seeds: one every 1,900-5,000 tiles, the nearest 67-3,665 tiles from spawn. Only worlds made with
-  `STRUCTURES_VERSION` 2 have lairs.
+  Measured on 5 seeds: one every 1,900-5,000 tiles, the nearest 67-3,665 tiles from spawn.
   (A first count of **wide** lines meeting found one every 20,000-80,000 tiles, too rare, so "strong" is medium or wide.)
   Lair stone fills down to the ground under the hall (dirt under the step outside), so it never stands over a slope
   (a structure's `fill`).
@@ -956,7 +926,7 @@ knowledge.
   glyph: nothing after it needs it. (Mid-game starts after the golem.)
 - **Castle:** in the plains, about one per 900 columns that have them, two floors of unbreakable stone. Three pairs of
   knights and an archer, never under level 7, and two iron chests with iron, gold, and a chance of gold wand parts, a shield,
-  a focus or a trinket. Only worlds made with `STRUCTURES_VERSION` 6 have it.
+  a focus or a trinket.
 - **Rune:** Block. In worlds with castles mage towers dont teach it.
 - **Shield knight:** its raised shield lets only 15% of a hit from the front through. It turns slowly, and lowers the
   shield to bash (14 damage) and for 1.2 seconds after. Hit it from behind, from above, around a bash, or with areas, traps
@@ -997,7 +967,7 @@ gear, runes and spells players meet it with, and its summoning items in the bag.
 (`entities/magmaGolem`, `structures/golemLair`, `blocks/magmaBlock`; what both bosses share is `entities/boss`)
 - **Rune:** Fire. Only its lair teaches it, mage towers dont any more.
 - **Lair:** an unbreakable basalt hall 420 to 460 tiles under the ground, one per 500 columns, with four pools of magma in
-  its floor and a small landing outside the way in. Only worlds made with `STRUCTURES_VERSION` 3 have it.
+  its floor and a small landing outside the way in.
   - **Magma** is a solid floor that sets whoever stands on it on fire (twice a plain Fire hit, fire resistance helps).
 - **Summoning:** a **Molten Heart**. A Stone Heart (6 deep gold ore and 10 deepstone at the Forge, so it takes a Gold
   Core) soaked in 1000 mana at the Infusion Table. Its tooltip says which way the nearest golem lair is.
@@ -1021,7 +991,7 @@ gear, runes and spells players meet it with, and its summoning items in the bag.
 (`entities/stormElemental`, `blocks/stormAltar`, `world_utils/weather`)
 Arcanite opens two bosses side by side, for the player to pick from: this one, and the Ice Phoenix.
 - **Rune:** Lightning, mage towers dont teach it any more. It has no lair and no glyph wall: **every player that hurt it**
-  (by hand, turret or burn) learns the rune when it dies, wherever they are, a fallen player too.
+  (by hand, helper or burn) learns the rune when it dies, wherever they are, a fallen player too.
 - **Summoning:** an altar the player builds under the open sky: a **Lightning Rod** (3 tiles high, 2 copper bars at the
   Forge) with an **Arcanite Stone** (an arcanite bar and 4 stone at the Forge) on each side of its foot and one under each
   of those, five in all. In a **thunderstorm** it sparks for 5 seconds, then lightning strikes it and the elemental is
@@ -1047,7 +1017,7 @@ Arcanite opens two bosses side by side, for the player to pick from: this one, a
 - **Rune:** Frost. Only its lair teaches it, mage towers dont any more in worlds that have the fortress.
 - **Fortress:** a tower of unbreakable ice in the tundra, 36 tiles up by ledges that change sides every floor, with nine
   guards, two iron chests on the way and an arcanite chest under the gate, then a hall with the altar.
-  One per 700 columns that have tundra, on the flattest spot there. Only worlds made with `STRUCTURES_VERSION` 4 have it.
+  One per 700 columns that have tundra, on the flattest spot there.
   - **Guards** (frostbitten zombies, apprentice mages, skeleton archers) are level 10 or more. The **gate** into the hall
     opens once all nine are dead, its tooltip says how many are left. They dont clear the lair, only the boss does.
 - **Summoning:** a **Frozen Egg**, made by hand from 3 eggs, 12 snow and 2 arcanite bars. Its tooltip says which way the
@@ -1074,10 +1044,8 @@ Arcanite opens two bosses side by side, for the player to pick from: this one, a
 
 ### The marsh (Done)
 
-A surface biome for the poison boss to come (`biomes/marsh`), only in worlds made from now on.
+A surface biome for the poison boss to come (`biomes/marsh`).
 
-- **Old worlds stay as they are.** One more biome changes which biome every roll lands on, so a biome added later has a
-  `version` and a world counts it only when its saved `biomes` setting (`BIOMES_VERSION`) reaches it.
 - **Ground:** low, flat mud with moss on top. Its flat stretches have pools of **bog** 1 or 2 tiles deep
   (`Generator.poolDepth`): walked through, half speed and lower jumps (`mire`, `Entity:updateMire`, each computer for its
   own player). Bats and bosses dont mind it. A block placed in bog fills it. Caves never open into a pool.
@@ -1092,7 +1060,7 @@ The third boss arcanite opens, beside the Storm Elemental and the Ice Phoenix.
 - **Rune:** Poison. Only its lair teaches it, mage towers dont any more in worlds that have the hollow.
 - **Hollow:** an unbreakable hall of packed mud sunk under the marsh, lit by glowcaps, with two pools of bog in its floor
   and a dry lily pad in the middle of each. A shaft with ledges leads down to it. One per 700 columns that have marsh
-  (6 of 6 seeds had one, the furthest 945 tiles away). Only worlds made with `STRUCTURES_VERSION` 5 have it.
+  (6 of 6 seeds had one, the furthest 945 tiles away).
 - **Summoning:** a **Bug Trap**, made by hand from 5 fireflies, 8 plant fiber, 6 wood and 2 arcanite bars. Its tooltip says
   which way the nearest hollow is.
 - **The fight:** it moves by leaping and under the mud, 5200 hp, resists Poison (90), weak to Lightning (-50). Any attack
@@ -1180,7 +1148,7 @@ being enough. In worlds with sanctums the towers stop teaching those runes, as t
 **4. Aetherite, the next ore.** Found only where a ley line passes through the deep layer, so the goggles, the loupe and
 the mana network all lead to it. Dig cap 41, from a **Confluence Core** made of the three mages' seals and any boss core,
 which **keeps that boss core's effect**. Aetherite makes: the first **armor set for casters** above iron, a mote with an
-effect chosen from two boss motes at half strength each, and tier 4 turrets.
+effect chosen from two boss motes at half strength each.
 
 **5. The last boss of this part: the Ley Wyrm.** A ley beast under the widest crossing in the world, summoned with a seal
 from each mage. It swims through rock along the ley lines, so the fight is in a cavern where the lines show where it comes
@@ -1192,7 +1160,7 @@ out, and it changes element with the line it is on: hit it with the element that
 **To decide first:** whether four shards (every elemental) are needed or any three.
 
 ### Weather (Done)
-(`world_utils/weather`, `network/weatherSync`) It comes from the world seed and the day, so it works in old worlds and
+(`world_utils/weather`, `network/weatherSync`) It comes from the world seed and the day, so it
 isnt saved. The first day is clear, two of every five days have a thunderstorm, about a third of the others have rain, for
 a quarter to a third of the day. Snow falls in the tundra, desert storms are dry (a biome's `precipitation`). The sky and
 the daylight get darker, and lightning far away lights them up (`STORM_FLASH`, 0 turns flashes off).
@@ -1298,7 +1266,7 @@ Magic outside of fights: crops cooked into meals. Nobody ever has to eat.
 - Cacti cant be planted.
 
 ### Bound helpers (Built: walking, patrols, guarding, farming, crafting orders and the order of its jobs)
-The plan: helpers bound to a stone replace spell turrets. They use runes their owner knows, wear gear the owner gives them, and
+Helpers bound to a stone replaced spell turrets. They use runes their owner knows, wear gear the owner gives them, and
 their runes unlock jobs (Damage guards, Grow tends crops, Harvest gathers them), with crafting open to all. They walk, never fly: a
 flying guard could hover over enemies and kill anything safely.
 
@@ -1360,8 +1328,6 @@ zombie every time (7 s, not hit once) and three at once in 9 of 10 fights (32 s)
 
 Measured over three nights in the test base with four orders and enemies coming: 10 iron bars, 10 copper bars, 3 chests and 40 torches
 took about 3 minutes, a night with a fallen helper longer, and exactly the ingredients were gone.
-
-Next: retiring turrets.
 
 Measured on random bases, 50 seconds of walking each: 207 bases left alone gave 2491 arrivals, no failed move and no call home.
 207 bases with a block changed every 4 seconds gave 2618 arrivals, 37 moves given up and 29 calls home.

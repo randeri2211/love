@@ -338,13 +338,11 @@ function Spell.fromData(data, depth)
 
     local slots = {}
     for i = 1, SPELL_SLOTS do
-        -- Older saves have plain rune names and {trigger, child} without drawings
         local slot = data.slots and data.slots[i]
-        local runeName, childData, drawingData = slot, nil, nil
+        local runeName, childData, drawingData
         if type(slot) == "table" then
             runeName, childData, drawingData = slot[1], slot[2], slot.drawing
         end
-        runeName = RUNE_RENAMES[runeName] or runeName     -- Saves from before a rune was renamed
         local rune = type(runeName) == "string" and RUNE_REGISTRY[runeName] or nil
         local drawing = drawingFromData(drawingData, rune)
 

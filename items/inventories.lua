@@ -158,7 +158,6 @@ end
 function Inventories.stackFromData(slot)
     -- A saved stack as it loads, false when its item doesnt exist anymore(a removed mod), a tool's parts dont, or it
     -- isnt a stack at all. The count is kept inside the stack size. Inventories and station slots load through this
-    slot = Items.renameOld(slot)
     if type(slot) ~= "table" or ITEM_REGISTRY[slot.item] == nil or type(slot.count) ~= "number" then
         return false
     end

@@ -15,7 +15,7 @@ local chunkDraws = setmetatable({}, {__mode = "k"})
 function Map:new(height, seed, settings)
     -- Infinite sideways map, a chunk is generated from the seed the first time it is visited,
     -- after that the whole chunk is saved and loaded as it is(generator changes only affect unvisited places)
-    -- settings are the world generation choices, saved with the seed({biomeWidth}), nil for worlds made before them
+    -- settings are the world generation choices, saved with the seed({biomeWidth, dayLength, friendlyFire})
     map = {}
     setmetatable(map,self)
     self.__index = self
@@ -812,8 +812,8 @@ function Map:loadData(data)
     -- Saved chunks stay data until they are visited
     self:emptyMap()
     self.seed = data.seed
-    self.settings = data.settings       -- nil for worlds made before biomes, they stay all plains
-    self.time = data.time or DAY_START * DAY_LENGTH   -- Worlds saved before the clock start in the morning
+    self.settings = data.settings
+    self.time = data.time
     self.saved = data.chunks or {}
     self.drops:loadData(data.drops)
     self.structures = type(data.structures) == "table" and data.structures or {}

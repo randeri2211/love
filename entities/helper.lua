@@ -717,7 +717,7 @@ function Helper:push(vx, vy)
 end
 
 
--- Holding a laser(see Laser:hold and blocks/spellTurret, which does the same): it stands still and the beam follows its
+-- Holding a laser(see Laser:hold): it stands still and the beam follows its
 -- enemy, costing mana all the while
 function Helper:aimPoint()
     -- Where its held laser aims, nothing once it lost its enemy or its stone stopped running

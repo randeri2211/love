@@ -173,8 +173,8 @@ for i, mote in ipairs(BOSS_MOTES) do
         part = {kind = "mote", tint = mote.tint, bonus = mote.wand, staffBonus = mote.staff}})
 end
 
--- Motes: a spark of wood or metal that circles the core of a wand or staff, one per material(they took the place of
--- wand caps and staff tips, see ITEM_RENAMES). On a staff it does twice what it does on a wand(staffBonus)
+-- Motes: a spark of wood or metal that circles the core of a wand or staff, one per material
+-- On a staff it does twice what it does on a wand(staffBonus)
 local MOTES = {
     {name = "Wooden", tint = {0.78, 0.58, 0.38, 1}, wand = {}, staff = {}, enemyLevels = {1, 7}},
     {name = "Copper", tint = {0.95, 0.6, 0.35, 1}, wand = {cooldown = 0.9}, staff = {cooldown = 0.8}, bar = "CopperBar", tier = 2, enemyLevels = {3, 12}},

@@ -268,9 +268,9 @@ function registerStructure(name, def)
     def.name = name
     def.title = def.title or name
     def.priority = def.priority or 0
-    def.blueprint = def.blueprint or def.layouts[1].blueprint
+    def.blueprint = def.blueprint or def.layouts[1].blueprint     -- Its first shape, when it has several
     def.ground = def.ground or (def.layouts and def.layouts[1].ground)
-    -- Its other layouts, and all of them the other way around when it has mirror
+    -- Its layouts, and all of them the other way around when it has mirror
     local layouts = {}
     for i, layout in ipairs(def.layouts or {}) do
         table.insert(layouts, layout)

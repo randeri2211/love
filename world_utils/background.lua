@@ -27,7 +27,7 @@ local stars = nil           -- {x, y(0-1 of the field), size, phase, speed}, mad
 
 
 local function background(biome)
-    -- Worlds made before biomes and biomes without their own(underground ones) use the plains background
+    -- Biomes without their own(underground ones) use the plains background
     return biome.background or BIOME_REGISTRY.Plains.background
 end
 
