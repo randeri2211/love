@@ -1095,13 +1095,23 @@ The third boss arcanite opens, beside the Storm Elemental and the Ice Phoenix.
   (6 of 6 seeds had one, the furthest 945 tiles away). Only worlds made with `STRUCTURES_VERSION` 5 have it.
 - **Summoning:** a **Bug Trap**, made by hand from 5 fireflies, 8 plant fiber, 6 wood and 2 arcanite bars. Its tooltip says
   which way the nearest hollow is.
-- **The fight:** it only moves by leaping, 1600 hp, resists Poison (90), weak to Lightning (-50). Any attack but the last one:
-  - **Leap:** a shadow grows where it will land (24 damage under it), and the landing shakes the floor 4.5 tiles each way
-    (18 damage), jump over that. Two in a row, three below half its health.
+- **The fight:** it moves by leaping and under the mud, 5200 hp, resists Poison (90), weak to Lightning (-50). Any attack
+  but the last one. After it a rest, or right away another: 2 times in 5, always one more under half its health and two under
+  a quarter, with shorter rests in between:
+  - **Leap:** a shadow grows where it will land (85 damage under it), and the landing shakes the floor 4.5 tiles each way
+    (60 damage), jump over that. Two in a row, three below half its health. Each is plain, low and quick (0.45 + 0.6
+    seconds) or high and slow (0.6 + 1.2 seconds), so the jump is never timed the same.
   - **Tongue:** a line follows its player and stops moving 0.35 seconds before the tongue shoots 13 tiles down it. It
-    pulls who it catches to its mouth (8 damage) and bites a moment later (24 damage), get away before that. A block
-    stops it. When it catches nobody it is **stuck** for 2.6 seconds: the toad cant move and takes 1.6 times the damage.
-  - **Spit:** a cast circle, then three globs in arcs. Each leaves a puddle for 7 seconds that poisons who stands in it.
+    pulls who it catches to its mouth (25 damage) and bites a moment later (75 damage), get away before that. A block
+    stops it. When it catches nobody it is **stuck** for 2.2 seconds: the toad cant move and takes 1.6 times the damage.
+  - **Bubbles:** it blows three, five below half its health. They drift after the nearest player at 3 tiles a second for 8
+    seconds, through its other attacks, and pop on them (50 damage and poison), those close by along with it. Any spell that touches one pops it and
+    flies on.
+  - **Gulp:** it fills up, then sucks in air for 2.2 seconds and pulls everyone in front of it to its mouth at half their
+    walking speed (110 damage there). Walk away or get behind it.
+  - **Burrow:** it sinks into the mud, where nothing hurts it. Bubbles follow its player, stop for 0.85 seconds, then it
+    bursts out there (95 damage, 1.5 tiles each way). Below half its health twice in a row.
+  - **Test:** `--boss MarshToad`, with the storm's gear.
 - **Drop:** 1400 XP, the rune and a part of its set (see Boss drops).
 - **Placeholder art:** its sheet, the mud, the lily pad, the glowcap and the trap (`tools/partart/toadArt.py`).
 
@@ -1198,7 +1208,7 @@ Development: key N or the Stream Deck's `weather` command changes it. The host's
   pickups, crafting, placing, levels, learned glyphs, opening a chest or station, menu clicks.
 - Every boss has its own sounds: one before an attack(`Boss.tellSound`) and one for what it fires(`castSound` on the spell,
   sent along with the cast): grinding rock, a lava boom and roaring breath for the golem, crackling and gathering wind
-  for the storm, a cry, a screech, cracking ice and a gale for the phoenix, a croak and a wet spit for the toad, armor, boots
+  for the storm, a cry, a screech, cracking ice and a gale for the phoenix, a croak, a wet spit, a gulp and boiling mud for the toad, armor, boots
   and a sword that lands for the Knight Lord, a horse(snort, whinny, dull hooves, a stride at a time in
   a charge) for the Unicorn. `Boss:footsteps` plays steps.
 - Loud within 6 tiles, gone at 30, from the side it happens on. Rain fades with depth, snow is silent.

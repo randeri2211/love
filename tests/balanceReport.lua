@@ -243,6 +243,8 @@ function Report.toad()
         {"Gold wand, Damage x2", {mainHand = wand("OakRod", "GoldCore")}, {"Damage", "Damage"}},
         {"Magmatic wand, Damage x2", {mainHand = wand("OakRod", "MagmaticCore")}, {"Damage", "Damage"}},
         {"Magmatic staff, Damage x3", {mainHand = staff("LargeOakRod", "MagmaticCore")}, {"Damage", "Damage", "Damage"}},
+        {"Oath wand, Damage x6", {mainHand = wand("LancewoodRod", "OathCore", "BannerMote")}, {"Damage", "Damage", "Damage", "Damage", "Damage", "Damage"}},
+        {"Ember wand, Dmg x4, Speed, Fire", {mainHand = wand("ObsidianRod", "MagmaticCore", "EmberMote")}, {"Damage", "Damage", "Damage", "Damage", "Speed", "Fire"}},
     }) do
         local leveled = {stats = zeroStats()}
         Levels.setLevel(leveled, 14, {intelligence = 1, wisdom = 1})
@@ -253,9 +255,9 @@ function Report.toad()
         line("%-34s %6.1f %7.1f %8.0fs %8.0fs", setup[1], n.hit, n.hit * rate, TOAD_HP / (n.hit * rate), TOAD_HP / (n.hit * kept))
     end
     line("Stuck tongues(x%.1f) and its weakness to Lightning arent in the numbers.", TOAD_STUCK_HURT)
-    line("Hits to kill 100 hp: leap %d, shock %d, tongue and bite %d. Three puddle stacks: %.1f a second",
+    line("Hits to kill 100 hp: leap %d, shock %d, tongue and bite %d, gulp %d, burst %d, bubble %d",
         math.ceil(100 / TOAD_LEAP_DAMAGE), math.ceil(100 / TOAD_SHOCK_DAMAGE), math.ceil(100 / (TOAD_TONGUE_DAMAGE + TOAD_BITE_DAMAGE)),
-        3 * 2 * TOAD_PUDDLE_POISON)
+        math.ceil(100 / TOAD_GULP_DAMAGE), math.ceil(100 / TOAD_BURST_DAMAGE), math.ceil(100 / TOAD_BUBBLE_DAMAGE))
 end
 
 

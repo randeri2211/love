@@ -1535,14 +1535,15 @@ function Tests.toad()
         toad.clock = 99
         step(5)
     end
-    local function heal() player.hpBar.currentHP, player.statuses, player.contactImmunity = player.hpBar.maxHP, nil, 0 end
+    -- Far more health than a player has, dying would end the fight
+    local function heal() player.hpBar.maxHP, player.hpBar.currentHP, player.statuses, player.contactImmunity = 1e5, 1e5, nil, 0 end
 
     -- The leap: lands on its shadow, shakes who stands near and not who is in the air
     place(-2)
     stand(player, 6)
     heal()
     toad.leaps = 1
-    toad:crouch(player)
+    toad:crouch(player, "plain")
     local mark = toad.path[3]
     local highest = math.huge
     local landed = step(200, function()
@@ -1619,26 +1620,138 @@ function Tests.toad()
     check("stuck it is hurt more", math.abs(open / (hp - toad.hpBar.currentHP) - TOAD_STUCK_HURT) < 0.01, open)
     for i, at in ipairs(built) do map:set(at[1], at[2], nil) end
 
-    -- Spit leaves puddles that poison who stands in them
+    -- Bubbles drift after a player slower than one walks, pop on them and on any spell
     place(-8)
     stand(player, 3)
     heal()
-    toad:spitGlobs(player)
-    step(150, function() player.body:setPosition(altarX + 14 * TILE_SIZE, floor - 200) return #toad.globs == 0 end)
-    check("every glob leaves a puddle", #toad.puddles == 3, #toad.puddles)
-    local onFloor, middle = true, false
-    for i, puddle in ipairs(toad.puddles) do
-        onFloor = onFloor and puddle.y >= floor - 1 and puddle.y <= floor + TILE_SIZE + 1
-        middle = middle or math.abs(puddle.x - altarX - 3 * TILE_SIZE) < 1.5 * TILE_SIZE
-    end
-    check("on the floor, one where it was aimed", onFloor and middle)
+    toad.bubbles = {}
+    toad:blow()
+    check("it blows three bubbles", #toad.bubbles == 3, #toad.bubbles)
+    -- Right at its mouth: no hit at once, and a cluster only hurts once
+    local cluster = {}
+    for i = 1, 5 do cluster[i] = {x = player.body:getX() + i * 4, y = player.body:getY(), vx = 0, vy = 0, time = TOAD_BUBBLE_TIME} end
+    local blown = toad.bubbles
+    toad.bubbles = cluster
+    toad:updateBubbles(0.1)
+    check("a new bubble doesnt hurt yet", #toad.bubbles == 5 and player.hpBar.currentHP > 1e5 - 1)
+    local full = player.hpBar.currentHP
+    toad:updateBubbles(0.5)
+    toad:updateBubbles(0.01)
+    check("five on one player hurt once", full - player.hpBar.currentHP <= TOAD_BUBBLE_DAMAGE + 1 and full > player.hpBar.currentHP, full - player.hpBar.currentHP)
+    toad.bubbles = blown
     heal()
-    local puddle = toad.puddles[1]
-    player.body:setPosition(puddle.x, puddle.y - player.height / 2)
-    toad:updatePuddles(1 / 60)
-    check("a puddle poisons", Statuses.has(player, "poison"))
-    toad:updatePuddles(TOAD_PUDDLE_TIME)
-    check("puddles dry up", #toad.puddles == 0)
+    local reached = step(60 * 8, function() stand(player, 3) return player.hpBar.currentHP < 1e5 - 1 end)
+    check("they find who stands still", reached ~= nil and reached > 60, reached)
+    check("and poison them", Statuses.has(player, "poison"))
+    toad.bubbles = {{x = altarX - 6 * TILE_SIZE, y = floor - 40, vx = 0, vy = 0, time = 8}}
+    stand(player, -3)
+    heal()
+    local walked = step(60 * 4, function()
+        player.body:setPosition(math.min(altarX + 13 * TILE_SIZE, player.body:getX() + BASE_MOVE_SPEED * 0.9 / 60), floor - player.height / 2 - 1)
+        return player.hpBar.currentHP < 1e5 - 1
+    end)
+    check("not who walks away", walked == nil, walked)
+    local Spell = require "magic.spell"
+    for i, form in ipairs({"Bullet", "Laser", "Area"}) do
+        stand(player, -10)
+        toad.body:setPosition(altarX + 10 * TILE_SIZE, floor - toad.height / 2 - 1)
+        local px, py = player.body:getWorldCenter()
+        toad.bubbles = {{x = px + 3 * TILE_SIZE, y = py, vx = 0, vy = 0, time = 8}}
+        local spell = Spell:new(form, {"Damage", false, false, false, false, false})
+        player.manaBar.currentMana = player.manaBar.maxMana
+        spell:shoot(player, px + 20, py, 1, 0)
+        check("a " .. form .. " pops one", step(30, function() return #toad.bubbles == 0 end) ~= nil)
+        step(40)
+    end
+    toad.bubbles = {}
+
+    -- The gulp and the burrow get who stands still, and walking away in time is enough, both halves of the fight
+    local function against(start, at, begin, walk)
+        -- True when it hurt a player that starts so many tiles from the altar. walk(x, toad's x) is the way they go,
+        -- after a moment to see it
+        place(at)
+        stand(player, start)
+        heal()
+        begin()
+        local waited, state, sunkHits = 0, toad.state, 0
+        local hurt = false
+        step(60 * 8, function()
+            waited = waited + 1 / 60
+            if toad.state ~= state then state, waited = toad.state, state == "swell" and waited or 0 end
+            local push = player.movement.pushX * math.exp(-PUSH_DECAY / 60)
+            player.movement.pushX = push
+            local _, vy = player.body:getLinearVelocity()
+            local way = waited > 0.35 and walk and walk(player.body:getX(), (toad.mound or {x = toad.body:getX()}).x) or 0
+            player.body:setLinearVelocity(push + way * BASE_MOVE_SPEED * 0.9, vy)
+            if toad.state == "under" then
+                local hp = toad.hpBar.currentHP
+                toad:damage(500)
+                sunkHits = sunkHits + hp - toad.hpBar.currentHP
+            end
+            hurt = hurt or player.hpBar.currentHP < 1e5 - 1
+            return toad.state == "rest"
+        end)
+        check("nothing reaches it under the floor", sunkHits == 0, sunkHits)
+        return hurt
+    end
+    local function away(x, from) return x < from and -1 or 1 end
+    local function gulp() toad.state, toad.clock, toad.side = "swell", 0.75, 1 end
+    local function burrow() toad.burrows = 1 toad:sink() end
+    for i, health in ipairs({1, 0.4}) do
+        local when = health < 0.5 and " under half health" or ""
+        toad.hpBar.currentHP = toad.hpBar.maxHP * health
+        check("the gulp gets who stands still" .. when, against(1, -4, gulp))
+        check("not who walks away" .. when, not against(1, -4, gulp, function() return player.body:getX() < altarX + 15 * TILE_SIZE and 1 or 0.6 end))
+        toad.hpBar.currentHP = toad.hpBar.maxHP * health
+        check("nor who is behind it" .. when, not against(-9, -4, gulp))
+        for try = 1, 3 do
+            local start = -11 + try * 5
+            check("the burst gets who stands still" .. when, against(start, start + 6, burrow))
+            check("not who walks off" .. when, not against(start, start + 6, burrow, function(x, from)
+                return toad.state == "under" and toad.clock <= 0.85 - 0.35 and away(x, from) or 0
+            end))
+        end
+    end
+    check("it is solid again after", toad.through == nil and select("#", toad.fixture:getMask()) == 0)
+    toad.burrows = 2
+    toad:sink()
+    local bursts, was = 0, nil
+    step(60 * 8, function()
+        if toad.state == "burst" and was ~= "burst" then bursts = bursts + 1 end
+        was = toad.state
+        return was == "rest"
+    end)
+    check("under half health it comes out twice", bursts == 2, bursts)
+
+    -- Leaps come in three kinds, the tongue shoots twice and attacks follow each other when it is low
+    local times = {}
+    for i, kind in ipairs({"quick", "plain", "high"}) do
+        place(-6)
+        stand(player, 4)
+        toad.leaps = 1
+        toad:crouch(player, kind)
+        times[i] = step(200, function() heal() stand(player, 4) return toad.state == "land" end) or 0
+        check("a " .. kind .. " leap lands on the floor", math.abs(toad:floorY() - floor) < 6, toad:floorY() - floor)
+    end
+    check("and takes its own time", times[1] + 15 < times[2] and times[2] + 10 < times[3], table.concat(times, " "))
+    place(-4)
+    stand(player, 3)
+    toad.lashes, toad.state, toad.clock = 1, "aim", 0.3
+    toad:aimAt(player)
+    local shots, last = 0, nil
+    step(60 * 5, function()
+        player.body:setPosition(altarX + 15 * TILE_SIZE, floor - 200)
+        if toad.state == "tongue" and last ~= "tongue" then shots = shots + 1 end
+        last = toad.state
+        return last == "stuck"
+    end)
+    check("a second tongue before it gets stuck", shots == 2 and last == "stuck", shots)
+    toad.chain, toad.hpBar.currentHP = 0, toad.hpBar.maxHP * 0.2
+    toad:rest()
+    local long, chained = toad.clock, toad.chain
+    toad:rest()
+    check("low it goes on without a rest", chained == 2 and toad.clock < 0.2 and long > toad.clock, chained)
+    toad.chain = 0
 
     -- A whole fight: every attack, it hurts, stays in its arena and out of the walls
     heal()
@@ -1654,25 +1767,35 @@ function Tests.toad()
         stand(player, math.sin(t * 0.5) * 14)
         seen[toad.state] = true
         local tx, ty = toad.body:getWorldCenter()
-        out = out or math.abs(tx - altarX) > TOAD_ARENA * TILE_SIZE or toad:floorY() > floor + TILE_SIZE + 4 or ty < (top + 6) * TILE_SIZE
-        return t > 60 and seen.leap and seen.spit and seen.tongue
+        out = out or math.abs(tx - altarX) > TOAD_ARENA * TILE_SIZE or (toad.state ~= "under" and toad:floorY() > floor + TILE_SIZE + 4) or ty < (top + 6) * TILE_SIZE
+        return t > 60 and seen.leap and seen.blow and seen.tongue and seen.gulp and seen.burst
     end)
-    check("it leaps, spits and uses its tongue", seen.leap and seen.spit and seen.tongue)
+    check("it leaps, blows bubbles and uses its tongue", seen.leap and seen.blow and seen.tongue)
+    check("it gulps and burrows", seen.gulp and seen.burst)
     check("its attacks hurt", hurtBy > 0, hurtBy)
     check("it stays in its hall", not out)
 
     -- A copy on a joined computer, and data that isnt one
     local real, copy = Toad:new(altarX, floor - 200), Toad:new(altarX, floor - 200)
     real.state, real.clock, real.side, real.tipX, real.tipY = "stuck", 1, -1, 50, 60
-    real.puddles, real.aimX, real.aimY, real.path = {{x = 10, y = 20, time = 3}}, 1, 0, {1, 2, 3, 4}
+    real.bubbles, real.aimX, real.aimY, real.path = {{x = 10, y = 20, vx = 100, vy = 0, time = 3}}, 1, 0, {1, 2, 3, 4}
     copy:applyNetState(real:netState())
     copy:remoteUpdate(0.1)
-    check("a copy shows its tongue and puddles", copy.tipX == 50 and copy.puddles[1].x == 10 and copy.path[4] == 4 and copy:frame() == real:frame())
-    copy:applyNetState({path = {1, "x"}, tip = 5, aim = {}, puddles = {{1}, "a"}})
-    check("broken data is left out", copy.path == nil and copy.tipX == nil and copy.aimX == nil and #copy.puddles == 0)
+    check("a copy shows its tongue and bubbles", copy.tipX == 50 and math.abs(copy.bubbles[1].x - 20) < 1 and copy.path[4] == 4 and copy:frame() == real:frame())
+    real.state, real.mound = "under", {x = 30, y = 40}
+    copy:applyNetState(real:netState())
+    copy:remoteUpdate(0.1)
+    check("a copy goes under and shows where", copy.mound.x == 30 and copy.through == "all")
+    for i, state in ipairs({"swell", "gulp", "sink", "under", "burst"}) do
+        copy.state = state
+        check("a copy draws its " .. state, pcall(copy.drawTells, copy) and pcall(copy.draw, copy))
+    end
+    copy:applyNetState({path = {1, "x"}, tip = 5, aim = {}, mound = {"a"}, bubbles = {{1}, "a"}})
+    check("broken data is left out", copy.path == nil and copy.mound == nil and copy.tipX == nil and copy.aimX == nil and #copy.bubbles == 0)
     real.body:destroy()
     copy.body:destroy()
 
+    toad:rest()      -- Nothing reaches it under the floor
     toad:damage(1e6, nil, nil, player)
     check("the hollow is cleared", Structures.isCleared(found.id))
     check("its core on a first win", Inventories.count(player.inventory, "VenomCore") == 1)
@@ -4595,7 +4718,7 @@ function Tests.sounds()
     for _, name in ipairs({"click", "open", "pickup", "craft", "levelUp", "learn", "place", "castBullet", "castLaser", "castArea",
         "castSelf", "castBlock", "castTrap", "laser", "hit", "hitFire", "hitFrost", "hitPoison", "hitLightning", "slam", "zap",
         "thunder", "steam", "jump", "block", "slimeHop", "bow", "swing", "bossWake", "bossCast", "gate", "rain",
-        "golemBreath", "stormGather", "phoenixScreech", "phoenixSwoop", "phoenixIce", "phoenixGale", "lordStep", "lordSwing", "lordHit", "unicornWhinny", "unicornScrape", "unicornHoof", "unicornGallop"}) do need(name) end
+        "golemBreath", "stormGather", "phoenixScreech", "phoenixSwoop", "phoenixIce", "phoenixGale", "toadLeap", "toadLand", "toadTongue", "toadBite", "toadFire", "toadPop", "toadGulp", "toadSink", "toadBurst", "lordStep", "lordSwing", "lordHit", "unicornWhinny", "unicornScrape", "unicornHoof", "unicornGallop"}) do need(name) end
     for name, class in pairs(BLOCK_REGISTRY) do need("break" .. tostring(class.sound)) end
     for name, class in pairs(ENTITY_REGISTRY) do
         if class.voice ~= nil then need(class.voice .. "Hurt") need(class.voice .. "Die") end
@@ -4625,7 +4748,7 @@ function Tests.sounds()
                     check(name .. " " .. key .. " sounds like it", heard[#heard] == value.castSound, heard[#heard])
                 end
             end
-            check(name .. " fires with a sound of its own", fires > 0)
+            check(name .. " fires with a sound of its own", fires > 0 or name == "MarshToad")       -- It casts nothing, its moves are in the list above
             boss:destroy()
         end
     end

@@ -242,11 +242,13 @@ It flies about {{PHOENIX_HEIGHT}} tiles over the floor of its hall, to one side 
 It leaves when you go more than {{PHOENIX_LEASH}} tiles from its altar.
 `,
         MarshToad: `
-It only moves by leaping, and pushes barely move it.
-- **Leap:** crouches for {{MarshToad.LEAP_TELL}} seconds while a shadow shows where it will land, a little ahead of you. Being hit by it deals {{TOAD_LEAP_DAMAGE}} damage. The landing deals {{TOAD_SHOCK_DAMAGE}} to anyone on the floor within {{tiles TOAD_SHOCK_RANGE}} tiles, so be in the air when it lands. It leaps twice in a row, and three times below half health.
+It moves by leaping and under the mud, and pushes barely move it. Often a second attack follows the first without a rest, always under half health, and under a quarter two more follow. Its rests get shorter too.
+- **Leap:** crouches for {{MarshToad.LEAP_TELL}} seconds while a shadow shows where it will land, a little ahead of you. Being hit by it deals {{TOAD_LEAP_DAMAGE}} damage. The landing deals {{TOAD_SHOCK_DAMAGE}} to anyone on the floor within {{tiles TOAD_SHOCK_RANGE}} tiles, so be in the air when it lands. Some leaps are low and quick, others high and slow, so watch the toad and not the clock. It leaps twice in a row, and three times below half health.
 - **Tongue:** when you are within {{tiles TOAD_TONGUE_RANGE}} tiles. A line follows you for {{MarshToad.TONGUE_TELL}} seconds and stops {{MarshToad.TONGUE_LOCK}} seconds before the tongue comes. If it catches you, it deals {{TOAD_TONGUE_DAMAGE}} damage, pulls you in and bites for {{TOAD_BITE_DAMAGE}}. Get away from its mouth before the bite.
-- **Stuck:** a tongue that hits a block or misses stays stuck for {{TOAD_STUCK_TIME}} seconds. The toad cannot move, and hits deal {{TOAD_STUCK_HURT}} times as much.
-- **Spit:** a cast circle, then three globs in arcs. Each leaves a puddle that poisons whoever stands in it, for {{TOAD_PUDDLE_TIME}} seconds.
+- **Stuck:** a tongue that hits a block or misses stays stuck for {{TOAD_STUCK_TIME}} seconds. The toad cannot move, and hits deal {{TOAD_STUCK_HURT}} times as much. Below half health it shoots a second time before it gets stuck.
+- **Bubbles:** it blows three of them, five below half health. They drift after you for {{TOAD_BUBBLE_TIME}} seconds, slower than you walk, and deal {{TOAD_BUBBLE_DAMAGE}} damage and poison when they touch you. Any spell pops them.
+- **Gulp:** it fills up for {{MarshToad.GULP_TELL}} seconds, then sucks in air for {{MarshToad.GULP_TIME}} seconds. Everyone in front of it is pulled to its mouth, which deals {{TOAD_GULP_DAMAGE}} damage. You walk faster than it pulls, so walk away, or get behind it.
+- **Burrow:** it sinks into the mud, where nothing hurts it. Bubbles follow you, stop for {{MarshToad.UNDER_LOCK}} seconds, and then it bursts out there for {{TOAD_BURST_DAMAGE}} damage. Walk off the bubbles once they stop. Below half health it does this twice in a row.
 
 It leaves when you go more than {{TOAD_LEASH}} tiles from its altar.
 `,
@@ -287,7 +289,7 @@ It leaves when you go more than {{TOAD_LEASH}} tiles from its altar.
         "creature:MagmaGolem": "Slow and hard. Its crust stops most of a hit until it cracks after an attack. Frost keeps the cracks open longer.",
         "creature:StormElemental": "Has no lair. You build its altar under the open sky and wait for a thunderstorm: a lightning rod with an arcanite stone on each side of its foot, and one under the rod and under each of those.",
         "creature:IcePhoenix": "Flies and dives. When its health runs out it falls as an egg. Break the egg in time, or it hatches again.",
-        "creature:MarshToad": "Moves only by leaping. When its tongue misses it gets stuck, and takes more damage until it is free.",
+        "creature:MarshToad": "Leaps, and comes up from under the mud. When its tongue misses it gets stuck, and takes more damage until it is free.",
         "place:RuinedCamp": "The most common place on the surface: what is left of a house, a lookout or a tower, with three guards and a chest.",
         "place:SlimePit": "A pocket in the caves full of slimes, with a vein of ore and the chest of someone who dug too far.",
         "place:MageTower": "A tower with a mage on every floor. The glyph wall at the top teaches each reader one rune they do not know.",

@@ -19,7 +19,8 @@ local LEVELS = {
     hit = 0.45, hitFire = 0.55, hitFrost = 0.55, hitPoison = 0.5, hitLightning = 0.5, zap = 0.5, steam = 0.6,
     castBullet = 0.4, castLaser = 0.5, castArea = 0.6, enemyHurt = 0.45, slimeHurt = 0.45, boneHurt = 0.45,
     golemTell = 0.9, golemFire = 0.8, golemBreath = 0.8, stormTell = 0.6, stormFire = 0.6, stormGather = 0.7, phoenixTell = 0.5,
-    phoenixFire = 0.5, phoenixScreech = 0.6, phoenixSwoop = 0.7, phoenixIce = 0.6, phoenixGale = 0.8, toadTell = 0.8, toadFire = 0.7, lordTell = 0.7, lordStep = 0.5, lordSwing = 0.7, lordHit = 1,
+    phoenixFire = 0.5, phoenixScreech = 0.6, phoenixSwoop = 0.7, phoenixIce = 0.6, phoenixGale = 0.8, toadTell = 0.8, toadFire = 0.7, toadLeap = 0.6, toadLand = 0.9, toadTongue = 0.7, toadBite = 0.8, toadPop = 0.5,
+    toadGulp = 0.8, toadSink = 0.7, toadBurst = 1, lordTell = 0.7, lordStep = 0.5, lordSwing = 0.7, lordHit = 1,
     lordFire = 0.9, unicornSnort = 0.7, unicornWhinny = 0.7, unicornScrape = 0.75, unicornHoof = 0.25, unicornGallop = 0.6, unicornFire = 0.6,
     unicornStomp = 1, slimeHop = 0.25, bow = 0.5, rain = 0.35, laser = 0.3, breakDirt = 0.7, breakWood = 0.7,
 }
