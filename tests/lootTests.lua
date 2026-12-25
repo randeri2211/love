@@ -5960,7 +5960,7 @@ function Tests.boundHelper()
 
     -- Its stone: saved with its owner and area, and only the owner uses it
     local data = stone:saveData()
-    local again = map:newBlock("BindingStone", stone.mx, stone.my)
+    local again = map:newBlock("IronBindingStone", stone.mx, stone.my)
     again:load(data)
     check("a stone keeps its owner and area", again.boundTo == player.name and again.radius == stone.radius and stone:hasOwnState())
     -- A joined player's screen: the area goes to the host, whose it is never does
@@ -5972,7 +5972,7 @@ function Tests.boundHelper()
     check("a joined player sets its area", ScreenSync.take(player, {own = own, base = own,
         block = {x = stone.mx, y = stone.my, base = base, contents = wanted}}) and stone.radius == 8 and stone.boundTo == player.name)
     stone:setRadius(99)
-    check("its area has a limit", stone.radius == HELPER_MAX_RADIUS)
+    check("its area has a limit", stone.radius == stone.info.range)
     check("others cant pick it up", not stone:mayUse({name = "Somebody"}) and stone:mayUse(player))
 
     -- A joined computer: a copy apart from the enemies
@@ -5998,6 +5998,67 @@ function Tests.boundHelper()
     check("it goes with its stone", #map.helpers.list == 0 and helper.body:isDestroyed() and next(map.watchers) == nil)
     currentWorld, game_state = world, state
     initVars()
+end
+
+
+function Tests.bindingStones()
+    -- A stone of every metal(see STONES in blocks/bindingStone): each better at what a helper can do, never at how strong it is
+    local HelperTest = require "tools.helperTest"
+    local ScreenSync = require "network.screenSync"
+    local Orders = require "items.orders"
+    local Inventories = require "items.inventories"
+    local Players = require "entities.players"
+    local world, state = currentWorld, game_state
+    local old = HelperTest.start(true)[1]
+    local player = Players.localPlayer
+    local names = {"CopperBindingStone", "IronBindingStone", "ArcaniteBindingStone"}
+    local forge, before = 0, nil
+    for i, name in ipairs(names) do
+        local info, recipe = BLOCK_REGISTRY[name].info, ITEM_REGISTRY[name].recipes[1]
+        local from = false
+        for j, input in ipairs(recipe.inputs) do
+            check(name .. " takes a real " .. input.item, ITEM_REGISTRY[input.item] ~= nil)
+            from = from or input.item == names[i - 1]
+            if i == 1 then check("the first is made before iron", not input.item:find("Iron")) end
+        end
+        check(name .. " is made from the one before, at a better forge", (i == 1 or from) and recipe.tier > forge, recipe.tier)
+        check(name .. " does more than it", before == nil or info.range > before.range and info.orders > before.orders and info.carry > before.carry)
+        check(name .. " says what it does", #ITEM_REGISTRY[name].tooltipLines() == 3)
+        forge, before = recipe.tier, info
+
+        -- In the world, and a joined player's screen asks for more than it can
+        local stone = map:newBlock(name, old.mx, old.my)
+        map:set(old.mx, old.my, stone)
+        stone:placed(player)
+        check("a new " .. name .. " saves only its owner", stone.radius <= info.range and #stone.carried.slots == info.carry)
+        player.body:setPosition(stone.x + 2 * TILE_SIZE, stone.y)
+        local own, base, wanted = ScreenSync.ownOf(player), ScreenSync.contentsOf(stone), ScreenSync.contentsOf(stone)
+        wanted.radius, wanted.orders = 99, {}
+        for j = 1, 9 do wanted.orders[j] = {make = Orders.all()[j].key} end
+        wanted.points = {{dx = info.range, dy = 0}, {dx = info.range + 1, dy = 0}}
+        ScreenSync.take(player, {own = own, base = own, block = {x = stone.mx, y = stone.my, base = base, contents = wanted}})
+        check("a joined player gets no more out of it", stone.radius == info.range and #stone.orders == info.orders and #stone.points == 1,
+            stone.radius .. " " .. #stone.orders .. " " .. #stone.points)
+        local again = map:newBlock(name, stone.mx, stone.my)
+        again:load(stone:saveData())
+        check("it is saved with all of it", again.radius == info.range and #again.orders == info.orders and #again.points == 1
+            and #again.carried.slots == info.carry and again.boundTo == player.name)
+        for j = 1, 3 do stone:teach("Guard " .. j, require("magic.spell"):new("Bullet", {"Damage"})) end
+        check("it knows one spell", #stone.spells == 1)
+    end
+
+    -- The biggest area is learned in time, a little each step
+    local stone = map:peek(old.mx, old.my)
+    local seconds, most, steps = 0, 0, 0
+    while stone.survey == nil and steps < 6000 do
+        local t = love.timer.getTime()
+        stone:plan(1 / 60)
+        t = love.timer.getTime() - t
+        seconds, most, steps = seconds + t, math.max(most, t), steps + 1
+    end
+    print(string.format("  widest area: learned in %.1f s, %.2f ms a step, at most %.2f ms", steps / 60, seconds / steps * 1000, most * 1000))
+    check("the widest area is learned in under 20 s", stone.survey ~= nil and steps < 1200, steps / 60)
+    currentWorld, game_state = world, state
 end
 
 
@@ -6100,7 +6161,7 @@ function Tests.helperOrders()
     -- It falls with its hands full, and the stone is saved like that
     stone.orders = {Orders.new(chest)}
     step(120, function() return Inventories.count(stone.carried, "OakWood") > 0 end)
-    local again = map:newBlock("BindingStone", stone.mx, stone.my)
+    local again = map:newBlock("IronBindingStone", stone.mx, stone.my)
     again:load(stone:saveData())
     check("orders and what it carries are saved", Orders.same(again.orders[1], stone.orders[1])
         and Inventories.count(again.carried, "OakWood") == Inventories.count(stone.carried, "OakWood") and stone:hasOwnState())
@@ -6399,7 +6460,7 @@ function Tests.guardHelper()
     check("trinkets dont fit", not stone:canWear("chest", {item = "Torch", count = 1}))
 
     -- Saved, and changed from a joined computer
-    local again = BLOCK_REGISTRY.BindingStone:new(0, 0, TILE_SIZE, TILE_SIZE)
+    local again = BLOCK_REGISTRY.IronBindingStone:new(0, 0, TILE_SIZE, TILE_SIZE)
     again:load(stone:saveData())
     check("saved with what it was given", #again.spells == 1 and again.spells[1].name == "Damage bullet" and again.equipment.chest
         and ScreenSync.same(ScreenSync.contentsOf(again), ScreenSync.contentsOf(stone)))
@@ -6838,7 +6899,7 @@ function Tests.helperJobs()
     local Inventories = require "items.inventories"
     local Simulation = require "world_utils.simulation"
     local Levels = require "components.stats.levels"
-    local BindingStone = BLOCK_REGISTRY.BindingStone
+    local BindingStone = BLOCK_REGISTRY.IronBindingStone
     local world, state = currentWorld, game_state
     local most = HELPER_SPELLS
     HELPER_SPELLS = 3       -- One of each here, so every job can go first(a spell with several runes unlocks as many)
@@ -6914,10 +6975,10 @@ function Tests.helperJobs()
     check("the first stays first", names(stone) == "guard craft harvest grow")
     stone:turn("harvest", false)
     check("one turned off isnt done", not stone:does("harvest") and stone:can("harvest") and stone:rank("harvest") == math.huge)
-    local again = map:newBlock("BindingStone", stone.mx, stone.my)
+    local again = map:newBlock("IronBindingStone", stone.mx, stone.my)
     again:load(stone:saveData())
     check("the order is saved", names(again) == "guard craft harvest- grow", names(again))
-    local other = map:newBlock("BindingStone", stone.mx, stone.my)
+    local other = map:newBlock("IronBindingStone", stone.mx, stone.my)
     check("one without changes saves nothing", not other:hasOwnState())
     other:raise("craft")
     check("one with only a new order does", other:hasOwnState())
@@ -7222,7 +7283,7 @@ function Tests.helperUpkeep()
     check("the first helper comes", step(5, function() return first.helper ~= nil end) ~= nil)
     step(1.5)
     check("and is free", first.free and not first.resting)
-    local second = map:newBlock("BindingStone", first.mx + 17, first.my)
+    local second = map:newBlock("IronBindingStone", first.mx + 17, first.my)
     second:placed(Players.localPlayer)
     map:set(second.mx, second.my, second)
     step(3)
@@ -7249,7 +7310,7 @@ function Tests.helperUpkeep()
     check("and keeps what it carried", second.carried.slots[1] and second.carried.slots[1].count == 3)
 
     -- Who is free is saved, and passes on when that stone is gone
-    local again = map:newBlock("BindingStone", first.mx, first.my)
+    local again = map:newBlock("IronBindingStone", first.mx, first.my)
     again:load(first:saveData())
     check("the free one stays the free one", again.free and not again.resting)
     first:release()
@@ -7499,7 +7560,7 @@ function Tests.helperPatrol()
     step(3)
 
     -- Setting them
-    check("a new stone has no points and saves nothing", #stone.points == 0 and not map:newBlock("BindingStone", stone.mx, stone.my):hasOwnState())
+    check("a new stone has no points and saves nothing", #stone.points == 0 and not map:newBlock("IronBindingStone", stone.mx, stone.my):hasOwnState())
     check("a click puts a point on the floor under it", stone:mark(cx - 8, cy - 3) == true and #stone.points == 1
         and stone.points[1].dx == -8 and stone.points[1].dy > -3, #stone.points)
     check("a click on it takes it away", stone:mark(cx - 8, cy - 3) == true and #stone.points == 0)
@@ -7545,7 +7606,7 @@ function Tests.helperPatrol()
 
     -- One it cant get to is passed and told
     stone:mark(cx - 6, cy - 3)
-    table.insert(stone.points, 2, {dx = 0, dy = -HELPER_MAX_RADIUS})
+    table.insert(stone.points, 2, {dx = 0, dy = -stone.info.range})
     step(1)
     local lost = stone.helper:lostPoints()
     check("a point without a way is known", #lost == 1 and lost[1] == 2, table.concat(lost, " "))
@@ -7554,14 +7615,14 @@ function Tests.helperPatrol()
     copy:applyNetState(stone.helper:netState())
     check("a copy knows it too", #copy.pointsLost == 1 and copy.pointsLost[1] == 2)
     copy:destroy()
-    stone.points = {{dx = 0, dy = -HELPER_MAX_RADIUS}}
+    stone.points = {{dx = 0, dy = -stone.info.range}}
     local arrivals = stone.helper.arrivals
     step(20)
     check("with no point it can get to it walks around", stone.helper.arrivals > arrivals)
 
     -- Saved, and sent by a joined player's screen
     stone.points = {{dx = 3, dy = 0}, {dx = -4, dy = 1}}
-    local again = map:newBlock("BindingStone", stone.mx, stone.my)
+    local again = map:newBlock("IronBindingStone", stone.mx, stone.my)
     again:load(stone:saveData())
     check("they are saved", #again.points == 2 and again.points[2].dx == -4 and again:hasOwnState())
     local contents = ScreenSync.contentsOf(stone)
@@ -7629,7 +7690,7 @@ function Tests.farmHelper()
         check(form .. " farm spells arent for fighting", not Helper.fights(spell))
         stone:teach("Harvest", spell)
         stone.harvestTo = {x = goods.mx, y = goods.my}
-        local again = map:newBlock("BindingStone", stone.mx, stone.my)
+        local again = map:newBlock("IronBindingStone", stone.mx, stone.my)
         again:load(stone:saveData())
         check("where the harvest goes is saved", again.harvestTo.x == goods.mx and again:farms("harvest") and not again:farms("grow"))
         step(1)

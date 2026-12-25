@@ -31,10 +31,10 @@ HelperTest.BASE = {
     "...#####wwwBmmm####pppF.......",
     "########ddd#ddd####ddd##L#####",
 }
-local LEGEND = {["#"] = "StoneBricks", ["-"] = "Platform", L = "Lift", B = "BindingStone", t = "Torch",
+local LEGEND = {["#"] = "StoneBricks", ["-"] = "Platform", L = "Lift", B = "IronBindingStone", t = "Torch",
     C = "WoodenChest", O = "WoodenChest", W = "WoodworkingStation", F = "Forge",
     d = "Dirt", w = "WheatCrop", m = "ManarootCrop", p = "PepperCrop"}
-local ITEMS = {{"Platform", 50}, {"Lift", 10}, {"StoneBricks", 100}, {"BindingStone", 3}, {"Torch", 20},
+local ITEMS = {{"Platform", 50}, {"Lift", 10}, {"StoneBricks", 100}, {"CopperBindingStone", 1}, {"IronBindingStone", 1}, {"ArcaniteBindingStone", 1}, {"Torch", 20},
     {"IronHelmet", 1}, {"IronChestplate", 1}, {"IronLeggings", 1}, {"IronBoots", 1}, {"ManaBattery", 2}, {"ManaConduit", 10},
     {"WheatSeeds", 10}, {"ManarootSeeds", 10}, {"PepperSeeds", 10}, {"Acorn", 5}, {"PineCone", 5}, {"WillowCutting", 5}, {"CookingPot", 1}, {"Bread", 2}, {"ManaStew", 2}, {"SpicyStew", 2}}
 local STORED = {{"IronOre", 40}, {"CopperOre", 40}, {"OakWood", 150}, {"Stone", 100}, {"ArcaneDust", 20}}   -- In the first chest
@@ -119,7 +119,7 @@ function HelperTest.start(calm)
         return stones
     end
     local sx = left + SECOND + map.center.x + 1
-    local second = map:newBlock("BindingStone", sx, my)
+    local second = map:newBlock("IronBindingStone", sx, my)
     second.boundTo = player.name or false
     map:set(sx, my, second)
     stones[1].free = true

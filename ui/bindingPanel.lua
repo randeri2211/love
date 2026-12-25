@@ -34,6 +34,7 @@ local STAGE_H = 210         -- The spell's circle
 local TEACH_ROW = 26        -- A spell to teach
 local GEAR_ROW = 54
 local ORDER_W, ORDER_H = 490, 126
+local ORDERS_SHOWN = 4      -- At once, more are scrolled to
 local NEW_X = 520           -- What can be ordered, right of the orders
 local CELL, ICON, COLUMNS = 46, 32, 7
 local SCROLL_STEP = 46
@@ -51,6 +52,7 @@ function BindingPanel:new(screen)
     panel.page = "helper"   -- or "gear" or "orders"
     panel.teaching = false  -- The spells to teach are listed
     panel.scroll = 0        -- Of the list under the mouse: the spells to teach, or what can be ordered
+    panel.ordersFrom = 0    -- The orders scrolled past
     panel.hovered = nil     -- The stack under the mouse, for its tooltip
     panel.marking = false   -- Its points are being set by clicks in the world(see mark)
     panel.category = nil    -- Of the list of things to order
@@ -85,7 +87,11 @@ end
 
 
 function BindingPanel:wheel(dy)
-    -- The lists scroll wherever the mouse is on the page
+    -- The lists scroll wherever the mouse is on the page, the orders when it is over them
+    if self.page == "orders" and (self.sheet.mx or 0) < NEW_X - 10 then
+        self.ordersFrom = self.ordersFrom - (dy > 0 and 1 or -1)
+        return true
+    end
     if self.page == "orders" or self.teaching then
         self.scroll = self.scroll - dy * SCROLL_STEP
         return true
@@ -286,9 +292,12 @@ function BindingPanel:ordersPage(stone, w, h)
     local states = helper ~= nil and helper.orderStates or {}
     local top = sheet:heading("Orders, the first one goes first", 0, TOP, ORDER_W)
     local remove, up = nil, nil
-    for i, order in ipairs(stone.orders) do
+    self.ordersFrom = math.max(0, math.min(self.ordersFrom, #stone.orders - ORDERS_SHOWN))
+    sheet:scrollbar(self.ordersFrom * ORDER_H, #stone.orders * ORDER_H, ORDER_W + 10, top, ORDERS_SHOWN * ORDER_H - 8)
+    for i = self.ordersFrom + 1, math.min(#stone.orders, self.ordersFrom + ORDERS_SHOWN) do
+        local order = stone.orders[i]
         local make = Orders.find(order.make)
-        local y = top + (i - 1) * ORDER_H
+        local y = top + (i - 1 - self.ordersFrom) * ORDER_H
         love.graphics.setColor(1, 1, 1, 1)
         Items.drawIcon(make.output, 0, y, ICON)
         sheet:text(sheet:fit(Items.displayName(make.output) .. (make.count > 1 and " x" .. make.count or ""), 370), 42, y + 6, TITLE_COLOR)
@@ -428,7 +437,7 @@ function BindingPanel:addOrder(stone, x, w, h)
     self.category = categories[at]
     y = y + 34
 
-    local full = #stone.orders >= HELPER_ORDERS
+    local full = #stone.orders >= stone.info.orders
     local viewH = h - y - Sheet.LINE * 3 - 8
     local makes = inCategory[self.category]
     self.scroll = math.max(0, math.min(self.scroll, math.ceil(#makes / COLUMNS) * CELL - viewH))
@@ -455,9 +464,10 @@ function BindingPanel:addOrder(stone, x, w, h)
         sheet:wrapped("From " .. inputsOf(hovered), x, y + Sheet.LINE, w, HINT_COLOR)
         if Slab.IsMouseClicked(1) and not full then
             table.insert(stone.orders, Orders.new(hovered))
+            self.ordersFrom = #stone.orders     -- Down to the new one
         end
     else
-        sheet:wrapped(full and "It remembers " .. HELPER_ORDERS .. " orders, take one away first" or "Click one to order it", x, y, w, HINT_COLOR)
+        sheet:wrapped(full and "It remembers " .. stone.info.orders .. " orders, take one away first" or "Click one to order it", x, y, w, HINT_COLOR)
     end
 end
 
@@ -491,7 +501,7 @@ function BindingPanel:patrol(stone, x, w)
         self.marking, self.hint = true, nil
     end
     y = sheet:heading("Area", x, y + 50, w)
-    local step = sheet:pick(stone.radius .. " tiles away", x, y, w)
+    local step = sheet:pick(stone.radius .. " of " .. stone.info.range .. " tiles", x, y, w)
     if step ~= 0 then
         stone:setRadius(stone.radius + step * 2)
     end
@@ -582,7 +592,7 @@ end
 
 function BindingPanel:update(x, y, windowW, windowH, stone)
     Slab.BeginWindow("BindingStone", {
-        Title = "Binding Stone", X = x, Y = y, W = windowW, H = windowH,
+        Title = Items.displayName(stone.name), X = x, Y = y, W = windowW, H = windowH,
         AllowMove = false, AllowResize = false, AutoSizeWindow = false, ShowMinimize = false, NoSavedSettings = true,
     })
         local sheet = self.sheet

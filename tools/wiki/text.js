@@ -85,10 +85,12 @@ Plant an [[Acorn]], a [[PineCone]] or a [[WillowCutting]] and it becomes a real 
 Cook at a [[CookingPot]]. Put a meal in your hotbar, select it and press the right mouse button. It heals you over {{MEAL_HEAL_TIME}} seconds and its bonus lasts for minutes. Only one works at a time, and you stay full for {{MEAL_FULL}} seconds.
 
 ## Keeping helpers
-Your first helper is free. Every other one takes 1 mana a second from your mana network, so put its [[BindingStone]] near a [[ManaBattery]]. Without mana the stone calls its helper back until there is some again. It keeps its gear and what it carried.
+Your first helper is free. Every other one takes 1 mana a second from your mana network, so put its Binding Stone near a [[ManaBattery]]. Without mana the stone calls its helper back until there is some again. It keeps its gear and what it carried.
+
+Start with a [[CopperBindingStone]]. An [[IronBindingStone]] and an [[ArcaniteBindingStone]] let the helper go further, take more crafting orders and carry more. They don't make it stronger: your level, its gear and its spell do that. The stone forgets its settings when you pick it up.
 
 ## A helper in the field
-Teach a [[BindingStone]]'s helper a spell with Grow or Harvest, and it looks after the crops and trees in its area. With Harvest it cuts wild trees there too. Choose the chest for its harvest in the stone's screen.
+Teach a Binding Stone's helper a spell with Grow or Harvest, and it looks after the crops and trees in its area. With Harvest it cuts wild trees there too. Choose the chest for its harvest in the stone's screen.
 
 The screen also lists its jobs: Guard, Harvest, Grow and Craft. Move the most important one to the top and turn off what you don't want. With another job above Guard, it only fights when that work is done or when something hurts it.
 

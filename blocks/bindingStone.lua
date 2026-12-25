@@ -22,13 +22,28 @@ local Orders = require "items.orders"
 -- points are the places its helper walks between when it has nothing to do, in order and then from the first again:
 -- {dx, dy} each, tiles from the stone. One is a post it stands at, without any it walks wherever it likes
 -- orders are what it makes(see items/orders and entities/helperWork), carried is what it has in its hands
+-- There is one of every metal(see STONES): a better one lets its helper go further, remember more orders and carry more.
+-- How strong the helper is comes from its owner's level, its gear and its spell, never from the stone
 local BindingStone = Block:new()
 Block.asBackground(BindingStone)
-BindingStone.recipes = {{station = "Forge", tier = 3, category = "Magic", inputs = {{item = "Stone", count = 10},
-    {item = "IronBar", count = 4}, {item = "ArcaneDust", count = 4}}}}
 BindingStone.netVolatile = {boundTo = true, level = true, carried = true, free = true, resting = true}   -- A screen never changes these(see network/screenSync)
 BindingStone.netLive = {"level", "free", "resting"}      -- What the host tells everyone as it changes(see network/liveSync)
 BindingStone.panel = "ui.bindingPanel"      -- What interacting opens(see CharacterScreen:blockPanel)
+
+-- Stones by block name: how many tiles each way their helper may go, the orders they remember, the stacks it carries, how
+-- sturdy they are, and a light for the ones that glow
+-- recipes: each one is the stone before it bound in metal, like chests
+local STONES = {
+    {name = "CopperBindingStone", tile = "copperBindingStone", range = 10, orders = 2, carry = 6, hp = 15,
+        recipes = {{station = "Forge", tier = 2, category = "Magic",
+            inputs = {{item = "Stone", count = 10}, {item = "CopperBar", count = 4}, {item = "ArcaneDust", count = 2}}}}},
+    {name = "IronBindingStone", tile = "ironBindingStone", range = 24, orders = 4, carry = 12, hp = 25,
+        recipes = {{station = "Forge", tier = 3, category = "Magic",
+            inputs = {{item = "CopperBindingStone", count = 1}, {item = "IronBar", count = 4}, {item = "ArcaneDust", count = 2}}}}},
+    {name = "ArcaniteBindingStone", tile = "arcaniteBindingStone", range = 32, orders = 6, carry = 20, hp = 35, light = {0.12, 0.3, 0.4},
+        recipes = {{station = "Forge", tier = 5, category = "Magic",
+            inputs = {{item = "IronBindingStone", count = 1}, {item = "ArcaniteBar", count = 4}, {item = "ArcaneDust", count = 4}}}}},
+}
 
 local FALL = 6          -- Tiles under a click the ground for a point is looked for
 local FREE_WAIT = 1     -- Seconds a stone waits for the owner's free one to load before it becomes that itself
@@ -43,10 +58,10 @@ function BindingStone:new(x, y, width, height)
         return block
     end
 
-    block.name = "BindingStone"
-    block.tile = "bindingStone"
-    block.hpBar = HPBar(25, 25, 0)
-    block.radius = HELPER_RADIUS
+    block.name = self.info.name
+    block.tile = self.info.tile
+    block.hpBar = HPBar(self.info.hp, self.info.hp, 0)
+    block.radius = math.min(HELPER_RADIUS, self.info.range)
     block.boundTo = false       -- The name of the player it belongs to
     block.level = 1             -- Its helper's, from its owner's when they were last here
     block.free = false          -- Its owner's first helper, without upkeep
@@ -57,7 +72,7 @@ function BindingStone:new(x, y, width, height)
     block.points = {}
     block.orders = {}
     block.harvestTo = false     -- The chest its harvest goes to, {x, y}, false for any
-    block.carried = Inventory(HELPER_CARRY)
+    block.carried = Inventory(self.info.carry)
 
     return block
 end
@@ -568,12 +583,12 @@ function BindingStone:tooltip()
 end
 
 
-local function savedPoints(data)
+local function savedPoints(data, range)
     -- Its points as plain data, broken ones left out
     local points = {}
     for i, point in ipairs(type(data) == "table" and data or {}) do
         local dx, dy = type(point) == "table" and tonumber(point.dx), type(point) == "table" and tonumber(point.dy)
-        if dx and dy and math.abs(dx) <= HELPER_MAX_RADIUS and math.abs(dy) <= HELPER_MAX_RADIUS and #points < HELPER_POINTS then
+        if dx and dy and math.abs(dx) <= range and math.abs(dy) <= range and #points < HELPER_POINTS then
             table.insert(points, {dx = math.floor(dx), dy = math.floor(dy)})
         end
     end
@@ -593,7 +608,7 @@ end
 
 
 function BindingStone:hasOwnState()
-    return Block.hasOwnState(self) or self.boundTo ~= false or self.radius ~= HELPER_RADIUS
+    return Block.hasOwnState(self) or self.boundTo ~= false or self.radius ~= math.min(HELPER_RADIUS, self.info.range)
         or #self.spells > 0 or #self.points > 0 or #self.orders > 0 or self.harvestTo ~= false or ownJobs(self.jobs) or self:hasContents() or not Inventories.isEmpty(self.carried)
 end
 
@@ -607,7 +622,7 @@ function BindingStone:saveData()
     return {
         name = self.name, x = self.x, y = self.y, width = self.width, height = self.height,
         hpBar = {currentHP = self.hpBar.currentHP, maxHP = self.hpBar.maxHP, regen = 0},
-        radius = self.radius, boundTo = self.boundTo, level = self.level, free = self.free, resting = self.resting, points = savedPoints(self.points),
+        radius = self.radius, boundTo = self.boundTo, level = self.level, free = self.free, resting = self.resting, points = savedPoints(self.points, self.info.range),
         spells = spells, equipment = Equipments.toData(self.equipment), orders = Orders.toData(self.orders),
         harvestTo = self.harvestTo, jobs = BindingStone.newJobs(self.jobs),
         carried = Inventories.toData(self.carried),
@@ -623,12 +638,12 @@ function BindingStone:load(data)
     self.free, self.resting = data.free == true, data.resting == true
     self.level = math.max(1, math.min(MAX_LEVEL, math.floor(tonumber(data.level) or 1)))
     self.equipment = Equipments.fromData(type(data.equipment) == "table" and data.equipment or {})
-    self.orders = Orders.fromData(data.orders)
+    self.orders = Orders.fromData(data.orders, self.info.orders)
     self.jobs = BindingStone.newJobs(data.jobs)
-    self.points = savedPoints(data.points)
+    self.points = savedPoints(data.points, self.info.range)
     local to = type(data.harvestTo) == "table" and data.harvestTo or {}
     self.harvestTo = tonumber(to.x) and tonumber(to.y) and {x = tonumber(to.x), y = tonumber(to.y)} or false
-    self.carried = Inventories.fromData(data.carried, HELPER_CARRY)
+    self.carried = Inventories.fromData(data.carried, self.info.carry)
     self.spells = {}
     for i, entry in ipairs(type(data.spells) == "table" and data.spells or {}) do
         if i <= HELPER_SPELLS and type(entry) == "table" and type(entry.spell) == "table" then
@@ -643,7 +658,7 @@ end
 
 
 function BindingStone:setRadius(radius)
-    radius = math.max(HELPER_MIN_RADIUS, math.min(HELPER_MAX_RADIUS, radius))
+    radius = math.max(HELPER_MIN_RADIUS, math.min(self.info.range, radius))
     if radius ~= self.radius then
         self.radius = radius
         self.stale = self.finder ~= nil and 0 or self.stale
@@ -651,6 +666,17 @@ function BindingStone:setRadius(radius)
 end
 
 
-registerBlock("BindingStone", BindingStone)
+-- One block class per stone, they only differ in their info table
+for i, info in ipairs(STONES) do
+    local class = BindingStone:new()
+    class.info = info
+    class.recipes = info.recipes
+    class.light = info.light
+    class.tooltipLines = function()
+        return {{text = "Its helper goes " .. info.range .. " tiles away,"}, {text = "takes " .. info.orders .. " crafting orders"},
+            {text = "and carries " .. info.carry .. " stacks"}}
+    end
+    registerBlock(info.name, class)
+end
 
 return BindingStone

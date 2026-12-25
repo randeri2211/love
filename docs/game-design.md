@@ -1271,9 +1271,18 @@ their runes unlock jobs (Damage guards, Grow tends crops, Harvest gathers them),
 flying guard could hover over enemies and kill anything safely.
 
 Built so far:
-- **Binding Stone** (`blocks/bindingStone`): makes its helper and holds its area, `HELPER_RADIUS` tiles each way, set in its screen.
-  Only the player who placed it uses it. Forge tier 3: 10 stone, 4 iron bars, 4 arcane dust. It isnt picked up or broken while its
+- **Binding Stone** (`blocks/bindingStone`): makes its helper and holds its area, `HELPER_RADIUS` tiles each way at first, set in its screen.
+  Only the player who placed it uses it. It isnt picked up or broken while its
   helper wears gear.
+- **Stones** (`STONES` in `blocks/bindingStone`): each is made from the one before, like chests. A better one lets its helper do more,
+  how strong the helper is comes only from its owner's level, its gear and its spell. Every one knows one spell and costs the same
+  upkeep. The copper one is there so something can guard a base before iron.
+
+  | Stone | Area | Orders | Carries | Made from |
+  |---|---|---|---|---|
+  | Copper | 10 tiles | 2 | 6 stacks | Forge tier 2: 10 stone, 4 copper bars, 2 arcane dust |
+  | Iron | 24 tiles | 4 | 12 stacks | Forge tier 3: a copper one, 4 iron bars, 2 arcane dust |
+  | Arcanite | 32 tiles | 6 | 20 stacks | Forge tier 5: an iron one, 4 arcanite bars, 4 arcane dust |
 - **Guard**: a helper taught a spell with the Damage rune(also in a triggered circle) guards its area. In the stone's screen the
   owner copies a spell from their spellbook, within the helper's own complexity limit, and gives it armor and
   a wand or off hand item. A helper knows one spell(`HELPER_SPELLS`), so what it does is a choice: a guard, a farmer and so on,
@@ -1308,7 +1317,7 @@ Built so far:
   - It leaves them for a job or for any enemy in its area, and then goes on to the point it was on its way to.
   - A point it cant get to is passed, and red in the world and in the stone's screen. They are kept as tiles from the stone.
 - **Crafting orders** (`items/orders`, `entities/helperWork`): every helper makes things, no rune needed. The stone's Crafting page takes
-  up to `HELPER_ORDERS` orders: what to make, from which chest and into which(or any in the area), and how many to keep there(or as
+  as many orders as its stone remembers: what to make, from which chest and into which(or any in the area), and how many to keep there(or as
   long as the ingredients last). The first order that can be done goes first, guarding goes before crafting.
   - Every item is a real one: it walks to the chest, takes the ingredients(up to `HELPER_BATCH` times the recipe), makes them at the
     station in `HELPER_CRAFT_TIME` seconds each and brings them away. Chests and stations have to be in its area and on its ways.

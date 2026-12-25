@@ -68,11 +68,11 @@ local function cell(value)
 end
 
 
-function Orders.fromData(data)
-    -- Saved orders, or a joined player's: the ones that still make sense
+function Orders.fromData(data, most)
+    -- Saved orders, or a joined player's: the ones that still make sense, no more than its stone remembers
     local orders = {}
     for i, order in ipairs(type(data) == "table" and data or {}) do
-        if #orders < HELPER_ORDERS and type(order) == "table" and Orders.find(order.make) ~= nil then
+        if #orders < most and type(order) == "table" and Orders.find(order.make) ~= nil then
             local keep = tonumber(order.keep)
             if keep ~= nil and not (keep >= 1 and keep <= 9999) then
                 keep = nil

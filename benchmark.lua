@@ -157,7 +157,7 @@ add("10 guards, 20 enemies", function()
     b:placeParts()
     b.mana = MANA_BATTERY_CAPACITY
     for i = 0, 9 do
-        local stone = put(-20 + i * 4 + (i >= 5 and 4 or 0), top, "BindingStone")
+        local stone = put(-20 + i * 4 + (i >= 5 and 4 or 0), top, "IronBindingStone")
         stone.boundTo = Players.localPlayer.name
         stone:teach("Guard", Spell:new("Bullet", {"Damage"}))
         put(-20 + i * 4 + (i >= 5 and 4 or 0), top - 5, "ManaConduit")

@@ -412,7 +412,7 @@ local function jobFor(helper, order, places)
     if most <= 0 then
         return nil, "Enough, it keeps " .. order.keep, "good"
     end
-    local times = math.min(HELPER_BATCH, most, math.max(1, math.floor(HELPER_CARRY / 2 * Items.maxStack(make.output) / make.count)))
+    local times = math.min(HELPER_BATCH, most, math.max(1, math.floor(#helper.stone.carried.slots / 2 * Items.maxStack(make.output) / make.count)))
     local inventories = inventoriesOf(sources)
     for i, input in ipairs(make.inputs) do
         local can = math.floor(Orders.have(inventories, input) / input.count)
