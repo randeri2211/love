@@ -15,16 +15,23 @@ local Orders = require "items.orders"
 -- area it works in(radius tiles each way, set in its screen, see ui/bindingPanel) and what is known about the ways
 -- through that area, worked out a little each step and again when a block there changes
 -- Its helper lives while the stone runs: near a player or in a running chunk(see world_utils/simulation), like a turret
--- It also keeps what its owner gave the helper: up to HELPER_SPELLS spells from their spellbook, and gear. When the
+-- It also keeps what its owner gave the helper: HELPER_SPELLS spells(one) from their spellbook, and gear. When the
 -- helper falls the stone makes it again after HELPER_REFORM seconds, with all of it
+-- jobs is the order its owner wants its work done in, any of it can be turned off: {kind = "guard"|"harvest"|"grow"|"craft",
+-- on} each. The spells it knows unlock them(see can), crafting it always knows
+-- points are the places its helper walks between when it has nothing to do, in order and then from the first again:
+-- {dx, dy} each, tiles from the stone. One is a post it stands at, without any it walks wherever it likes
 -- orders are what it makes(see items/orders and entities/helperWork), carried is what it has in its hands
 local BindingStone = Block:new()
 Block.asBackground(BindingStone)
 BindingStone.recipes = {{station = "Forge", tier = 3, category = "Magic", inputs = {{item = "Stone", count = 10},
     {item = "IronBar", count = 4}, {item = "ArcaneDust", count = 4}}}}
-BindingStone.netVolatile = {boundTo = true, level = true, carried = true}   -- A screen never changes these(see network/screenSync)
+BindingStone.netVolatile = {boundTo = true, level = true, carried = true, free = true, resting = true}   -- A screen never changes these(see network/screenSync)
+BindingStone.netLive = {"level", "free", "resting"}      -- What the host tells everyone as it changes(see network/liveSync)
 BindingStone.panel = "ui.bindingPanel"      -- What interacting opens(see CharacterScreen:blockPanel)
 
+local FALL = 6          -- Tiles under a click the ground for a point is looked for
+local FREE_WAIT = 1     -- Seconds a stone waits for the owner's free one to load before it becomes that itself
 local AROUND = 3        -- Tiles from the stone its helper's first place to stand is looked for
 
 
@@ -42,12 +49,92 @@ function BindingStone:new(x, y, width, height)
     block.radius = HELPER_RADIUS
     block.boundTo = false       -- The name of the player it belongs to
     block.level = 1             -- Its helper's, from its owner's when they were last here
+    block.free = false          -- Its owner's first helper, without upkeep
+    block.resting = false       -- No mana for its upkeep, its helper is called back until there is
     block.spells = {}           -- What it was taught: {name, spell} each
     block.equipment = Equipment()
+    block.jobs = BindingStone.newJobs()
+    block.points = {}
     block.orders = {}
+    block.harvestTo = false     -- The chest its harvest goes to, {x, y}, false for any
     block.carried = Inventory(HELPER_CARRY)
 
     return block
+end
+
+
+function BindingStone.newJobs(data)
+    -- The jobs in their order, from saved ones when there are any: every kind once, ones it doesnt have at the end
+    local jobs, has = {}, {}
+    local function add(kind, on)
+        for i, known in ipairs(HELPER_JOBS) do
+            if kind == known and not has[kind] then
+                has[kind] = true
+                table.insert(jobs, {kind = kind, on = on})
+            end
+        end
+    end
+    for i, job in ipairs(type(data) == "table" and data or {}) do
+        if type(job) == "table" then
+            add(job.kind, job.on ~= false)
+        end
+    end
+    for i, kind in ipairs(HELPER_JOBS) do
+        add(kind, true)
+    end
+    return jobs
+end
+
+
+function BindingStone:can(kind)
+    -- Whether its helper knows how to do a job
+    if kind == "guard" then
+        return self:guards()
+    end
+    return kind == "craft" or self:farms(kind)
+end
+
+
+function BindingStone:does(kind)
+    return self:rank(kind) < math.huge
+end
+
+
+function BindingStone:rank(kind)
+    -- Where a job comes in the order, 1 is first. math.huge for one it cant do or that is turned off
+    for i, job in ipairs(self.jobs) do
+        if job.kind == kind then
+            return job.on and self:can(kind) and i or math.huge
+        end
+    end
+    return math.huge
+end
+
+
+function BindingStone:raise(kind)
+    -- Moves a job over the one shown above it, past the ones its helper doesnt know
+    for i, job in ipairs(self.jobs) do
+        if job.kind == kind then
+            local to = i - 1
+            while to > 1 and not self:can(self.jobs[to].kind) do
+                to = to - 1
+            end
+            if to >= 1 then
+                table.insert(self.jobs, to, table.remove(self.jobs, i))
+            end
+            return
+        end
+    end
+end
+
+
+function BindingStone:turn(kind, on)
+    for i, job in ipairs(self.jobs) do
+        if job.kind == kind and job.on ~= on then
+            job.on = on
+            self:changed()
+        end
+    end
 end
 
 
@@ -82,6 +169,65 @@ function BindingStone.grid()
             return LiftBlock.over(tx, ty) ~= nil
         end,
     }
+end
+
+
+function BindingStone:pointTile(point)
+    local tx, ty = self:tilePos()
+    return tx + point.dx, ty + point.dy
+end
+
+
+function BindingStone:pointNear(tx, ty)
+    -- The point at a tile or right beside it, nil for none
+    for i, point in ipairs(self.points) do
+        local px, py = self:pointTile(point)
+        if math.abs(px - tx) <= 1 and math.abs(py - ty) <= 1 then
+            return i
+        end
+    end
+    return nil
+end
+
+
+function BindingStone:groundAt(tx, ty)
+    -- Where a body stands that is put in that tile: there or on the floor under it, nil when there is none near
+    -- Joined computers have no survey, so this looks at the map alone
+    self.ground = self.ground or Pathfinder.new(BindingStone.grid(), HELPER_BODY)
+    for y = ty, ty + FALL do
+        if self.ground:onFloor(tx, y) then
+            return tx, y
+        end
+        if y > ty and self.ground.grid.solid(tx, y) then
+            return nil
+        end
+    end
+    return nil
+end
+
+
+function BindingStone:mark(tx, ty)
+    -- A click on a tile while its points are set: takes the point there away, else adds one after the last
+    -- Returns false and why when it cant
+    local x, y = self:groundAt(tx, ty)
+    local near = self:pointNear(tx, ty) or (x ~= nil and self:pointNear(x, y) or nil)
+    if near ~= nil then
+        table.remove(self.points, near)
+        return true
+    end
+    if #self.points >= HELPER_POINTS then
+        return false, "It remembers " .. HELPER_POINTS .. " points, click one to take it away"
+    end
+    if x == nil then
+        return false, "It cant stand there"
+    end
+    local area = self:area()
+    if x < area[1] or x > area[3] or y < area[2] or y > area[4] then
+        return false, "That is outside its area"
+    end
+    local cx, cy = self:tilePos()
+    table.insert(self.points, {dx = x - cx, dy = y - cy})
+    return true
 end
 
 
@@ -160,9 +306,6 @@ end
 
 function BindingStone:canTeach(spell, level)
     -- Whether its helper can learn a spell, or false and why
-    if #self.spells >= HELPER_SPELLS then
-        return false, "It knows " .. HELPER_SPELLS .. " spells, forget one first"
-    end
     if spell.core == "Self" or spell.core == "Block" then
         return false, "It cant cast " .. spell.core .. " spells"
     end
@@ -176,7 +319,10 @@ end
 
 
 function BindingStone:teach(name, spell)
-    -- A copy, the owner's own spell can change without it
+    -- A copy, the owner's own spell can change without it. When it knows as many as it can, the last one makes room
+    while #self.spells >= HELPER_SPELLS do
+        table.remove(self.spells)
+    end
     table.insert(self.spells, {name = name, spell = Spell.fromData(spell:toData())})
     self:changed()
 end
@@ -191,7 +337,7 @@ end
 function BindingStone:changed()
     -- Its helper takes on what it holds now
     if self.helper ~= nil and not self.helper.dying then
-        self.helper:learn(self.level, self.equipment, self.spells)
+        self.helper:learn(self.level, self.equipment, self.spells, self:does("guard"))
     end
 end
 
@@ -217,6 +363,18 @@ function BindingStone:guards()
 end
 
 
+function BindingStone:farms(kind)
+    -- Whether it was taught a spell with Grow or Harvest(kind "grow" or "harvest", either without one)
+    for i, entry in ipairs(self.spells) do
+        local params = entry.spell:getParams()
+        if (kind ~= "harvest" and params.grow > 0) or (kind ~= "grow" and params.harvest > 0) then
+            return true
+        end
+    end
+    return false
+end
+
+
 function BindingStone:feed(dt)
     -- Its owner's mana network fills its helper's mana, when a node is in reach of the stone
     local mana = self.helper.manaBar
@@ -224,8 +382,8 @@ function BindingStone:feed(dt)
     if mana.currentMana >= mana.maxMana then
         return
     end
-    local node = ManaNetwork.nodeNear(x, y)
-    if node == nil or not self.boundTo or not ManaNetwork.ownedBy(node, {name = self.boundTo}) then
+    local node = self:network()
+    if node == nil then
         return
     end
     local got = ManaNetwork.take(node, math.min(HELPER_MANA_FILL * dt, mana.maxMana - mana.currentMana))
@@ -235,6 +393,59 @@ function BindingStone:feed(dt)
         self.beamIn = 0.5
         ManaNetwork.flow(node, x, y)
     end
+end
+
+
+function BindingStone:network()
+    -- The node its helper is kept and filled from: near the stone, in its owner's network. nil for none
+    local node = ManaNetwork.nodeNear(self.x + self.width / 2, self.y + self.height / 2)
+    if node ~= nil and self.boundTo and ManaNetwork.ownedBy(node, {name = self.boundTo}) then
+        return node
+    end
+    return nil
+end
+
+
+function BindingStone:isFree(dt)
+    -- One helper of every owner needs no upkeep: the stone that had that before, or the first one there
+    -- Also true for a moment while it isnt known which one that is
+    if not self.boundTo then
+        return true
+    end
+    local first = map.freeHelpers[self.boundTo]
+    if first == nil or first.boundTo ~= self.boundTo or map:peek(first.mx, first.my) ~= first then
+        self.freeIn = (self.free and 0 or self.freeIn or FREE_WAIT) - dt
+        if self.freeIn > 0 then
+            return true
+        end
+        first, self.freeIn = self, nil
+        map.freeHelpers[self.boundTo] = self
+    end
+    self.free = first == self
+    return self.free
+end
+
+
+function BindingStone:keep(dt)
+    -- Pays its helper's upkeep once a second, returns whether it can stay
+    if self:isFree(dt) then
+        self.resting = false
+        return true
+    end
+    self.upkeepIn = (self.upkeepIn or 0) - dt
+    if self.upkeepIn > 0 then
+        return not self.resting
+    end
+    self.upkeepIn = 1
+    local node = self:network()
+    if node ~= nil and ManaNetwork.stored(node) >= HELPER_UPKEEP * (self.resting and HELPER_WAKE or 1) then
+        ManaNetwork.take(node, HELPER_UPKEEP)
+        self.resting = false
+    elseif not self.resting then
+        self.resting = true
+        require("world_utils.popups").add("Needs mana", self.x + self.width / 2, self.y, HELPER_COLOR)
+    end
+    return not self.resting
 end
 
 
@@ -256,6 +467,13 @@ function BindingStone:update(dt)
             return
         end
         self.reform = nil
+    end
+    if not self:keep(dt) then
+        if self.helper ~= nil then
+            self.helper:destroy()
+            self.helper = nil
+        end
+        return
     end
     if self.helper == nil and self.home ~= nil then
         local x, feet = (self.home.tx + 0.5) * TILE_SIZE, (self.home.ty + 1) * TILE_SIZE
@@ -345,13 +563,38 @@ end
 
 
 function BindingStone:tooltip()
-    return Items.displayName(self.name) .. (self.boundTo and "\nBound to " .. self.boundTo or "") .. "\n" .. Block.pickUpHint()
+    return Items.displayName(self.name) .. (self.boundTo and "\nBound to " .. self.boundTo or "")
+        .. (self.resting and "\nIts helper needs mana" or "") .. "\n" .. Block.pickUpHint()
+end
+
+
+local function savedPoints(data)
+    -- Its points as plain data, broken ones left out
+    local points = {}
+    for i, point in ipairs(type(data) == "table" and data or {}) do
+        local dx, dy = type(point) == "table" and tonumber(point.dx), type(point) == "table" and tonumber(point.dy)
+        if dx and dy and math.abs(dx) <= HELPER_MAX_RADIUS and math.abs(dy) <= HELPER_MAX_RADIUS and #points < HELPER_POINTS then
+            table.insert(points, {dx = math.floor(dx), dy = math.floor(dy)})
+        end
+    end
+    return points
+end
+
+
+local function ownJobs(jobs)
+    -- Whether they arent as a new stone has them
+    for i, job in ipairs(jobs) do
+        if not job.on or job.kind ~= HELPER_JOBS[i] then
+            return true
+        end
+    end
+    return false
 end
 
 
 function BindingStone:hasOwnState()
     return Block.hasOwnState(self) or self.boundTo ~= false or self.radius ~= HELPER_RADIUS
-        or #self.spells > 0 or #self.orders > 0 or self:hasContents() or not Inventories.isEmpty(self.carried)
+        or #self.spells > 0 or #self.points > 0 or #self.orders > 0 or self.harvestTo ~= false or ownJobs(self.jobs) or self:hasContents() or not Inventories.isEmpty(self.carried)
 end
 
 
@@ -364,8 +607,9 @@ function BindingStone:saveData()
     return {
         name = self.name, x = self.x, y = self.y, width = self.width, height = self.height,
         hpBar = {currentHP = self.hpBar.currentHP, maxHP = self.hpBar.maxHP, regen = 0},
-        radius = self.radius, boundTo = self.boundTo, level = self.level,
+        radius = self.radius, boundTo = self.boundTo, level = self.level, free = self.free, resting = self.resting, points = savedPoints(self.points),
         spells = spells, equipment = Equipments.toData(self.equipment), orders = Orders.toData(self.orders),
+        harvestTo = self.harvestTo, jobs = BindingStone.newJobs(self.jobs),
         carried = Inventories.toData(self.carried),
     }
 end
@@ -376,9 +620,14 @@ function BindingStone:load(data)
     local radius = math.floor(tonumber(data.radius) or HELPER_RADIUS)
     self:setRadius(radius)
     self.boundTo = type(data.boundTo) == "string" and data.boundTo or false
+    self.free, self.resting = data.free == true, data.resting == true
     self.level = math.max(1, math.min(MAX_LEVEL, math.floor(tonumber(data.level) or 1)))
     self.equipment = Equipments.fromData(type(data.equipment) == "table" and data.equipment or {})
     self.orders = Orders.fromData(data.orders)
+    self.jobs = BindingStone.newJobs(data.jobs)
+    self.points = savedPoints(data.points)
+    local to = type(data.harvestTo) == "table" and data.harvestTo or {}
+    self.harvestTo = tonumber(to.x) and tonumber(to.y) and {x = tonumber(to.x), y = tonumber(to.y)} or false
     self.carried = Inventories.fromData(data.carried, HELPER_CARRY)
     self.spells = {}
     for i, entry in ipairs(type(data.spells) == "table" and data.spells or {}) do

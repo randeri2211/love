@@ -9,6 +9,7 @@ local Knowledge = require "magic.knowledge"
 local GearEvents = require "magic.gearEvents"
 local Popups = require "world_utils.popups"
 local Slab = require "libraries.Slab"
+local Meals = require "items.meals"
 local Sound = require "world_utils.sound"
 
 local Player = Entity:new()
@@ -288,7 +289,7 @@ function Player:interactAt(mx, my, pick)
         -- Check if the block implements the interact function
         if block ~= nil and type(block.interact) == "function" then
             local main = type(block.owner) == "function" and block:owner() or block
-            if main.panel == nil and Player.askHost ~= nil and Player.askHost(mx, my) then
+            if main.panel == nil and not main.opensCrafting and Player.askHost ~= nil and Player.askHost(mx, my) then
                 return
             end
             block:interact(self)    -- Blocks can tell which player used them
@@ -315,6 +316,7 @@ function Player:update(dt)
     self:checkContactDamage(dt)
     self:updateShield(dt)
     self:updateStill(dt)
+    Meals.update(self, dt)
     self:updateHeld()
 end
 
@@ -489,6 +491,7 @@ function Player:load(playerTable)
     self.level = math.max(1, math.floor(tonumber(playerTable.level) or 1))
     self.xp = math.max(0, tonumber(playerTable.xp) or 0)
     self.statPoints = math.max(0, math.floor(tonumber(playerTable.statPoints) or 0))
+    self.meal = Meals.clean(playerTable.meal)
     self.bossCores = {}
     for boss, got in pairs(type(playerTable.bossCores) == "table" and playerTable.bossCores or {}) do
         self.bossCores[boss] = got == true or nil
@@ -695,6 +698,7 @@ function Player:die()
     self.hpBar.currentHP = 0
     self.deathTimer = RESPAWN_TIME
     self.statuses = nil
+    self.meal = nil
     self.statsDirty = true      -- A frost slow goes with the statuses
 end
 

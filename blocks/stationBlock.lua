@@ -21,6 +21,9 @@ local STATIONS = {
         recipes = {{tier = 1, category = "Stations", inputs = {{group = "Wood", count = 10}}}}},
     {name = "Forge", tile = "forge", hp = 25, light = FORGE_LIGHT, processes = true,
         recipes = {{tier = 1, category = "Stations", inputs = {{item = "Stone", count = 20}, {group = "Wood", count = 4}}}}},
+    -- Meals from crops(see items/meals)
+    {name = "CookingPot", displayName = "Cooking Pot", tile = "cookingPot", hp = 15, light = CAMPFIRE_LIGHT,
+        recipes = {{station = "Forge", tier = 2, category = "Stations", inputs = {{item = "CopperBar", count = 4}, {group = "Wood", count = 4}}}}},
     -- It only works on a mana network(see the Mana-Infused Hay Bale)
     {name = "InfusionTable", displayName = "Infusion Table", footprint = {2, 1}, art = "infusionTable", hp = 20,
         processes = true, manaOnly = true,
@@ -60,6 +63,7 @@ end
 
 -- What only processing stations do
 local Processing = {}
+Processing.netLive = {"progress", "burn", "state", "powered"}     -- What the host tells everyone as it changes(see network/liveSync)
 Processing.netVolatile = {progress = true, burn = true}     -- It changes these itself, a screen never(see network/screenSync)
 
 function Processing:update(dt)
@@ -164,6 +168,11 @@ for i, info in ipairs(STATIONS) do
         class.panel = "ui.processPanel"     -- What interacting opens(see CharacterScreen:blockPanel)
         for name, method in pairs(Processing) do
             class[name] = method
+        end
+    else
+        class.opensCrafting = true      -- Interacting shows the player's own Crafting window(see Player:interactAt)
+        class.interact = function()
+            uihandler:openCrafting()
         end
     end
     registerBlock(info.name, class)

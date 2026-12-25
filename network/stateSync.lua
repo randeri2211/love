@@ -6,6 +6,7 @@ local Equipments = require "items.equipments"
 local binser = require "libraries.binser.binser"
 local Entity = require "entities.entity"
 local ScreenSync = require "network.screenSync"
+local Meals = require "items.meals"
 
 -- Each joined player's own state, and every player's look(see docs/multiplayer-network.md, step 7)
 -- The host's copy of a joined player is the one that is hurt, gains XP, picks things up and dies. A few times a second
@@ -28,6 +29,7 @@ function StateSync.vitalsOf(who)
     return {
         hp = who.hpBar.currentHP, mana = who.manaBar.currentMana, level = who.level, xp = who.xp,
         statPoints = who.statPoints, stats = who.stats, dead = who:isDead(), deathTimer = who.deathTimer,
+        meal = who.meal or false,
     }
 end
 
@@ -116,6 +118,10 @@ function StateSync.applyVitals(me, vitals)
         me:respawn()
     end
     me.hpBar.currentHP = tonumber(vitals.hp) or me.hpBar.currentHP
+    local meal = Meals.clean(vitals.meal)
+    if (meal and meal.from) ~= (me.meal and me.meal.from) then
+        me.meal, me.statsDirty = meal, true
+    end
     me.manaBar.currentMana = tonumber(vitals.mana) or me.manaBar.currentMana
 end
 

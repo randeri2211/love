@@ -3,6 +3,7 @@ local HPBar = require "components.hpBar"
 
 local DirtBlock = Block:new()
 DirtBlock.sound = "Dirt"
+DirtBlock.soil = true       -- Crops grow on it(see blocks/cropBlock)
 registerBlock("Dirt", DirtBlock)
 
 function DirtBlock:new(x, y, width, height)

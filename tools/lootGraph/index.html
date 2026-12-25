@@ -135,6 +135,10 @@ for (const s of D.structures) {
     if (s.boss) addBoss(D.enemies.find(e => e.name === s.boss), s);
 }
 for (const e of D.enemies) if (e.summon) addBoss(e, {title: e.name, summon: e.summon});
+for (const g of (Array.isArray(D.grown) ? D.grown : [])) if (shown.has(g.item)) {
+    addSource(g.item, {type: "grown", grown: g});
+    if (g.from) addUse(g.from, {type: "recipe", output: g.item});
+}
 // Blocks give their drop when dug: plants and trees(no hardness, they fall when the ground under them goes) and natural
 // blocks. A block that drops itself and is crafted is a placed item, not a source
 const crafted = new Set([...D.recipes.map(r => r.output), ...D.processes.map(p => p.output)]);
@@ -185,6 +189,7 @@ function sourceStage(s) {
             if (s.process.needsMana) st = Math.max(st, stage.ManaBattery ?? Infinity);   // Only on a mana network
             return st;
         }
+        case "grown": return s.grown.from ? stage[s.grown.from] ?? Infinity : 0;
         case "dig": return digStage(s.hardness);
         case "boss": return stage[s.structure.summon ?? "GoldBar"] ?? Infinity;    // Not summoned: met in gold gear
         default: return lootStage(s);
@@ -407,6 +412,7 @@ function showPanel(name) {
         if (s.type === "process") made.push(`${s.process.inputCount} ${link(s.process.input)} in the ${link(s.process.station)}` +
             (s.process.needsMana ? " (needs a mana network)" : ""));
         if (s.type === "dig") found.push(s.hardness == null ? `Gathered from ${s.block}` : `Dug from ${s.block} (hardness ${s.hardness})`);
+        if (s.type === "grown") found.push(s.grown.plant ? `Found in wild ${s.grown.plant}${pct(s.grown.chance)}` : `Grown from ${link(s.grown.from)}${s.grown.element ? ` with ${s.grown.element} cast on it` : ""}`);
         if (s.type === "enemy") found.push(`${s.enemy.name} drops ${amount(s.entry)}${pct(s.entry.chance)}`);
         if (s.type === "chest") found.push(`${s.structure.title} chest${levelText(s.entry.levels)}${s.entry.biomes ? " (" + s.entry.biomes.join(", ") + ")" : ""}: ${amount(s.entry)}${pct(s.entry.chance)}`);
         if (s.type === "boss") found.push(`${s.enemy.name} drops it${pct(s.chance)}, ${s.structure.summon ? "summoned with " + link(s.structure.summon) : "waits in the " + s.structure.title}`);

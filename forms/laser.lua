@@ -2,6 +2,7 @@ local Form = require "forms.form"
 local SpellLook = require "magic.spellLook"
 local ManaNetwork = require "world_utils.manaNetwork"
 local Sound = require "world_utils.sound"
+local Tending = require "magic.tending"
 
 local Laser = Form:new()
 
@@ -91,6 +92,10 @@ function Laser:fire()
         end
         local length = math.min(SEGMENT, self.reach - travelled)
         local hit = self:castSegment(x, y, x + dx * length, y + dy * length, passed)
+        if self.tends ~= nil then
+            -- Every crop the beam goes over
+            Tending.sweep(self, x, y, hit and hit.x or x + dx * length, hit and hit.y or y + dy * length)
+        end
 
         if hit ~= nil and pierce > 0 and hit.entity ~= nil then
             -- Pierce, hit it and keep going the same way from where it was hit

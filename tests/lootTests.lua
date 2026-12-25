@@ -4434,6 +4434,58 @@ function Tests.dayAndNight()
 end
 
 
+function Tests.looks()
+    section = "looks"
+    -- The looks of the windows: each has every color, switching reaches the screens and the setting keeps the others
+    local Theme, Themes = require "ui.theme", require "ui.themes"
+    local first = Theme.look.name
+    local write, read, saved = writeData, readData, {volume = 0.4}
+    writeData = function(path, data) saved = data end
+    readData = function() return saved end
+    local keys = {}
+    for i, look in ipairs(Themes.list) do
+        for key in pairs(look.colors) do
+            keys[key] = true
+        end
+    end
+    local missing = {}
+    for i, look in ipairs(Themes.list) do
+        for key in pairs(keys) do
+            if look.colors[key] == nil then
+                table.insert(missing, look.name .. "." .. key)
+            end
+        end
+    end
+    check("every look has every color", #missing == 0, table.concat(missing, ", "))
+
+    local kept = Theme.COLORS.panel
+    Theme.set("grimoire")
+    check("a screen's color follows the look", kept == Theme.COLORS.panel and kept[1] == Themes.byName.grimoire.colors.panel[1])
+    local yellow = {1, 0.9, 0.3, 1}
+    check("light text is darkened on parchment", Theme.ink(yellow)[1] < 0.6)
+    Theme.set("stone")
+    check("and left alone on a dark look", Theme.ink(yellow) == yellow)
+
+    Theme.set(Themes.list[1].name)
+    for i = 1, #Themes.list do
+        Theme.pick(1)
+    end
+    check("the arrows go around", Theme.look == Themes.list[1])
+    Theme.pick(-1)
+    check("the choice is saved next to the volume", saved.theme == Themes.list[#Themes.list].name and saved.volume == 0.4)
+    Theme.set("brass")
+    Theme.load()
+    check("and comes back", Theme.look.name == saved.theme)
+    require("world_utils.sound").setMuteUnfocused(true)
+    check("a sound setting leaves the look", saved.theme == Themes.list[#Themes.list].name)
+    saved = {theme = "a look from a removed mod"}
+    Theme.load()
+    check("an unknown look gives the default", Theme.look.name == Theme.DEFAULT)
+    writeData, readData = write, read
+    Theme.set(first)
+end
+
+
 function Tests.sounds()
     section = "sounds"
     -- What is heard, by whom and how loud(see world_utils/sound). Nothing is played in a test
@@ -5151,6 +5203,8 @@ function Tests.reactions()
     check("the others cost nothing", four:getParams().complexity == Spell:new("Bullet", {"Fire", "Poison", "Damage"}):getParams().complexity)
     check("a third stays when saved", Spell.fromData(four:toData()):readSlot(Spell.fromData(four:toData()).slots[4]) == "Frost")
     local function problem(spell, slot, rune) return SpellEditor.placeProblem(nil, {spell = spell, slot = slot, depth = 1}, rune) end
+    local emptied = Spell:new("Bullet", {false, "Fire", false, "Frost"})
+    check("a slot emptied before an element", elementsIn(emptied) == "Fire Frost" and not emptied:isExtraElement(1), elementsIn(emptied))
     local two = Spell:new("Bullet", {"Fire", "Poison", {"OnHit", Spell:new("Area")}})
     check("the editor refuses a third", problem(two, 4, "Frost") ~= nil and problem(two, 4, "Damage") == nil)
     check("but lets one be swapped", problem(two, 2, "Frost") == nil and problem(two, 2, "Fire") ~= nil)
@@ -6153,6 +6207,11 @@ function Tests.guardHelper()
         check("for mana", guard.manaBar.currentMana < mana - 5, guard.manaBar.currentMana)
         step(600, function() hold() guard.manaBar.currentMana = guard.manaBar.maxMana return guard.channel ~= nil end)
         check("joined players see its arms up", guard:netState().aim ~= nil)
+        step(1)
+        local held = guard.channel and guard.channel[1]
+        local gx, gy = guard.body:getWorldCenter()
+        check("the beam comes out of its hands", held ~= nil and distance(held.x, held.y, gx, gy) < TILE_SIZE * 1.6,
+            held and distance(held.x, held.y, gx, gy) / TILE_SIZE)
         local beam = guard.channel and guard.channel[1]
         foe:destroy()
         step(30)
@@ -6187,6 +6246,12 @@ function Tests.guardHelper()
         and #stone.spells == 0 and not stone.helper:isGuard())
     check("bad data doesnt break it", pcall(again.load, again, {hpBar = again.hpBar, spells = {3, {spell = 4}, {spell = {}}}, equipment = 7}))
 
+    -- One spell each: another one takes its place, and the job with it
+    stone:teach("Damage bullet", shot)
+    check("a guard takes another spell", stone:canTeach(Spell:new("Area", {"Grow"})) == true)
+    stone:teach("Grow", Spell:new("Area", {"Grow"}))
+    check("in the place of the one it knew", #stone.spells == 1 and stone.spells[1].name == "Grow" and not stone.helper:isGuard())
+
     -- Its copy on a joined computer
     stone:teach("Damage bullet", shot)
     local original = stone.helper
@@ -6207,8 +6272,1152 @@ function Tests.guardHelper()
 end
 
 
+
+function Tests.farming()
+    section = "farming"
+    -- Crops(see blocks/cropBlock) and what spells do to them(see magic/tending)
+    local Spell = require "magic.spell"
+    local Building = require "world_utils.building"
+    local FloraBlock = require "blocks.floraBlock"
+    local Inventories = require "items.inventories"
+    local Players = require "entities.players"
+    local world = currentWorld
+    initVars()
+    map:emptyMap()
+    love.math.setRandomSeed(11)
+    local player = Players.localPlayer
+    player.body:setPosition(0, 0)
+    map.time = 1000
+    local mx, my = map.center.x + 5, map.center.y + 1
+    for i = 0, 9 do map:set(mx + i, my - 1, map:newBlock("Dirt", mx + i, my - 1)) end
+    for i = -6, 16 do
+        for j = 0, 2 do map:set(mx + i, my + j, nil) end      -- Room to cast along it
+    end
+    local function plant(name, i, grown)
+        local crop = map:newBlock(name, mx + i, my)
+        map:set(mx + i, my, crop)
+        crop.grown, crop.at = (grown or 0) * crop.crop.time, map.time
+        return crop
+    end
+    local function dropped(name)
+        local sum = 0
+        for i, drops in ipairs({map.drops.list, map.drops.queue}) do
+            for j, drop in ipairs(drops) do
+                if drop.item == name then sum = sum + drop.count end
+            end
+        end
+        return sum
+    end
+
+    -- Every crop is whole: its items, tiles and changes exist
+    local wrong = {}
+    for name, crop in pairs(CROP_REGISTRY) do
+        for i, item in ipairs({crop.seeds, crop.gives}) do
+            if ITEM_REGISTRY[item] == nil then table.insert(wrong, item) end
+        end
+        for element, item in pairs(crop.changes or {}) do
+            if ITEM_REGISTRY[item] == nil or RUNE_REGISTRY[element] == nil then table.insert(wrong, element .. " " .. item) end
+        end
+        for i = 1, CROP_STAGES do
+            if BLOCK_TILES[crop.tile .. i] == nil then table.insert(wrong, crop.tile .. i) end
+        end
+        if (crop.tree == nil and BLOCK_TILES[crop.tile .. "Fruit"] == nil) or ITEM_REGISTRY[crop.seeds].block ~= crop.block then table.insert(wrong, name) end
+    end
+    check("every crop is whole", #wrong == 0, table.concat(wrong, ", "))
+
+    -- Growing with the clock
+    local wheat = plant("WheatCrop", 0)
+    local ripe = wheat.crop.time
+    check("a seedling isnt ripe", not wheat:isRipe() and wheat:stage() == 1)
+    map.time = map.time + ripe * 0.5
+    check("it grows while nothing runs", wheat:stage() == 2 and math.abs(wheat:timeLeft() - ripe * 0.5) < 0.01, wheat:timeLeft())
+    local left = wheat:timeLeft()
+    wheat:quicken(3)
+    check("quickened it is ripe sooner", math.abs(left - wheat:timeLeft() - 2 * CROP_QUICK_TIME) < 0.01, left - wheat:timeLeft())
+    map.time = map.time + CROP_QUICK_TIME + 10
+    check("for its time only", math.abs(wheat:growth() - (ripe * 0.5 + 3 * CROP_QUICK_TIME + 10)) < 0.01 and wheat:quickLeft() == 0, wheat:growth())
+    for i = 1, 50 do wheat:quicken(3) end
+    check("many hits dont add up", math.abs(wheat:growth() - (ripe * 0.5 + 3 * CROP_QUICK_TIME + 10)) < 0.01 and wheat:quickLeft() == CROP_QUICK_TIME)
+    local again = map:newBlock("WheatCrop", mx, my)
+    again:load(wheat:saveData())
+    check("saved as it was", math.abs(again:growth() - wheat:growth()) < 0.01 and again:quickLeft() == wheat:quickLeft() and again:hasOwnState())
+    check("bad data doesnt break it", pcall(function()
+        again:load({hpBar = {currentHP = 1, maxHP = 1, regen = 0}, grown = "x", at = {}, quick = -5, changed = "Fire"})
+        return again:stage() + #again:tooltip()
+    end) and again.changed == false)
+
+    -- Spells
+    local function cast(form, runes, i, from)
+        local crop = map:peek(mx + i, my)
+        player.manaBar.maxMana, player.manaBar.currentMana = 1000, 1000
+        local x, y = crop.x + crop.width / 2 - (from or 3) * TILE_SIZE, crop.y + crop.height / 2
+        Spell:new(form, runes):shoot(player, x, y, 1, 0, true)
+        for step = 1, 60 do
+            p_world:update(1 / 60)
+            spells:update(1 / 60)
+        end
+        for k = #spells.spells, 1, -1 do spells:destroy(spells.spells[k]) end
+    end
+    for k, form in ipairs({"Bullet", "Area", "Laser"}) do
+        for i = 0, 9 do map:set(mx + i, my, nil) end
+        local young, old = plant("WheatCrop", 2, 0.3), plant("WheatCrop", 3, 1)
+        local before = dropped("Wheat")
+        cast(form, {"Harvest"}, 3, form == "Area" and 1 or 4)
+        check(form .. " harvests the ripe one only", dropped("Wheat") > before and not old:isRipe() and map:peek(mx + 3, my) == old
+            and math.abs(young:growth() / ripe - 0.3) < 0.05, dropped("Wheat") - before .. " " .. young:growth() / ripe)
+        cast(form, {"Grow"}, 3, form == "Area" and 1 or 4)
+        check(form .. " quickens", (form == "Bullet" and young or old):quickLeft() > 0)
+    end
+    for i = 0, 9 do map:set(mx + i, my, nil) end
+    local row = {plant("WheatCrop", 1, 1), plant("WheatCrop", 2, 1), plant("WheatCrop", 3, 1)}
+    cast("Bullet", {"Harvest"}, 1)
+    check("a bullet harvests one", not row[1]:isRipe() and row[2]:isRipe() and row[3]:isRipe())
+    cast("Bullet", {"Harvest", "Pierce"}, 1)
+    check("past the ones that dont need it, more with Pierce", not row[2]:isRipe() and not row[3]:isRipe())
+    local both = plant("WheatCrop", 5, 1)
+    cast("Area", {"Harvest", "Grow"}, 5, 1)
+    check("Harvest and Grow together quicken the new one", not both:isRipe() and both:quickLeft() > 0)
+
+    -- Elements
+    local pepper = plant("PepperCrop", 6, 0.5)
+    cast("Bullet", {"Damage", "Fire"}, 6, 0.8)
+    check("a player's fire makes a fire pepper", pepper.changed == "Fire" and pepper:produce() == "FirePepper", tostring(pepper.changed))
+    check("and a fight never hurts it", map:peek(mx + 6, my) == pepper)
+    local Tending = require "magic.tending"
+    check("an enemy's doesnt", Tending.of({grow = 0, harvest = 0}, {}, {"Frost"}) == nil and Tending.of({grow = 1, harvest = 0}, {}, {"Frost"}) ~= nil)
+    pepper:tend({grow = 0, harvest = 0, elements = {"Fire", "Frost"}})
+    check("two elements dont flip it", pepper.changed == "Fire")
+    pepper.grown = pepper.crop.time
+    pepper:tend({grow = 0, harvest = 0, elements = {"Frost"}})
+    check("a ripe one stays what it is", pepper.changed == "Fire")
+    pepper:tend({grow = 0, harvest = 1})
+    check("the one planted again is plain", dropped("FirePepper") > 0 and pepper.changed == false and not pepper:isRipe())
+
+    -- By hand
+    local old = plant("ManarootCrop", 7, 1)
+    old:interact(player)
+    check("picked by hand it gives its seeds back", Inventories.count(player.inventory, "Manaroot") > 0
+        and Inventories.count(player.inventory, "ManarootSeeds") > 0 and map:peek(mx + 7, my) == nil)
+    local young = plant("ManarootCrop", 7, 0.4)
+    young:interact(player)
+    check("not before it is ripe", map:peek(mx + 7, my) == young)
+    map:set(mx + 7, my - 1, nil)
+    require("blocks.block").fallFrom(mx + 7, my - 1)
+    check("it needs its soil", map:peek(mx + 7, my) == nil)
+    player.inventory.slots[1], player.hotbarSlot = {item = "WheatSeeds", count = 2}, 1
+    player.body:setPosition((mx - map.center.x - 1 + 6) * TILE_SIZE, (map.center.y + 1 - my - 1) * TILE_SIZE)
+    local function at(i) return (mx + i - map.center.x - 1 + 0.5) * TILE_SIZE, (map.center.y + 1 - my + 0.5) * TILE_SIZE end
+    map:set(mx + 8, my, nil)
+    Building.place(player, at(7))
+    Building.place(player, at(8))
+    check("a player plants seeds on soil only", map:peek(mx + 7, my) == nil and map:peek(mx + 8, my) ~= nil
+        and map:peek(mx + 8, my).name == "WheatCrop" and player.inventory.slots[1].count == 1)
+    check("and is only planted on it", BLOCK_REGISTRY.WheatCrop.placeProblem(mx + 7, my, BLOCK_REGISTRY.WheatCrop) ~= nil
+        and BLOCK_REGISTRY.WheatCrop.placeProblem(mx + 8, my, BLOCK_REGISTRY.WheatCrop) == nil)
+
+    -- Seeds come from wild plants
+    local found, grass = {}, map:newBlock("TallGrass", mx + 8, my)
+    for i = 1, 1000 do
+        local item = grass:dropItem() or "nothing"
+        found[item] = (found[item] or 0) + 1
+    end
+    check("wild grass holds seeds now and then", (found.WheatSeeds or 0) > 80 and (found.WheatSeeds or 0) < 170 and (found.PepperSeeds or 0) > 40
+        and (found.ManarootSeeds or 0) > 20 and (found[require("blocks.block").dropItem(grass) or "nothing"] or 0) > 500)
+    check("every crop's seeds are found somewhere", (function()
+        for name, crop in pairs(CROP_REGISTRY) do
+            local any = false
+            for plantName in pairs(crop.wild or {}) do any = any or BLOCK_REGISTRY[plantName] ~= nil end
+            if not any then return false end
+        end
+        return true
+    end)())
+    check("it all draws", pcall(function()
+        for name in pairs(CROP_REGISTRY) do
+            for i = 0, 4 do
+                local crop = plant(CROP_REGISTRY[name].block, 8, i / 4)
+                crop:quicken(3)
+                crop:draw()
+                crop:drawGlow()
+                crop:tooltip()
+            end
+        end
+    end))
+    currentWorld = world
+    initVars()
+end
+
+
+
+function Tests.trees()
+    section = "trees"
+    -- Saplings and the trees they become(see blocks/saplingBlock, world_utils/flora)
+    local Flora = require "world_utils.flora"
+    local Building = require "world_utils.building"
+    local Block = require "blocks.block"
+    local Inventories = require "items.inventories"
+    local Players = require "entities.players"
+    local world = currentWorld
+    initVars()
+    map:emptyMap()
+    love.math.setRandomSeed(5)
+    map.time = 5000
+    local player = Players.localPlayer
+    local mx, my = map.center.x + 20, map.center.y + 30
+    local function ground(name)
+        for i = -12, 24 do
+            for j = 0, 12 do map:set(mx + i, my + j, nil) end
+            map:set(mx + i, my - 1, map:newBlock(name or "Dirt", mx + i, my - 1))
+        end
+        map.drops:clear()
+    end
+    local function plant(name, i, grown)
+        local sapling = map:newBlock(name, mx + i, my)
+        map:set(mx + i, my, sapling)
+        sapling.grown, sapling.at = grown * sapling.crop.time, map.time
+        return sapling
+    end
+    local function count(name, i)
+        -- Parts of a tree around a column
+        local n = 0
+        for dx = -2, 2 do
+            for j = 0, 12 do
+                local block = map:peek(mx + i + dx, my + j)
+                if block ~= nil and block.name == name then n = n + 1 end
+            end
+        end
+        return n
+    end
+    local function dropped(name)
+        local sum = 0
+        for i, drops in ipairs({map.drops.list, map.drops.queue}) do
+            for j, drop in ipairs(drops) do
+                if drop.item == name then sum = sum + drop.count end
+            end
+        end
+        return sum
+    end
+    local cut = {grow = 0, harvest = 1}
+
+    -- Every kind grows into its tree, and comes down for its wood
+    for name, crop in pairs(CROP_REGISTRY) do
+        if crop.tree ~= nil then
+            local species = Flora.SPECIES[crop.tree]
+            local least, most, seeds, whole, again = 99, 0, 0, true, true
+            for i = 1, 40 do
+                ground()
+                local sapling = plant(crop.block, 0, 1)
+                sapling:update(2)
+                local base = map:peek(mx, my)
+                whole = whole and base ~= nil and base.name == species.trunk and count(species.leaves, 0) > 5 and Flora.isBase(map, base)
+                local top = nil
+                for dx = -2, 2 do
+                    for j = 1, 12 do
+                        local block = map:peek(mx + dx, my + j)
+                        if block ~= nil and block.name == species.leaves then top = block end
+                    end
+                end
+                top:tend(cut, player)
+                least, most = math.min(least, dropped(crop.gives)), math.max(most, dropped(crop.gives))
+                seeds = seeds + dropped(crop.seeds)
+                local left = map:peek(mx, my)
+                again = again and left ~= nil and left.name == crop.block and left:growth() == 0 and count(species.leaves, 0) + count(species.trunk, 0) == 0
+            end
+            check(name .. " grows into its tree", whole)
+            check(name .. ": a leaf is enough to cut it all, and it is planted again", again)
+            check(name .. " gives the wood it says", least == crop.count[1] and most == crop.count[2], least .. " to " .. most)
+            check(name .. " gives a sapling now and then", seeds >= 3 and seeds <= 20, seeds)
+        end
+    end
+
+    -- Growing
+    ground()
+    local sapling = plant("OakSapling", 0, 0.5)
+    sapling:update(2)
+    check("not before its time", map:peek(mx, my) == sapling and not sapling:isRipe())
+    check("a sapling isnt cut", not sapling:wants(cut) and sapling:wants({grow = 1, harvest = 0}))
+    sapling:tend({grow = 1, harvest = 0}, player)
+    check("Grow quickens it", sapling:quickLeft() == CROP_QUICK_TIME)
+    sapling = plant("OakSapling", 0, 1)
+    map:set(mx, my + 2, map:newBlock("Stone", mx, my + 2))
+    sapling:update(2)
+    check("it waits for room", map:peek(mx, my) == sapling and sapling:tooltip():find("No room") ~= nil)
+    map:set(mx, my + 2, nil)
+    map:set(mx + 1, my + 4, map:newBlock("Stone", mx + 1, my + 4))
+    sapling:update(2)
+    check("leaves go around what is there", map:peek(mx, my).name == "OakLog" and map:peek(mx + 1, my + 4).name == "Stone")
+    local parts, kept = count("OakLeaves", 0), map:peek(mx, my)
+    kept:tend({grow = 1, harvest = 0}, player)
+    check("Grow does nothing to a tree", not kept:wants({grow = 1, harvest = 0}) and count("OakLeaves", 0) == parts)
+    kept:tend({grow = 1, harvest = 1}, player)
+    check("Harvest and Grow quicken the new sapling", map:peek(mx, my).name == "OakSapling" and map:peek(mx, my):quickLeft() > 0)
+
+    -- Planted next to each other as close as allowed, one comes down without the other
+    ground()
+    local class = BLOCK_REGISTRY.OakSapling
+    plant("OakSapling", 0, 1):update(2)
+    check("no closer than their canopies", class.placeProblem(mx + TREE_SPACE - 1, my, class) ~= nil and class.placeProblem(mx + TREE_SPACE, my, class) == nil)
+    plant("OakSapling", TREE_SPACE, 1):update(2)
+    local other = count("OakLeaves", TREE_SPACE)
+    map:peek(mx, my):tend(cut, player)
+    check("a neighbour keeps its leaves", count("OakLeaves", TREE_SPACE) == other and map:peek(mx + TREE_SPACE, my).name == "OakLog", count("OakLeaves", TREE_SPACE) .. " of " .. other)
+    check("saplings keep the distance too", class.placeProblem(mx - 3, my, class) ~= nil)
+
+    -- Its ground dug away it falls like a wild one, with acorns in its leaves
+    ground()
+    local acorns = 0
+    for i = 1, 60 do
+        plant("OakSapling", 10, 1):update(2)
+        map:set(mx + 10, my - 1, nil)
+        Block.fallFrom(mx + 10, my - 1)
+        map:set(mx + 10, my - 1, map:newBlock("Dirt", mx + 10, my - 1))
+    end
+    acorns = dropped("Acorn") / 60
+    check("a felled tree drops about one acorn", acorns > 0.6 and acorns < 1.7, acorns)
+    check("and nothing of it is left", count("OakLeaves", 10) + count("OakLog", 10) == 0)
+
+    -- Where they grow
+    ground("Snow")
+    local pine = BLOCK_REGISTRY.PineSapling
+    check("pines grow on snow, oaks dont", pine.placeProblem(mx, my, pine) == nil and class.placeProblem(mx, my, class) ~= nil)
+    ground("Stone")
+    map:set(mx, my, map:newBlock("OakLog", mx, my))
+    map:peek(mx, my):tend(cut, player)
+    check("a tree on ground it couldnt be planted on is only cut", map:peek(mx, my) == nil and dropped("OakWood") >= 1)
+    ground()
+    map:set(mx, my, map:newBlock("Reeds", mx, my))
+    check("plants arent trees", not map:peek(mx, my):wants(cut))
+    map:set(mx, my, nil)
+    local pack = plant("WillowSapling", 0, 0.3)
+    local copy = map:newBlock("WillowSapling", mx, my)
+    copy:load(pack:saveData())
+    check("a sapling is saved", math.abs(copy:growth() - pack:growth()) < 0.01 and copy:hasOwnState())
+    check("it draws", pcall(function() pack:draw() pack:tooltip() end))
+    currentWorld = world
+    initVars()
+end
+
+
+function Tests.meals()
+    section = "meals"
+    local Meals = require "items.meals"
+    local Inventories = require "items.inventories"
+    local PlayerInput = require "entities.playerInput"
+    local Players = require "entities.players"
+    initVars()
+    map:emptyMap()
+    map.time = 500
+    local player = Players.localPlayer
+    local function refresh() player.combatStats, player.statsDirty = require("components.stats.combatStats")(player), false end
+    local meals, cooked, wrong = 0, {}, {}
+    for i, recipe in ipairs(RECIPE_REGISTRY) do
+        cooked[recipe.output] = recipe.station
+        for j, input in ipairs(recipe.inputs) do
+            if input.item ~= nil and ITEM_REGISTRY[input.item] == nil then table.insert(wrong, input.item) end
+        end
+    end
+    for name, item in pairs(ITEM_REGISTRY) do
+        if item.meal ~= nil then
+            meals = meals + 1
+            if cooked[name] ~= "CookingPot" then table.insert(wrong, name) end
+        end
+    end
+    check("every meal is cooked from things there are", meals >= 7 and #wrong == 0 and cooked.CookingPot ~= nil, table.concat(wrong, ", "))
+
+    player.inventory.slots[1] = {item = "Bread", count = 2}
+    player.inventory.slots[2] = {item = "ManaStew", count = 2}
+    player.hotbarSlot = 1
+    refresh()
+    local defense, regen = player.combatStats.defense, player.manaBar.regen
+    local function press(down) PlayerInput.apply(player, {place = down, aimX = 0, aimY = 0}, 1 / 60) end
+    press(true)
+    check("the stats are due", player.statsDirty == true)
+    press(true)
+    check("a press eats one", player.inventory.slots[1].count == 1 and player.meal ~= nil, player.inventory.slots[1] and player.inventory.slots[1].count)
+    refresh()
+    check("it works like gear", player.combatStats.defense == defense + 3, player.combatStats.defense - defense)
+    player.hpBar.currentHP = 10
+    for i = 1, 60 * 20 do
+        map.time = map.time + 1 / 60
+        Meals.update(player, 1 / 60)
+    end
+    check("and heals", math.abs(player.hpBar.currentHP - 40) < 0.5, player.hpBar.currentHP)
+    press(false)
+    player.hotbarSlot = 2
+    press(true)
+    check("still full", player.meal.item == "Bread" and player.inventory.slots[2].count == 2)
+    map.time = map.time + MEAL_FULL
+    press(false)
+    press(true)
+    refresh()
+    check("a new meal takes the old one's place", player.meal.item == "ManaStew" and player.combatStats.defense == defense)
+
+    -- Saved, and told to a joined player
+    check("saved", Meals.clean(player.meal).ends == player.meal.ends and Meals.clean({item = 3}) == nil and Meals.clean("x") == nil)
+    local data = savePlayer(player)
+    local kept = player.meal
+    player:load(data)
+    check("and loaded with the player", player.meal ~= nil and player.meal.ends == kept.ends and Meals.of(player) ~= nil)
+    map.time = map.time + 301
+    Meals.update(player, 1 / 60)
+    check("it ends", player.meal == nil and player.statsDirty)
+    initVars()
+end
+
+
+function Tests.helperJobs()
+    section = "helper jobs"
+    -- The order its owner wants a helper's work done in(see blocks/bindingStone jobs, entities/helperWork)
+    local HelperTest = require "tools.helperTest"
+    local Spell = require "magic.spell"
+    local Orders = require "items.orders"
+    local Inventories = require "items.inventories"
+    local Simulation = require "world_utils.simulation"
+    local Levels = require "components.stats.levels"
+    local BindingStone = BLOCK_REGISTRY.BindingStone
+    local world, state = currentWorld, game_state
+    local most = HELPER_SPELLS
+    HELPER_SPELLS = 3       -- One of each here, so every job can go first(a spell with several runes unlocks as many)
+    love.math.setRandomSeed(tonumber(os.getenv("SEED")) or 11)
+
+    local function names(stone)
+        local list = {}
+        for i, job in ipairs(stone.jobs) do list[i] = job.kind .. (job.on and "" or "-") end
+        return table.concat(list, " ")
+    end
+    local stone, crops, goods
+    local function base(...)
+        -- A new test base whose helper has the jobs in that order, the rest turned off
+        stone = HelperTest.start(true)[1]
+        crops, goods = {}, nil
+        for i, crop in ipairs(Orders.places(stone).crops) do
+            if crop.isCrop and crop.crop.tree == nil then
+                table.insert(crops, crop)
+                crop.grown, crop.at = crop.crop.time, map.time
+            end
+        end
+        for i, chest in ipairs(Orders.places(stone).chests) do
+            if Inventories.isEmpty(chest.inventory) then goods = chest end
+        end
+        stone:teach("Damage", Spell:new("Bullet", {"Damage", "Damage"}))
+        stone:teach("Harvest", Spell:new("Area", {"Harvest"}))
+        stone:teach("Grow", Spell:new("Area", {"Grow"}))
+        for i, make in ipairs(Orders.all()) do
+            if make.output == "WoodenChest" then
+                local order = Orders.new(make)
+                order.keep = 1
+                order.to = {x = goods.mx, y = goods.my}
+                stone.orders = {order}
+            end
+        end
+        local jobs = {}
+        for i, kind in ipairs({...}) do jobs[i] = {kind = kind, on = true} end
+        for i, kind in ipairs(HELPER_JOBS) do
+            local has = false
+            for j, job in ipairs(jobs) do has = has or job.kind == kind end
+            if not has then table.insert(jobs, {kind = kind, on = false}) end
+        end
+        stone.jobs = BindingStone.newJobs(jobs)
+        stone:changed()
+    end
+    local pinned = nil
+    local function step(seconds, done)
+        for i = 1, seconds * 60 do
+            if pinned ~= nil then pinned.body:setPosition(pinned.stayX, pinned.stayY) end       -- Its bullets push
+            manageHitbox()
+            p_world:update(1 / 60)
+            map.time = map.time + 1 / 60
+            Simulation.update(1 / 60)
+            map.helpers:update()
+            spells:update(1 / 60)
+            if done ~= nil and done() then return i / 60 end
+        end
+    end
+    local function ripe()
+        local n = 0
+        for i, crop in ipairs(crops) do n = n + (crop:isRipe() and 1 or 0) end
+        return n
+    end
+    local function crafted() return Inventories.count(goods.inventory, "WoodenChest") >= 1 end
+
+    -- The list itself
+    base("guard", "harvest", "grow", "craft")
+    check("a new stone has them in the usual order", names(stone) == table.concat(HELPER_JOBS, " "))
+    stone:raise("craft")
+    stone:raise("craft")
+    check("a job moves up", names(stone) == "guard craft harvest grow" and stone:rank("craft") == 2, names(stone))
+    stone:raise("guard")
+    check("the first stays first", names(stone) == "guard craft harvest grow")
+    stone:turn("harvest", false)
+    check("one turned off isnt done", not stone:does("harvest") and stone:can("harvest") and stone:rank("harvest") == math.huge)
+    local again = map:newBlock("BindingStone", stone.mx, stone.my)
+    again:load(stone:saveData())
+    check("the order is saved", names(again) == "guard craft harvest- grow", names(again))
+    local other = map:newBlock("BindingStone", stone.mx, stone.my)
+    check("one without changes saves nothing", not other:hasOwnState())
+    other:raise("craft")
+    check("one with only a new order does", other:hasOwnState())
+    check("jobs its helper doesnt know are passed", names(other) == "craft guard harvest grow", names(other))
+    check("broken ones are mended", names({jobs = BindingStone.newJobs({{kind = "grow", on = false}, {kind = "x"}, 5, {kind = "grow"}})}) == "grow- guard harvest craft"
+        and names({jobs = BindingStone.newJobs("x")}) == "guard harvest grow craft")
+    local old = stone:saveData()
+    old.jobs = nil
+    again:load(old)
+    check("a stone from before gets the usual order", names(again) == "guard harvest grow craft")
+
+    -- Work in the order it is told
+    base("craft", "harvest")
+    check("it crafts first", step(120, crafted) ~= nil and ripe() == #crops, ripe())
+    check("then harvests", step(120, function() return ripe() == 0 end) ~= nil, ripe())
+    base("harvest", "craft")
+    local time = step(120, function() return ripe() == 0 end)
+    check("the other way around it harvests first", time ~= nil and not crafted(), ripe())
+    check("and crafts after", step(150, crafted) ~= nil)
+    base("craft")
+    step(60, crafted)
+    step(15)
+    check("it leaves alone what is turned off", ripe() == #crops and crafted() and not stone.helper:isGuard())
+    base("grow")
+    for i, crop in ipairs(crops) do crop.grown = 0 end
+    stone:forget(3)
+    stone:teach("Both", Spell:new("Area", {"Grow", "Harvest"}))
+    step(6)
+    local states = stone.helper.jobStates
+    check("a spell that harvests too isnt used without harvesting", states ~= nil and states.grow.kind == "bad"
+        and crops[1]:quickLeft() <= 0 and crops[5]:quickLeft() <= 0)
+
+    -- Guarding in between
+    local function foe()
+        -- An enemy that stands on the way through the field and does nothing
+        local enemy = ENTITY_REGISTRY.Zombie:new(stone.x + 7.5 * TILE_SIZE, stone.y - 40)
+        Levels.setLevel(enemy, 1, enemy.build)
+        enemy.hpBar.maxHP, enemy.hpBar.currentHP = 100000, 100000
+        enemy.contactDamage = 0
+        map.enemies:addEnemy(enemy)
+        pinned, enemy.stayX, enemy.stayY = enemy, enemy.body:getPosition()
+        return enemy
+    end
+    for i, first in ipairs({"guard", "craft"}) do
+        pinned = nil
+        base(first, first == "guard" and "craft" or "guard")
+        step(2)
+        local enemy = foe()
+        local full = enemy.hpBar.currentHP
+        enemy.hpBar.regen, enemy.hpBar.baseRegen = 0, 0
+        local done = step(60, crafted)
+        local hurt = enemy.hpBar.currentHP < full
+        if first == "guard" then
+            check("guarding first, it fights and leaves its orders", done == nil and hurt)
+            stone:raise("craft")
+            check("told to craft first in the middle of it, it does", step(60, crafted) ~= nil)
+        else
+            check("crafting first, it works past an enemy", done ~= nil and not hurt, tostring(done) .. " " .. tostring(hurt))
+            check("and fights once that is done", step(20, function() return enemy.hpBar.currentHP < full end) ~= nil)
+            stone.orders[1].keep = 200
+            step(3)
+            step(20, function() return stone.helper.busy and stone.helper.casting == nil end)
+            local before = enemy.hpBar.currentHP
+            stone.helper:damage(1, 0, nil, enemy)
+            check("one that hurts it is fought back", step(HELPER_FIGHT_BACK, function() return enemy.hpBar.currentHP < before end) ~= nil)
+            check("then it goes back to work", step(15, function() return stone.helper.busy end) ~= nil)
+        end
+    end
+    stone:turn("guard", false)
+    check("without guarding enemies leave it alone", not stone.helper:isGuard())
+
+    -- A joined player's copy of the helper says the same
+    local copy = ENTITY_REGISTRY.Helper:new(0, 0)
+    copy:applyNetState(stone.helper:netState())
+    check("a copy knows how the jobs go", copy.jobStates ~= nil and copy.jobStates.craft ~= nil and copy.jobStates.craft.text == stone.helper.jobStates.craft.text)
+    copy:destroy()
+    HELPER_SPELLS = most
+    currentWorld, game_state = world, state
+    initVars()
+end
+
+
+function Tests.spellScreens()
+    section = "spell screens"
+    -- The grimoire lists every rune once, and the editor has numbers for any circle
+    local Grimoire = require "ui.grimoire"
+    local SpellEditor = require "ui.spellEditor"
+    local Spell = require "magic.spell"
+    local Players = require "entities.players"
+    local listed, twice, runes = {}, 0, 0
+    for i, group in ipairs(Grimoire.groups()) do
+        for j, rune in ipairs(group.runes) do
+            twice = twice + (listed[rune.name] and 1 or 0)
+            listed[rune.name] = true
+        end
+    end
+    for name in pairs(RUNE_REGISTRY) do
+        runes = runes + (listed[name] and 0 or 1)
+    end
+    check("every rune is in the grimoire once", twice == 0 and runes == 0)
+    check("a modifier says what it works on", type(Grimoire.worksOn(RUNE_REGISTRY.Speed)) == "string" and Grimoire.worksOn(RUNE_REGISTRY.Bullet) == nil)
+
+    initVars()
+    local book = Players.localPlayer.spellbook
+    local editor = SpellEditor:new(book)
+    local function values(spell, main)
+        local found = {}
+        for i, line in ipairs(editor:infoLines(spell, main)) do
+            found[line[1] or line.heading] = line[2] or true
+        end
+        return found
+    end
+    for name, rune in pairs(RUNE_REGISTRY) do
+        if rune.kind == "form" then
+            local spell = Spell:new(name, {"Fire", false, "Poison", {"OnHit", Spell:new("Area", {"Frost"})}})
+            local found = values(spell, true)
+            check(name .. " has its numbers", found.Mana ~= nil and found.Complexity ~= nil and found.Runes and found.Color)
+        end
+    end
+    local child = Spell:new("Area", {"Frost"})
+    local found = values(Spell:new("Bullet", {{"OnHit", child}}), true)
+    check("what a trigger costs shows", found["  onHit"] ~= nil)
+    check("a triggered circle has no cooldown", values(child, false).Cooldown == "none")
+end
+
+
+function Tests.closedWindowClicks()
+    section = "closed window clicks"
+    -- Closing a window while the mouse is over its text box gives the mouse back to the game
+    local Slab = require "libraries.Slab"
+    local Mouse = require "libraries.Slab.Internal.Input.Mouse"
+    local position = Mouse.Position
+    Mouse.Position = function() return 150, 150 end
+    local function frame(open)
+        Slab.Update(TICK)
+        if open then
+            Slab.BeginWindow("ClosedWindowTest", {X = 100, Y = 100, W = 200, H = 200, AutoSizeWindow = false, NoSavedSettings = true})
+            Slab.SetCursorPos(110, 140, {Absolute = true})
+            Slab.Input("ClosedWindowBox", {Text = "", W = 150, H = 30})
+            Slab.EndWindow()
+        end
+        Slab.Draw()
+    end
+    for i = 1, 4 do
+        frame(true)
+    end
+    check("the mouse is over the text box", require("libraries.Slab.Internal.UI.Region").GetHotInstanceId():find("ClosedWindowBox", 1, true) ~= nil)
+    frame(false)
+    frame(false)
+    check("closing the window lets go of the mouse", Slab.IsVoidHovered())
+    Mouse.Position = position
+end
+
+
+function Tests.liveBlocks()
+    section = "live blocks"
+    -- What blocks change on their own reaches joined computers(see network/liveSync)
+    local LiveSync = require "network.liveSync"
+    local ManaNetwork = require "world_utils.manaNetwork"
+    local Players = require "entities.players"
+    for name, class in pairs(BLOCK_REGISTRY) do
+        for i, field in ipairs(class.netLive or {}) do
+            local block = class:new(0, 0, TILE_SIZE, TILE_SIZE)
+            check(name .. "'s " .. field .. " is a plain value", type(block[field]) ~= "table")
+        end
+    end
+    initVars()
+    local me = Players.localPlayer
+    me.name = me.name or "Al"
+    local px, py = me:mapCenter()
+    local x, y = math.floor(px) + 2, math.floor(py)
+    local battery = map:newBlock("ManaBattery", x, y)
+    map:set(x, y, battery)
+    battery:placeParts()
+    local forge = map:newBlock("Forge", x + 3, y)
+    map:set(x + 3, y, forge)
+    LiveSync.collect(true)
+    check("nothing to send while nothing changes", #LiveSync.collect() == 0)
+    battery.mana = 512.34
+    forge.progress, forge.state, forge.powered = 2.5, "Working (powered)", true
+    local list = LiveSync.collect()
+    check("only what changed is sent", #list == 2, #list)
+    check("everything for who came later", #LiveSync.collect(true) >= 2)
+    battery.mana, forge.progress, forge.state, forge.powered = 0, 0, "Idle", nil
+    LiveSync.apply(list)
+    check("a battery's mana arrives", battery.mana == 512.3, battery.mana)
+    check("and a forge's work", forge.progress == 2.5 and forge.state == "Working (powered)" and forge.powered == true)
+    LiveSync.apply({{x = x, y = y, state = {mana = "lots", feedPlayer = true}}, {x = x, y = y}, {}, {x = 1, y = 1, state = {mana = 5}}})
+    check("nonsense is left out", battery.mana == 512.3 and not battery.feedPlayer)
+    -- A joined computer links the network but leaves the mana alone
+    me.manaBar.currentMana = me.manaBar.maxMana
+    ManaNetwork.follow(1)
+    check("a joined player's network is known", ManaNetwork.inReach(me)[1] == battery and battery.mana == 512.3)
+    ManaNetwork.update(1)
+    check("the host's fills it", battery.mana > 512.3)
+end
+
+
+function Tests.helperUpkeep()
+    section = "helper upkeep"
+    local Players = require "entities.players"
+    -- An owner's first helper is free, the others live on the owner's mana network(see BindingStone:keep)
+    local HelperTest = require "tools.helperTest"
+    local Simulation = require "world_utils.simulation"
+    local ManaNetwork = require "world_utils.manaNetwork"
+    local world, state = currentWorld, game_state
+    love.math.setRandomSeed(tonumber(os.getenv("SEED")) or 5)
+    local first = HelperTest.start(true)[1]
+    local function step(seconds, done)
+        for i = 1, seconds * 60 do
+            manageHitbox()
+            p_world:update(1 / 60)
+            ManaNetwork.update(1 / 60)
+            Simulation.update(1 / 60)
+            map.helpers:update()
+            if done ~= nil and done() then return i / 60 end
+        end
+    end
+    check("the first helper comes", step(5, function() return first.helper ~= nil end) ~= nil)
+    step(1.5)
+    check("and is free", first.free and not first.resting)
+    local second = map:newBlock("BindingStone", first.mx + 17, first.my)
+    second:placed(Players.localPlayer)
+    map:set(second.mx, second.my, second)
+    step(3)
+    check("the next one needs mana", second.resting and second.helper == nil and not second.free and first.helper ~= nil)
+    check("its stone says so", second:tooltip():find("needs mana", 1, true) ~= nil)
+
+    local battery = map:newBlock("ManaBattery", second.mx + 2, second.my)
+    map:set(battery.mx, battery.my, battery)
+    battery:placeParts()
+    battery.feedPlayer = false
+    battery.mana = HELPER_UPKEEP * HELPER_WAKE - 1
+    step(3)
+    check("a drop of mana isnt enough to come back", second.resting and battery.mana == HELPER_UPKEEP * HELPER_WAKE - 1)
+    battery.mana = 1000
+    check("with mana it comes back", step(4, function() return second.helper ~= nil end) ~= nil and not second.resting)
+    second.helper.manaBar.currentMana = second.helper.manaBar.maxMana
+    battery.mana = 1000
+    step(10)
+    local paid = 1000 - battery.mana
+    check("it pays its upkeep", paid > HELPER_UPKEEP * 9 - 0.01 and paid < HELPER_UPKEEP * 11 + 0.01, paid)
+    Inventories.add(second.carried, "IronOre", 3)
+    battery.mana = 0
+    check("without mana it is called back", step(3, function() return second.helper == nil end) ~= nil and second.resting)
+    check("and keeps what it carried", second.carried.slots[1] and second.carried.slots[1].count == 3)
+
+    -- Who is free is saved, and passes on when that stone is gone
+    local again = map:newBlock("BindingStone", first.mx, first.my)
+    again:load(first:saveData())
+    check("the free one stays the free one", again.free and not again.resting)
+    first:release()
+    map:set(first.mx, first.my, nil)
+    check("without it the next one is free", step(4, function() return second.free end) ~= nil and step(4, function() return second.helper ~= nil end) ~= nil)
+    currentWorld, game_state = world, state
+end
+
+
+function Tests.blockScreens()
+    -- Every block with a screen has one that fits next to the bag
+    local seenPanels = {}
+    for name, class in pairs(BLOCK_REGISTRY) do
+        if type(class.panel) == "string" and not seenPanels[class.panel] then
+            seenPanels[class.panel] = true
+            local Panel = require(class.panel)
+            check(class.panel .. " is wide", type(Panel.size) == "function" and type(Panel.update) == "function")
+        end
+    end
+    -- What a scroll's spell shows in a turret is what the turret casts
+    local SpellView = require "ui.spellView"
+    local Spell = require "magic.spell"
+    local turret = BLOCK_REGISTRY.WoodArcaneTurret:new(0, 0, TILE_SIZE, TILE_SIZE)
+    local spell = Spell:new("Bullet", {"Damage"})
+    local rows = SpellView.rows(spell, turret:caster())
+    local values = {}
+    for i, row in ipairs(rows) do
+        values[row[1]] = row[2]
+    end
+    check("a turret's spell in its own numbers", values.Damage ~= nil and values.Mana == tostring(spell:getManaCost(turret:caster())))
+end
+
+
+function Tests.blockCracks()
+    local Map = require "world_utils.map"
+    local Popups = require "world_utils.popups"
+    local Players = require "entities.players"
+    local real = map
+    local said, redrawn, changed = 0, 0, 0
+    map = setmetatable({center = {x = 0, y = 0}, get = function() return nil end, blockChanged = function() changed = changed + 1 end,
+        redraw = function() redrawn = redrawn + 1 end, hurt = {}}, {__index = Map})
+    local onAdd = Popups.onAdd
+    Popups.onAdd = function(text) said = said + (text == "Too hard" and 1 or 0) end
+    local block = BLOCK_REGISTRY.Stone:new(0, 0, TILE_SIZE, TILE_SIZE)
+    block.hpBar.currentHP, block.hpBar.maxHP = 100, 100
+    local stages = {}
+    for i = 1, 9 do
+        block:damage(10, 1000)
+        table.insert(stages, block:cracks())
+    end
+    check("cracks at 75, 50 and 25 percent", table.concat(stages) == "001122233", table.concat(stages))
+    check("drawn again only when they change", redrawn == 3 and changed == 9, redrawn .. " " .. changed)
+    for i = 1, #BLOCK_CRACKS do
+        check("cracks " .. i .. " have a picture", BLOCK_TILES["crack" .. i] ~= nil)
+    end
+
+    local who = {name = "a player"}
+    local isPlayer = Players.isPlayer
+    Players.isPlayer = function(each) return each == who end
+    local hp = block.hpBar.currentHP
+    block:damage(10, 0, {player = who})
+    check("a spell that isnt for digging says nothing", said == 0)
+    block:damage(10, 0, {player = who, digs = true})
+    block:damage(10, 0, {player = who, digs = true})
+    check("a digging one says too hard, once at a time", said == 1, said)
+    check("and the block keeps its health", block.hpBar.currentHP == hp)
+    who.tooHardAt = nil
+    block:damage(10, 0, {player = {name = "a guard"}, digs = true})
+    check("nobody else is told", said == 1, said)
+    local Spell = require "magic.spell"
+    -- Left alone it heals, a hit starts the wait over
+    map.peek = function() return block end
+    block.hpBar.currentHP = 100
+    block:damage(90, 1000)
+    map:healBlocks(BLOCK_HEAL_DELAY - 1)
+    check("a block waits before healing", block.hpBar.currentHP == 10)
+    block:damage(1, 1000)
+    map:healBlocks(BLOCK_HEAL_DELAY - 1)
+    check("a hit starts the wait over", block.hpBar.currentHP == 9)
+    local told = changed
+    for i = 1, 60 * (BLOCK_HEAL_TIME + 2) do
+        map:healBlocks(1 / 60)
+    end
+    check("then it is whole again", block.hpBar.currentHP == 100 and next(map.hurt) == nil and not block:hasOwnState())
+    check("told only when its cracks change", changed - told == 4, changed - told)
+    block:damage(90, 1000)
+    map.peek = function() return nil end
+    map:healBlocks(1)
+    check("a block that is gone is forgotten", next(map.hurt) == nil)
+    local wall = {heals = BLOCK_REGISTRY.ManaBlock.heals}
+    map:blockHurt(wall)
+    check("mana blocks dont heal", next(map.hurt) == nil)
+
+    check("Dig makes a spell a digging one", Spell:new("Bullet", {"Dig"}):getParams().digs == true
+        and not Spell:new("Bullet", {"Damage"}):getParams().digs)
+    Popups.onAdd = onAdd
+    Players.isPlayer = isPlayer
+    map = real
+end
+
+
+function Tests.bagScreen()
+    section = "bag"
+    -- The bag and the one window in the middle(see ui/characterScreen, UIHandler:toggleCharacterScreen)
+    local Players = require "entities.players"
+    local HelperTest = require "tools.helperTest"
+    local Inventories = require "items.inventories"
+    local Spellbooks = require "magic.spellbooks"
+    local world, state = currentWorld, game_state
+    HelperTest.start(true)
+    local player = Players.localPlayer
+    local ui = setmetatable({}, {__index = require "ui.uiHandler"})
+    local function middle() return ui.characterScreen and (ui.characterScreen.middle or "nothing") or "closed" end
+
+    ui:toggleCharacterScreen()
+    check("Tab opens only the bag", middle() == "nothing", middle())
+    ui:toggleCharacterScreen("character")
+    check("the character opens next to it", middle() == "character", middle())
+    ui:toggleCharacterScreen("crafting")
+    check("crafting takes its place", middle() == "crafting", middle())
+    ui:toggleCharacterScreen("crafting")
+    check("the key again closes only the window", middle() == "nothing", middle())
+    ui:toggleCharacterScreen()
+    ui:toggleCharacterScreen("crafting")
+    ui:toggleCharacterScreen("crafting")
+    check("the bag goes with the window it came with", middle() == "closed", middle())
+
+    -- A crafting station opens crafting, a chest itself, and each closes the other
+    local Player, real, asked = require "entities.player", uihandler, false
+    local ask = Player.askHost
+    uihandler = ui
+    local station, chest
+    local px, py = player.body:getPosition()
+    for x = -40, 40 do
+        for y = -30, 30 do
+            local block = map:blockAt(px + x * TILE_SIZE, py + y * TILE_SIZE)
+            if block ~= nil and block.name == "WoodworkingStation" then station = block end
+            if block ~= nil and block.chest then chest = chest or block end
+        end
+    end
+    player.body:setPosition(station.x, station.y)
+    Player.askHost = function() asked = true return true end      -- Like a joined player
+    player:interactAt(station.mx, station.my)
+    Player.askHost = ask
+    check("a station opens crafting on the player's own screen", middle() == "crafting" and not asked, middle())
+    local crafting = ui.characterScreen.crafting
+    player.inventory.slots = {}
+    for i = 1, player.inventory.size do player.inventory.slots[i] = false end
+    Inventories.add(player.inventory, "SlimeGel", 2)
+    crafting:layout()
+    check("it lists the station's recipes", #crafting.cells > 10, #crafting.cells)
+    check("and picks one there is enough for", crafting.times[crafting.picked] > 0, crafting.picked.output)
+    crafting.category = "Ink"
+    crafting:layout()
+    local ink = #crafting.cells > 0
+    for i, cell in ipairs(crafting.cells) do ink = ink and cell.recipe.category == "Ink" end
+    check("a category shows only its own", ink, #crafting.cells)
+    crafting:make(crafting.picked)
+    check("Make all uses what there is", Inventories.count(player.inventory, "SlimeInk") == 1 and Inventories.count(player.inventory, "SlimeGel") == 0)
+    -- A joined player's recipe is found by what it is: two computers dont have them in the same order
+    local Crafting = require "items.crafting"
+    local seen, twice = {}, nil
+    for i, recipe in ipairs(RECIPE_REGISTRY) do
+        local key = Crafting.keyOf(recipe)
+        twice = twice or (seen[key] and key)
+        seen[key] = true
+    end
+    check("no two recipes share a key", twice == nil, twice)
+    local recipe = crafting.picked
+    local first = RECIPE_REGISTRY[1]
+    RECIPE_REGISTRY[1], RECIPE_REGISTRY[#RECIPE_REGISTRY] = RECIPE_REGISTRY[#RECIPE_REGISTRY], first
+    check("found in another order", Crafting.byKey(Crafting.keyOf(recipe)) == recipe and Crafting.byKey(Crafting.keyOf(first)) == first)
+    RECIPE_REGISTRY[1], RECIPE_REGISTRY[#RECIPE_REGISTRY] = first, RECIPE_REGISTRY[1]
+    check("and nothing for nonsense", Crafting.byKey(7) == nil and Crafting.byKey(nil) == nil)
+    ui:openStation(chest)
+    check("a chest takes the place of crafting", middle() == "nothing" and ui.characterScreen.block == chest)
+    ui:toggleCharacterScreen("character")
+    check("and closes for the character", middle() == "character" and ui.characterScreen.block == nil)
+    ui.characterScreen:close()
+    uihandler = real
+
+    -- The stone's screen: what its spell does in the helper's hands, and clicks on its gear
+    local BindingPanel = require "ui.bindingPanel"
+    local SlotWidget = require "ui.slotWidget"
+    local Spell = require "magic.spell"
+    local function rows(spell, gear)
+        local values = {}
+        for i, row in ipairs(BindingPanel.spellRows(spell, 5, gear)) do
+            values[row[1]] = {value = row[2], bad = row[3]}
+        end
+        return values
+    end
+    local bullet = Spell:new("Bullet", {"Damage", "Damage"})
+    local plain = rows(bullet, {})
+    check("a spell says what it does", plain.Damage ~= nil and plain.Mana ~= nil and plain.Speed ~= nil)
+    check("within what the helper takes", not plain.Complexity.bad, plain.Complexity.value)
+    check("a farming spell says no damage", rows(Spell:new("Area", {"Harvest"}), {}).Damage == nil)
+    local many = {}
+    for i = 1, SPELL_SLOTS do many[i] = "Damage" end
+    check("too complex is marked", rows(Spell:new("Bullet", many), {}).Complexity.bad == (Spell:new("Bullet", many):getParams().complexity
+        > ENTITY_REGISTRY.Helper.statsAt(5, {}).maxComplexity))
+    local hand = {held = {item = "IronHelmet", count = 1}, owner = player}
+    local slot = SlotWidget.click(false, hand, function() return true end)
+    check("a click puts gear in", slot and slot.item == "IronHelmet" and hand.held == nil)
+    slot = SlotWidget.click(slot, hand, function() return true end)
+    check("and takes it out", slot == false and hand.held.item == "IronHelmet")
+    local kept, why = SlotWidget.click(false, hand, function() return false, "no" end)
+    check("not where it doesnt fit", kept == false and why == "no" and hand.held ~= nil)
+
+    -- A spell on a letter the game uses now: the letter would do both
+    local book = Spellbooks.toData(Spellbooks.default())
+    book.quick = {[CRAFTING_KEY] = book.spells[1].id, f = book.spells[1].id}
+    book = Spellbooks.fromData(book)
+    check("a quick-cast key the game took is dropped", book.quick[CRAFTING_KEY] == nil and book.quick.f ~= nil)
+    currentWorld, game_state = world, state
+end
+
+
+function Tests.helperPatrol()
+    section = "helper patrol"
+    -- The points a helper walks between(see BindingStone:mark, Helper:patrol)
+    local HelperTest = require "tools.helperTest"
+    local Spell = require "magic.spell"
+    local Simulation = require "world_utils.simulation"
+    local ScreenSync = require "network.screenSync"
+    local world, state = currentWorld, game_state
+    love.math.setRandomSeed(tonumber(os.getenv("SEED")) or 5)
+    local stone = HelperTest.start(true)[1]
+    local cx, cy = stone:tilePos()
+    local pinned = nil
+    local function step(seconds, done)
+        for i = 1, seconds * 60 do
+            if pinned ~= nil and not pinned.body:isDestroyed() then pinned.body:setPosition(pinned.stayX, pinned.stayY) end
+            manageHitbox()
+            p_world:update(1 / 60)
+            Simulation.update(1 / 60)
+            map.helpers:update()
+            spells:update(1 / 60)
+            if done ~= nil and done() then return i / 60 end
+        end
+    end
+    local function at(index)
+        local tx, ty = stone.helper:locate()
+        local px, py = stone:pointTile(stone.points[index])
+        return stone.helper.route == nil and tx == px and ty == py
+    end
+    step(3)
+
+    -- Setting them
+    check("a new stone has no points and saves nothing", #stone.points == 0 and not map:newBlock("BindingStone", stone.mx, stone.my):hasOwnState())
+    check("a click puts a point on the floor under it", stone:mark(cx - 8, cy - 3) == true and #stone.points == 1
+        and stone.points[1].dx == -8 and stone.points[1].dy > -3, #stone.points)
+    check("a click on it takes it away", stone:mark(cx - 8, cy - 3) == true and #stone.points == 0)
+    local ok, why
+    stone:setRadius(6)
+    ok, why = stone:mark(cx + 10, cy - 1)
+    check("not outside its area", ok == false and why:find("outside") ~= nil and #stone.points == 0, why)
+    stone:setRadius(HELPER_RADIUS)
+    step(3)
+
+    -- Walking them in order
+    stone:mark(cx - 6, cy - 3)
+    stone:mark(cx + 12, cy - 1)
+    stone:mark(cx + 8, cy - 7)
+    check("three points, one of them upstairs", #stone.points == 3 and stone.points[3].dy < -4, #stone.points)
+    local order, last = {}, nil
+    step(120, function()
+        for i = 1, 3 do
+            if at(i) and last ~= i then
+                last = i
+                table.insert(order, i)
+            end
+        end
+        return #order >= 7
+    end)
+    check("it walks them in order, again and again", table.concat(order) == "1231231", table.concat(order))
+    check("with a way to all of them", #stone.helper:lostPoints() == 0)
+
+    -- A post
+    stone.points = {stone.points[2]}
+    check("it goes to its post", step(30, function() return at(1) end) ~= nil)
+    local left = false
+    step(15, function() left = left or not at(1) end)
+    check("and stays there", not left)
+    stone:teach("Damage", Spell:new("Bullet", {"Damage", "Damage"}))
+    local enemy = ENTITY_REGISTRY.Zombie:new(stone.x - 7 * TILE_SIZE, stone.y - 40)
+    enemy.contactDamage = 0
+    map.enemies:addEnemy(enemy)
+    pinned, enemy.stayX, enemy.stayY = enemy, enemy.body:getPosition()
+    check("it leaves it to fight in its area", step(40, function() return enemy:isDead() end) ~= nil)
+    pinned = nil
+    check("and comes back to it", step(40, function() return at(1) end) ~= nil)
+
+    -- One it cant get to is passed and told
+    stone:mark(cx - 6, cy - 3)
+    table.insert(stone.points, 2, {dx = 0, dy = -HELPER_MAX_RADIUS})
+    step(1)
+    local lost = stone.helper:lostPoints()
+    check("a point without a way is known", #lost == 1 and lost[1] == 2, table.concat(lost, " "))
+    check("and passed", step(40, function() return at(3) end) ~= nil and step(40, function() return at(1) end) ~= nil)
+    local copy = ENTITY_REGISTRY.Helper:new(0, 0)
+    copy:applyNetState(stone.helper:netState())
+    check("a copy knows it too", #copy.pointsLost == 1 and copy.pointsLost[1] == 2)
+    copy:destroy()
+    stone.points = {{dx = 0, dy = -HELPER_MAX_RADIUS}}
+    local arrivals = stone.helper.arrivals
+    step(20)
+    check("with no point it can get to it walks around", stone.helper.arrivals > arrivals)
+
+    -- Saved, and sent by a joined player's screen
+    stone.points = {{dx = 3, dy = 0}, {dx = -4, dy = 1}}
+    local again = map:newBlock("BindingStone", stone.mx, stone.my)
+    again:load(stone:saveData())
+    check("they are saved", #again.points == 2 and again.points[2].dx == -4 and again:hasOwnState())
+    local contents = ScreenSync.contentsOf(stone)
+    contents.points = {{dx = 5, dy = 0}, {dx = "x"}, 7, {dx = 900, dy = 0}}
+    ScreenSync.applyContents(stone, contents)
+    check("a screen's points are taken, broken ones arent", #stone.points == 1 and stone.points[1].dx == 5, #stone.points)
+    local old = stone:saveData()
+    old.points = nil
+    again:load(old)
+    check("a stone from before has none", #again.points == 0)
+    stone.points = {}
+    for i = 1, HELPER_POINTS do stone.points[i] = {dx = -20, dy = 0} end
+    check("no more than it remembers", stone:mark(cx + 12, cy - 1) == false and #stone.points == HELPER_POINTS)
+    currentWorld, game_state = world, state
+    initVars()
+end
+
+
+function Tests.farmHelper()
+    section = "farm helper"
+    -- A helper that was taught Grow and Harvest(see entities/helperWork) in the drawn base
+    local HelperTest = require "tools.helperTest"
+    local Helper = require "entities.helper"
+    local Spell = require "magic.spell"
+    local Orders = require "items.orders"
+    local Inventories = require "items.inventories"
+    local Simulation = require "world_utils.simulation"
+    local Players = require "entities.players"
+    local world, state = currentWorld, game_state
+    love.math.setRandomSeed(tonumber(os.getenv("SEED")) or 7)
+    for k, form in ipairs({"Area", "Bullet", "Laser"}) do
+        local stone = HelperTest.start(true)[1]
+        local crops, tree = {}, nil
+        for i, crop in ipairs(Orders.places(stone).crops) do
+            if crop.crop ~= nil and crop.crop.tree == nil then
+                table.insert(crops, crop)
+            elseif crop.isCrop then
+                tree = crop
+            end
+        end
+        check("the field and the sapling are in its area", #crops == 9 and tree ~= nil, #crops)
+        tree.grown, tree.at = tree.crop.time, map.time       -- A tree in a moment
+        for i, crop in ipairs(crops) do crop.grown, crop.at = i % 2 == 0 and crop.crop.time or 0, map.time end
+        local goods = nil
+        for i, chest in ipairs(Orders.places(stone).chests) do
+            if Inventories.isEmpty(chest.inventory) then goods = chest end
+        end
+        local function step(seconds, done)
+            for i = 1, seconds * 60 do
+                manageHitbox()
+                p_world:update(1 / 60)
+                map.time = map.time + 1 / 60
+                Simulation.update(1 / 60)
+                map.helpers:update()
+                spells:update(1 / 60)
+                if done ~= nil and i % 15 == 0 and done() then return i / 60 end
+            end
+        end
+        local function food()
+            local sum = 0
+            for name, crop in pairs(CROP_REGISTRY) do sum = sum + Inventories.count(goods.inventory, crop.gives) end
+            return sum
+        end
+        local spell = Spell:new(form, {"Harvest"})
+        check(form .. " farm spells arent for fighting", not Helper.fights(spell))
+        stone:teach("Harvest", spell)
+        stone.harvestTo = {x = goods.mx, y = goods.my}
+        local again = map:newBlock("BindingStone", stone.mx, stone.my)
+        again:load(stone:saveData())
+        check("where the harvest goes is saved", again.harvestTo.x == goods.mx and again:farms("harvest") and not again:farms("grow"))
+        step(1)
+        check("it isnt a guard", not stone.helper:isGuard() and #stone.helper.farming == 1 and #stone.helper.spells == 0)
+        local function ripe()
+            local n = 0
+            for i, crop in ipairs(crops) do n = n + (crop:isRipe() and 1 or 0) end
+            return n
+        end
+        local time = step(240, function() return ripe() == 0 end)
+        check(form .. ": it harvests the whole field", time ~= nil, ripe() .. " left, " .. tostring(stone.helper.jobStates and stone.helper.jobStates.harvest and stone.helper.jobStates.harvest.text))
+        step(90, function() return food() > 0 and Inventories.isEmpty(stone.carried) end)
+        check(form .. ": and brings it to its chest", food() >= 5 and Inventories.isEmpty(stone.carried), food())
+        local wood = 0
+        step(120, function() wood = Inventories.count(goods.inventory, "OakWood") return wood >= 3 end)
+        check(form .. ": it cuts the tree and plants it again", wood >= 3 and map:peek(tree.mx, tree.my) ~= nil
+            and map:peek(tree.mx, tree.my).name == "OakSapling", wood .. " " .. tostring(map:peek(tree.mx, tree.my) and map:peek(tree.mx, tree.my).name))
+        print(string.format("  %s harvested its field in %.0f s", form, time or 0))
+        stone.spells = {}
+        stone:teach("Grow", Spell:new(form, {"Grow"}))
+        local function slow()
+            local n = 0
+            for i, crop in ipairs(crops) do n = n + (crop:quickLeft() <= 0 and 1 or 0) end
+            return n
+        end
+        local least = #crops
+        step(90, function() least = math.min(least, slow()) return least <= 2 end)
+        check(form .. ": it keeps the field growing", least <= 2, least .. " not quickened")
+    end
+    currentWorld, game_state = world, state
+    initVars()
+end
+
+
 function Tests.run()
-    for _, name in ipairs(os.getenv("ONLY_TEST") and {os.getenv("ONLY_TEST")} or {"registry", "chests", "drops", "sets", "accessories", "offHand", "rods", "events", "echo", "poses", "origins", "toolLook", "graph", "shiftClick", "enemyArmor", "enemyTools", "golem", "storm", "bossLoot", "castle", "phoenix", "marsh", "toad", "perks", "towerGlyphs", "guides", "reactions", "speedups", "players", "anchors", "foes", "credit", "actors", "sides", "networks", "commands", "smoothing", "multiplayerMenu", "network", "spellGhosts", "spellLook", "ownState", "screens", "windups", "chat", "session", "enemyLevels", "dayAndNight", "explored", "rootedFlora", "structuresAway", "structureLooks", "sounds", "portForward", "server", "saves", "wikiText", "backgroundBlocks", "unicorn", "bossPush", "bossFights", "pathfinder", "boundHelper", "guardHelper", "helperOrders"}) do
+    for _, name in ipairs(os.getenv("ONLY_TEST") and {os.getenv("ONLY_TEST")} or {"registry", "chests", "drops", "sets", "accessories", "offHand", "rods", "events", "echo", "poses", "origins", "toolLook", "graph", "shiftClick", "enemyArmor", "enemyTools", "golem", "storm", "bossLoot", "castle", "phoenix", "marsh", "toad", "perks", "towerGlyphs", "guides", "reactions", "speedups", "players", "anchors", "foes", "credit", "actors", "sides", "networks", "commands", "smoothing", "multiplayerMenu", "network", "spellGhosts", "spellLook", "ownState", "screens", "windups", "chat", "session", "enemyLevels", "dayAndNight", "explored", "rootedFlora", "structuresAway", "structureLooks", "looks", "sounds", "portForward", "server", "saves", "wikiText", "backgroundBlocks", "unicorn", "bossPush", "bossFights", "pathfinder", "boundHelper", "guardHelper", "helperOrders", "farming", "trees", "meals", "farmHelper", "helperJobs", "helperPatrol", "bagScreen", "blockScreens", "blockCracks", "helperUpkeep", "liveBlocks", "spellScreens", "closedWindowClicks"}) do
         local ok, err = pcall(Tests[name])
         if not ok then
             table.insert(failed, name .. ": crashed: " .. tostring(err))

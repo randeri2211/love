@@ -2,18 +2,23 @@ local Slab = require "libraries.Slab"
 local Items = require "items.items"
 local SlotWidget = require "ui.slotWidget"
 local Processing = require "items.processing"
+local Sheet = require "ui.sheet"
+local Theme = require "ui.theme"
 
--- A processing station's screen(the Forge), shown where the character stats are while it is open(see CharacterScreen)
--- Its input, fuel and output slots, how far along the current item is, what powers it, and what it can process
+-- A processing station's screen(the Forge), shown in the middle while it is open(see CharacterScreen)
+-- Its input, fuel and output slots with how far along the current item is and what powers it, and what it can make
 local ProcessPanel = {}
 
-local BAR_W, BAR_H = 200, 12
-local BAR_BACK = {0.12, 0.11, 0.22, 1}
+local W, H = 760, 430
+local LEFT_W = 290
+local LIST_X = 326
+local ROW_H = 40            -- Of what it makes
+local BAR_X, BAR_W, BAR_H = 58, 170, 14
 local BAR_FILL = {1, 0.65, 0.3, 1}
 local BAR_POWERED = {0.45, 0.85, 1, 1}
-local HINT_COLOR = {0.6, 0.62, 0.7, 1}
-local GOOD_COLOR = {0.6, 1, 0.6, 1}
-local BAD_COLOR = {1, 0.5, 0.5, 1}
+local HINT_COLOR = Theme.COLORS.textDim
+local GOOD_COLOR = Theme.COLORS.good
+local BAD_COLOR = Theme.COLORS.bad
 
 
 function ProcessPanel:new(screen)
@@ -22,27 +27,27 @@ function ProcessPanel:new(screen)
     self.__index = self
 
     panel.screen = screen
+    panel.sheet = Sheet:new("ProcessPage")
     panel.hint = nil
+    panel.hovered = nil     -- The stack under the mouse, for its tooltip
+    panel.scroll = 0        -- Of what it makes, in rows
     return panel
 end
 
 
-function ProcessPanel:drawBar(station)
-    -- The progress of the item it works on
-    if self.bar == nil then
-        self.bar = love.graphics.newCanvas(BAR_W, BAR_H)
-    end
-    local process = station.input and Processing.forInput(station.name, station.input.item)
-    local part = process and math.min(1, station.progress / process.time) or 0
-    love.graphics.push("all")
-    love.graphics.setCanvas(self.bar)
-    love.graphics.origin()
-    love.graphics.clear(0, 0, 0, 0)
-    love.graphics.setColor(BAR_BACK)
-    love.graphics.rectangle("fill", 0, 0, BAR_W, BAR_H, 3)
-    love.graphics.setColor(station.powered and BAR_POWERED or BAR_FILL)
-    love.graphics.rectangle("fill", 0, 0, BAR_W * part, BAR_H, 3)
-    love.graphics.pop()
+function ProcessPanel:size()
+    return W, H
+end
+
+
+function ProcessPanel:hoveredStack()
+    return self.hovered
+end
+
+
+function ProcessPanel:wheel(dy)
+    self.scroll = self.scroll - dy
+    return true
 end
 
 
@@ -76,63 +81,98 @@ function ProcessPanel:shiftIn(station, stack)
 end
 
 
-function ProcessPanel:update(x, y, w, h, station)
-    self:drawBar(station)
+function ProcessPanel:slot(stack, x, y, accepts, label)
+    local after, reason, over = SlotWidget.update(self.sheet, stack, x, y, self.screen, accepts, label)
+    if after ~= stack then
+        self.hint = nil
+    end
+    self.hint = reason or self.hint
+    if over then
+        self.hovered = after or nil
+    end
+    return after
+end
+
+
+function ProcessPanel:drawWork(station, h)
+    -- In, how far along, out, and the fuel under them
+    local sheet = self.sheet
+    local y = sheet:heading("Work", 0, 0, LEFT_W)
+    local process = station.input and Processing.forInput(station.name, station.input.item)
+    station.input = self:slot(station.input, 0, y, acceptsInput(station), "In")
+    sheet:bar(process and station.progress / process.time or 0, BAR_X, y + (SlotWidget.CELL - BAR_H) / 2, BAR_W, BAR_H,
+        station.powered and BAR_POWERED or BAR_FILL)
+    station.output = self:slot(station.output, LEFT_W - SlotWidget.CELL, y, function()
+        return false, "Take from here, nothing goes in"
+    end, "Out")
+    y = y + SlotWidget.CELL + 8
+    y = sheet:wrapped(station.state, 0, y, LEFT_W, station.state:match("^Working") and GOOD_COLOR or HINT_COLOR)
+
+    y = sheet:heading("Power", 0, y + 10, LEFT_W)
+    if not station.info.manaOnly then       -- A station that only works on mana has nothing to burn
+        station.fuel = self:slot(station.fuel, 0, y, acceptsFuel, "Fuel")
+        sheet:text(station.burn > 0 and string.format("Burning: %d s left", math.ceil(station.burn)) or "Burns wood and other fuel",
+            BAR_X, y + 12, station.burn > 0 and Theme.COLORS.gold or HINT_COLOR)
+        y = y + SlotWidget.CELL + 8
+    end
+    if station.powered then
+        local rate = Processing.manaRate(process)
+        y = sheet:wrapped(string.format("Mana: %g a second, %dx faster", math.floor(rate * 10 + 0.5) / 10, STATION_POWERED_SPEED), 0, y, LEFT_W, Theme.COLORS.magic)
+        y = sheet:wrapped("Takes from and fills chests next to it", 0, y, LEFT_W, HINT_COLOR)
+    else
+        y = sheet:wrapped("A mana network makes it faster and lets it use the chests next to it", 0, y, LEFT_W, HINT_COLOR)
+    end
+    if self.hint ~= nil then
+        sheet:wrapped(self.hint, 0, y + 8, LEFT_W, BAD_COLOR)
+    end
+end
+
+
+function ProcessPanel:drawMakes(station, x, w, h)
+    -- What it can make: from what, into what, and how long it takes
+    local sheet = self.sheet
+    local top = sheet:heading("It makes", x, 0, w)
+    local processes = Processing.ofStation(station.name)
+    local rows = math.floor((h - top) / ROW_H)
+    self.scroll = math.max(0, math.min(self.scroll, #processes - rows))
+    for i = 1, math.min(rows, #processes) do
+        local process = processes[self.scroll + i]
+        local y = top + (i - 1) * ROW_H
+        love.graphics.setColor(1, 1, 1, 1)
+        Items.drawIcon(process.input.item, x, y, 32)
+        sheet:text((process.input.count > 1 and "x" .. process.input.count or "") .. " >", x + 36, y + 6, HINT_COLOR)
+        love.graphics.setColor(1, 1, 1, 1)
+        Items.drawIcon(process.output.item, x + 78, y, 32)
+        -- A process that needs mana always runs powered, so it shows the time it really takes
+        local seconds = process.needsMana and process.time / STATION_POWERED_SPEED or process.time
+        local cost = string.format("%g s", seconds) .. (process.mana and string.format(", %d mana", process.mana) or (process.needsMana and ", mana" or ""))
+        sheet:text(cost, x, y + 6, HINT_COLOR, "right", w)
+        local count = process.output.count or 1
+        sheet:text(sheet:fit(Items.displayName(process.output.item) .. (count > 1 and " x" .. count or ""),
+            w - 118 - sheet.font:getWidth(cost) - 10), x + 118, y + 6)
+        if sheet:over(x, y, 34, ROW_H) then
+            self.hovered = {item = process.input.item, count = process.input.count}
+        elseif sheet:over(x + 34, y, w - 34, ROW_H) then
+            self.hovered = {item = process.output.item, count = count}
+        end
+    end
+    if #processes > rows then
+        sheet:text(string.format("%d-%d of %d", self.scroll + 1, self.scroll + rows, #processes), x, 0, HINT_COLOR, "right", w)
+    end
+end
+
+
+function ProcessPanel:update(x, y, windowW, windowH, station)
     Slab.BeginWindow("ProcessStation", {
-        Title = station.info.displayName or station.info.name, X = x, Y = y, W = w, H = h,
+        Title = station.info.displayName or station.info.name, X = x, Y = y, W = windowW, H = windowH,
         AllowMove = false, AllowResize = false, AutoSizeWindow = false, ShowMinimize = false, NoSavedSettings = true,
     })
-        local wrap = w - TEXT_WRAP_MARGIN     -- Long lines wrap inside the panel
-        local reason
-        Slab.Text("Input")
-        station.input, reason = SlotWidget.update("ProcessInput", station.input, self.screen, acceptsInput(station), "In")
-        self.hint = reason or self.hint
-        if not station.info.manaOnly then       -- A station that only works on mana has nothing to burn
-            Slab.Text("Fuel")
-            station.fuel, reason = SlotWidget.update("ProcessFuel", station.fuel, self.screen, acceptsFuel, "Fuel")
-            self.hint = reason or self.hint
-        end
-        Slab.Text("Output")
-        station.output, reason = SlotWidget.update("ProcessOutput", station.output, self.screen, function()
-            return false, "Take from here, nothing goes in"
-        end, "Out")
-        self.hint = reason or self.hint
-
-        Slab.NewLine()
-        Slab.Image("ProcessBar", {Image = self.bar})
-        Slab.Text(station.state, {Color = station.state:match("^Working") and GOOD_COLOR or HINT_COLOR})
-        if station.powered then
-            local input = station.input
-            local rate = Processing.manaRate(input and Processing.forInput(station.name, input.item))
-            Slab.Textf(string.format("Powered: %g mana/s, %dx faster", math.floor(rate * 10 + 0.5) / 10, STATION_POWERED_SPEED), {W = wrap, Color = BAR_POWERED})
-            Slab.Textf("Takes from and fills chests next to it", {W = wrap, Color = HINT_COLOR})
-        elseif station.burn > 0 then
-            Slab.Text(string.format("Fuel burning: %d s", math.ceil(station.burn)), {Color = BAR_FILL})
-        end
-        if self.hint ~= nil then
-            Slab.Textf(self.hint, {W = wrap, Color = BAD_COLOR})
-        end
-
-        Slab.NewLine()
-        Slab.Text("It makes:")
-        local processes = Processing.ofStation(station.name)
-        local makers = {}       -- How many processes make each item
-        for i, process in ipairs(processes) do
-            makers[process.output.item] = (makers[process.output.item] or 0) + 1
-        end
-        for i, process in ipairs(processes) do
-            -- Short enough for the panel: what it makes, then from how many of what("ore" for Copper Ore, the whole
-            -- name when two processes make the same thing, like gold from deep gold ore) and how long
-            local from = Items.displayName(process.input.item):lower()
-            if makers[process.output.item] == 1 then
-                from = from:match("(%S+)$")
-            end
-            -- A process that needs mana always runs powered, so it shows the time it really takes
-            local seconds = process.needsMana and process.time / STATION_POWERED_SPEED or process.time
-            local mana = process.mana and string.format(", %d mana", process.mana) or (process.needsMana and ", mana" or "")
-            Slab.Textf(string.format("%s  (%d %s, %g s%s)", Items.displayName(process.output.item), process.input.count, from,
-                seconds, mana), {W = wrap, Color = HINT_COLOR})
-        end
+        local w, h = Sheet.inner(windowW, windowH)
+        self.hovered = nil
+        self.sheet:begin(w, h)
+        self:drawWork(station, h)
+        self:drawMakes(station, LIST_X, w - LIST_X, h)
+        self.sheet:finish()
     Slab.EndWindow()
 end
 

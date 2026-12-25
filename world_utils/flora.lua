@@ -171,19 +171,123 @@ function Flora.fell(map, x, y)
     if not species or (base.name ~= species.trunk and base.name ~= species.rare) then
         return
     end
-    -- Tree spots are TREE_CELL apart and their parts stay within radius, so this box only holds this tree
+    Flora.takeDown(map, x, y, function(block)
+        local item = block:dropItem()
+        if item ~= nil then
+            map.drops:spawn(item, 1, block.x + block.width / 2, block.y + block.height / 2)
+        end
+    end)
+end
+
+
+function Flora.takeDown(map, x, y, each)
+    -- Takes away the tree or plant growing on the ground at map cell x, y, each(block) is called for every part first
+    -- Tree spots are TREE_CELL apart, planted ones TREE_SPACE, and their parts stay within radius, so this box only
+    -- holds this tree
+    local base = map:get(x, y + 1)
+    local species = Flora.SPECIES[base.species]
     for dx = -species.radius, species.radius do
         for up = 1, MAX_REACH + 1 do
             local block = map:get(x + dx, y + up)
             if block ~= nil and block.species == base.species then
-                local item = block:dropItem()
-                if item ~= nil then
-                    map.drops:spawn(item, 1, block.x + block.width / 2, block.y + block.height / 2)
-                end
+                each(block)
                 map:set(x + dx, y + up, nil)
             end
         end
     end
+end
+
+
+-- Planted trees(see blocks/saplingBlock)
+function Flora.saplingOf(species)
+    -- The crop that grows into a species, nil for one that cant be planted
+    for name, crop in pairs(CROP_REGISTRY) do
+        if crop.tree == species then
+            return crop
+        end
+    end
+    return nil
+end
+
+
+function Flora.isBase(map, block)
+    -- Whether it is the lowest block of the trunk of a tree that can be planted
+    if block.species == nil or Flora.saplingOf(block.species) == nil or block.name ~= Flora.SPECIES[block.species].trunk then
+        return false
+    end
+    local below = map:peek(block.mx, block.my - 1)
+    return below ~= nil and below.solid and below.species == nil
+end
+
+
+function Flora.baseOf(map, part)
+    -- Map cell of the lowest block of the trunk a part belongs to, nil for leaves without one
+    local radius = Flora.SPECIES[part.species].radius
+    for out = 0, radius do
+        for i, dx in ipairs(out == 0 and {0} or {-out, out}) do
+            for down = 0, MAX_REACH do
+                local block = map:peek(part.mx + dx, part.my - down)
+                if block ~= nil and block.species == part.species and Flora.isBase(map, block) then
+                    return block.mx, block.my
+                end
+            end
+        end
+    end
+    return nil
+end
+
+
+function Flora.crowded(map, x, y)
+    -- Whether a tree at map cell x, y would touch another, grown or a sapling
+    for dx = -TREE_SPACE + 1, TREE_SPACE - 1 do
+        for dy = -MAX_REACH, MAX_REACH do
+            local block = map:peek(x + dx, y + dy)
+            if block ~= nil and (dx ~= 0 or dy ~= 0) and (block.isCrop and block.crop.tree ~= nil or Flora.isBase(map, block)) then
+                return true
+            end
+        end
+    end
+    return false
+end
+
+
+function Flora.grow(map, x, y, name)
+    -- A tree in place of its sapling at map cell x, y, as tall as there is room for its trunk. False without any
+    -- Only the trunk needs room, leaves go where nothing is in the way
+    local species = Flora.SPECIES[name]
+    local rand = love.math.random()
+    local function free(cx, cy)
+        local block = map:get(cx, cy)
+        return block == nil or block.replaceable == true or (cx == x and cy == y)
+    end
+    local parts
+    for height = love.math.random(species.height[1], species.height[2]), species.height[1], -1 do
+        parts = {}
+        for dx = -species.radius, species.radius do
+            for up = 0, MAX_REACH do
+                local part = species.shape(dx, up, height, rand)
+                if part ~= nil and free(x + dx, y + up) then
+                    table.insert(parts, {x + dx, y + up, species[part]})
+                elseif part ~= nil and dx == 0 then
+                    parts = nil
+                    break
+                end
+            end
+            if parts == nil then
+                break
+            end
+        end
+        if parts ~= nil then
+            break
+        end
+    end
+    if parts == nil then
+        return false
+    end
+    for i, part in ipairs(parts) do
+        map:set(part[1], part[2], map:newBlock(part[3], part[1], part[2]))
+    end
+    return true
 end
 
 return Flora

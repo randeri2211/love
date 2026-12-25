@@ -76,14 +76,19 @@ function Building.target(player, x, y)
         end
     end
 
+    local class = BLOCK_REGISTRY[target.block]
+    local problem = class.placeProblem ~= nil and not outside and class.placeProblem(mx, my, class) or nil    -- A crop needs soil
     local px, py = player.body:getWorldCenter()
     if outside then
         target.reason = "Outside the world"
     elseif blockedBy ~= nil then
         -- Small plants make way, a tree is in the way like any block
-        target.reason = (blockedBy.solid or blockedBy.species == nil and blockedBy.part == nil) and "Already a block there" or "A tree is in the way"
+        target.reason = (blockedBy.solid or blockedBy.species == nil and blockedBy.part == nil)
+            and (blockedBy.isCrop and "Something grows there" or "Already a block there") or "A tree is in the way"
     elseif distance(px, py, box[1] + box[3] / 2, box[2] + box[4] / 2) > PLACE_REACH + player:perk("reach", 0) * TILE_SIZE then
         target.reason = "Too far"
+    elseif problem ~= nil then
+        target.reason = problem
     elseif not supported then
         target.reason = "Needs a block next to it"
     elseif not BLOCK_REGISTRY[target.block].background and overlapsBody(box[1], box[2], box[1] + box[3], box[2] + box[4]) then

@@ -87,7 +87,7 @@ function Items.drawIcon(name, x, y, size, stack)
         love.graphics.draw(BLOCK_IMG.FALLBACK, x, y, 0, size / BLOCK_IMG.FALLBACK:getWidth(), size / BLOCK_IMG.FALLBACK:getHeight())
         return
     end
-    if item.block ~= nil then
+    if item.block ~= nil and item.icon == nil then     -- Seeds place a crop but look like seeds
         local block = sampleBlocks[name]
         if block == nil then
             block = BLOCK_REGISTRY[item.block]:new(0, 0, TILE_SIZE, TILE_SIZE)

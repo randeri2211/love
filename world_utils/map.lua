@@ -40,6 +40,8 @@ function Map:emptyMap()
     self.enemies = Enemies:new()
     self.helpers = Helpers.new()        -- Bound helpers(see entities/helpers)
     self.watchers = {}          -- Told about every block placed or removed: watchers[owner] = fn(x, y)(see BindingStone:plan)
+    self.freeHelpers = {}       -- By owner's name, the stone whose helper needs no upkeep(see BindingStone:isFree)
+    self.hurt = {}              -- Damaged blocks and the seconds since each was hit(see healBlocks)
     self.lifts = {}             -- Loaded lifts, their columns are drawn(see drawGlow)
     if self.drops ~= nil then
         self.drops:clear()
@@ -233,6 +235,9 @@ function Map:getChunk(key, cx, cy)
         self.chunks[key] = chunk
         for index, block in pairs(chunk) do
             self:trackNode(block, true)
+            if block.hpBar.currentHP < block.hpBar.maxHP then
+                self:blockHurt(block)       -- Saved damaged, it heals from here
+            end
         end
     end
     return chunk
@@ -446,6 +451,47 @@ function Map:blockChanged(x, y)
     -- A block at x, y changed without being replaced(damaged), see Map.onChange
     if Map.onChange ~= nil then
         Map.onChange(self, x, y)
+    end
+end
+
+
+function Map:blockHurt(block)
+    -- The block was damaged, its wait before healing starts over(a joined computer hears it from the host)
+    if block.heals and not self.remote then
+        self.hurt[block] = 0
+    end
+end
+
+
+function Map:healBlocks(dt)
+    -- Blocks left alone for BLOCK_HEAL_DELAY seconds get their health back, their cracks close one by one
+    for block, since in pairs(self.hurt) do
+        since = since + dt
+        self.hurt[block] = since
+        if self:peek(block.mx, block.my) ~= block then
+            self.hurt[block] = nil      -- Broken, replaced or unloaded
+        elseif since >= BLOCK_HEAL_DELAY then
+            local bar, cracks = block.hpBar, block:cracks()
+            bar.currentHP = math.min(bar.maxHP, bar.currentHP + bar.maxHP * dt / BLOCK_HEAL_TIME)
+            if bar.currentHP >= bar.maxHP then
+                self.hurt[block] = nil
+            end
+            -- The other computers only need to know when it looks different or is whole again
+            if block:cracks() ~= cracks or self.hurt[block] == nil then
+                self:blockChanged(block.mx, block.my)
+                self:redraw(block.mx, block.my)
+            end
+        end
+    end
+end
+
+
+function Map:redraw(x, y)
+    -- The look of the block at x, y changed(its cracks), its chunk is put together again the next time it is drawn
+    local key = chunkOf(x, y)
+    local draw = self.chunks[key] and chunkDraws[self.chunks[key]]
+    if draw ~= nil then
+        draw.dirty = true
     end
 end
 
@@ -728,6 +774,9 @@ function Map:update(dt)
             Structures.spawnGuards()
         end
     end
+    if not self.remote then
+        self:healBlocks(dt)
+    end
     self.drops:update(dt)
     self.projectiles:update(dt)
     -- Unloads faraway chunks every few seconds instead of every frame
@@ -778,20 +827,72 @@ local function chunkDraw(chunk)
     -- The chunk's sprite batch and loose blocks, made again when it changed
     local draw = chunkDraws[chunk]
     if draw == nil then
-        draw = {batch = love.graphics.newSpriteBatch(TILESHEET, CHUNK_SIZE * CHUNK_SIZE * 2, "static"), loose = {}, dirty = true}
+        draw = {batch = love.graphics.newSpriteBatch(TILESHEET, CHUNK_SIZE * CHUNK_SIZE * 2, "static"), loose = {}, cracked = {}, dirty = true}
         chunkDraws[chunk] = draw
     end
     if draw.dirty then
         draw.batch:clear()
         draw.loose = {}
+        draw.cracked = {}       -- Its damaged blocks(see drawCracks)
         for index, block in pairs(chunk) do
             if not block:addToBatch(draw.batch) then
                 table.insert(draw.loose, block)
+            end
+            if block:cracks() > 0 then
+                table.insert(draw.cracked, block)
             end
         end
         draw.dirty = false
     end
     return draw
+end
+
+
+local bodyMask = nil
+
+
+local function drawnPixels()
+    -- A shader for stencils: only the drawn pixels of a picture, not the empty ones around it
+    bodyMask = bodyMask or love.graphics.newShader([[
+        vec4 effect(vec4 color, Image tex, vec2 uv, vec2 screen) {
+            if (Texel(tex, uv).a < 0.5) { discard; }
+            return vec4(1.0);
+        }
+    ]])
+    return bodyMask
+end
+
+
+function Map:drawCracks(blocks)
+    -- Cracks over damaged blocks, more the less health they have(see Block:cracks), only on the pixels a block draws
+    if #blocks == 0 then
+        return
+    end
+    love.graphics.push("all")
+    love.graphics.stencil(function()
+        for i, block in ipairs(blocks) do
+            love.graphics.setShader(drawnPixels())
+            block:draw()
+        end
+    end, "replace", 1)
+    love.graphics.setShader()
+    love.graphics.setStencilTest("equal", 1)
+    love.graphics.setColor(1, 1, 1, 1)
+    for i, block in ipairs(blocks) do
+        local quad = BLOCK_TILES["crack" .. block:cracks()]
+        if quad ~= nil then
+            local _, _, qw = quad:getViewport()
+            local scale = TILE_SIZE / qw
+            local flip = block:variant(2, 9) == 1 and 1 or -1      -- Neighbors dont crack the same way
+            -- A block bigger than a tile cracks on each tile of it
+            for x = block.x, block.x + block.width - 1, TILE_SIZE do
+                for y = block.y, block.y + block.height - 1, TILE_SIZE do
+                    love.graphics.draw(TILESHEET, quad, x + TILE_SIZE / 2, y, 0, scale * flip, scale, qw / 2, 0)
+                end
+            end
+        end
+    end
+    love.graphics.pop()
 end
 
 
@@ -809,10 +910,14 @@ function Map:draw()
     local _, cx2, cy2 = chunkOf(x2, math.min(self.height, y2))
     self.glowing = {}       -- Blocks with a part drawn after the light(see drawGlow)
     self.front = {}         -- And with a part over the creatures(see drawFront)
+    local cracked = {}
     for cx = cx1, cx2 do
         for cy = cy1, cy2 do
             local draw = chunkDraw(self:getChunk(cx .. "," .. cy, cx, cy))
             love.graphics.draw(draw.batch)
+            for i, block in ipairs(draw.cracked) do
+                table.insert(cracked, block)
+            end
             for i, block in ipairs(draw.loose) do
                 if block.x < right and block.x + block.width * 2 > left and block.y < bottom and block.y + block.height * 2 > top then
                     block:draw()
@@ -827,6 +932,8 @@ function Map:draw()
         end
     end
 
+    self:drawCracks(cracked)
+
     self.drops:draw()
     self.helpers:draw()
     map.enemies:draw()
@@ -840,9 +947,6 @@ function Map:drawFront()
         block:drawFront()
     end
 end
-
-
-local bodyMask = nil    -- Only the drawn pixels of a body, not the empty ones around it
 
 
 local function inFront(block)
@@ -880,15 +984,9 @@ function Map:drawGlow()
         local bodies = block.background and inFront(block) or {}
         if #bodies > 0 then
             -- The light is over the bodies already, so whoever stands in front is cut out of the glow
-            bodyMask = bodyMask or love.graphics.newShader([[
-                vec4 effect(vec4 color, Image tex, vec2 uv, vec2 screen) {
-                    if (Texel(tex, uv).a < 0.5) { discard; }
-                    return vec4(1.0);
-                }
-            ]])
             love.graphics.push("all")
             love.graphics.stencil(function()
-                love.graphics.setShader(bodyMask)
+                love.graphics.setShader(drawnPixels())
                 for j, draw in ipairs(bodies) do
                     draw()
                 end

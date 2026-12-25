@@ -1,6 +1,7 @@
 local Crafting = require "items.crafting"
 local Items = require "items.items"
 local Processing = require "items.processing"
+local Flora = require "world_utils.flora"
 
 -- What a bound helper can be told to make(see entities/helperWork, set in ui/bindingPanel, kept by blocks/bindingStone)
 -- An order is {make = key of what to make, from = the chest its ingredients come from, to = the chest it brings it to,
@@ -11,15 +12,6 @@ local Processing = require "items.processing"
 local Orders = {}
 
 local list, byKey, counted = {}, {}, -1
-
-
-local function keyOf(make)
-    local parts = {}
-    for i, input in ipairs(make.inputs) do
-        parts[i] = input.count .. " " .. (input.item or "any " .. input.group)
-    end
-    return make.count .. " " .. make.output .. " at " .. (make.station or "hand") .. " from " .. table.concat(parts, ", ")
-end
 
 
 local function fill()
@@ -44,7 +36,7 @@ local function fill()
             station = process.station, category = Items.displayName(process.station) .. " work", process = process})
     end
     for i, make in ipairs(list) do
-        make.key = keyOf(make)
+        make.key = Crafting.keyOf(make)
         byKey[make.key] = make
     end
 end
@@ -111,13 +103,16 @@ end
 
 
 function Orders.places(stone)
-    -- The chests and stations in a stone's area, nearest first: {chests = {block...}, stations = {name = {block...}}}
-    local places = {chests = {}, stations = {}}
+    -- The chests and stations in a stone's area, nearest first: {chests = {block...}, stations = {name = {block...}}}, and the
+    -- crops and trees there(crops, a tree is the lowest block of its trunk)
+    local places = {chests = {}, stations = {}, crops = {}}
     for dx = -stone.radius, stone.radius do
         for dy = -stone.radius, stone.radius do
             local block = map:peek(stone.mx + dx, stone.my + dy)
             if block ~= nil and block.chest and block.inventory ~= nil then
                 table.insert(places.chests, block)
+            elseif block ~= nil and (block.isCrop or block.species ~= nil and Flora.isBase(map, block)) then
+                table.insert(places.crops, block)
             elseif block ~= nil and block.station then
                 places.stations[block.name] = places.stations[block.name] or {}
                 table.insert(places.stations[block.name], block)

@@ -15,7 +15,6 @@ local Simulation = {}
 
 local windows = {}      -- Chunk keys that have a hitbox area now
 local windowsOf = nil   -- The map hitbox areas those are in, a loaded world has new ones
-local anchorPaid = {}   -- Anchor -> whether it paid this frame
 
 
 function Simulation.anchorChunks(anchor)
@@ -40,7 +39,7 @@ end
 
 
 function Simulation.isPowered(anchor)
-    return anchorPaid[anchor] == true
+    return anchor.running == true
 end
 
 
@@ -55,8 +54,8 @@ local function wanted(dt)
     for node in pairs(map.manaNodes) do
         if node.anchorRadius ~= nil then
             local cost = Simulation.anchorCost(node) * dt
-            anchorPaid[node] = cost <= 0 or ManaNetwork.drain(node, cost)
-            if anchorPaid[node] then
+            node.running = cost <= 0 or ManaNetwork.drain(node, cost)
+            if node.running then
                 for i, key in ipairs(Simulation.anchorChunks(node)) do
                     chunks[key] = chunks[key] or "anchor"
                 end
@@ -69,7 +68,7 @@ end
 
 function Simulation.update(dt)
     if windowsOf ~= map.hitboxWindows then
-        windows, anchorPaid, windowsOf = {}, {}, map.hitboxWindows
+        windows, windowsOf = {}, map.hitboxWindows
     end
     local chunks = wanted(dt)
     map.simChunks = chunks

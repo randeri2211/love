@@ -1,16 +1,21 @@
 local Slab = require "libraries.Slab"
 local Simulation = require "world_utils.simulation"
 local ManaNetwork = require "world_utils.manaNetwork"
+local Sheet = require "ui.sheet"
+local Theme = require "ui.theme"
 
--- The Chunk Anchor screen, shown where the character stats are while an anchor is open(see CharacterScreen)
--- Its radius in chunks with - and + buttons, what it costs and whether its network can pay
+-- The Chunk Anchor screen, shown in the middle while an anchor is open(see CharacterScreen)
+-- The chunks it keeps running as a small map, its radius in chunks, what it costs and whether its network can pay
 local AnchorPanel = {}
 
+local W, H = 600, 300
+local MAP = 200             -- The small map of its chunks
+
 -- Colors
-local HINT_COLOR = {0.6, 0.62, 0.7, 1}
-local MANA_TEXT = {0.55, 0.9, 1, 1}
-local GOOD_COLOR = {0.6, 1, 0.6, 1}
-local BAD_COLOR = {1, 0.5, 0.5, 1}
+local HINT_COLOR = Theme.COLORS.textDim
+local MANA_TEXT = Theme.COLORS.magic
+local GOOD_COLOR = Theme.COLORS.good
+local BAD_COLOR = Theme.COLORS.bad
 
 
 function AnchorPanel:new(screen)
@@ -19,44 +24,64 @@ function AnchorPanel:new(screen)
     self.__index = self
 
     panel.screen = screen
+    panel.sheet = Sheet:new("AnchorPage")
     return panel
 end
 
 
-function AnchorPanel:update(x, y, w, h, anchor)
+function AnchorPanel:size()
+    return W, H
+end
+
+
+local function drawMap(anchor, powered)
+    -- The chunks around it, its own in the middle: lit ones keep running
+    local reach = CHUNK_ANCHOR_MAX_RADIUS
+    local cell = MAP / (reach * 2 + 1)
+    for dx = -reach, reach do
+        for dy = -reach, reach do
+            local own = dx == 0 and dy == 0
+            local kept = math.max(math.abs(dx), math.abs(dy)) <= anchor.anchorRadius
+            local x, y = (dx + reach) * cell, (dy + reach) * cell
+            Theme.slot(x + 2, y + 2, cell - 4, cell - 4)
+            if kept then
+                local color = (own or powered) and GOOD_COLOR or BAD_COLOR
+                love.graphics.setColor(color[1], color[2], color[3], own and 0.7 or 0.35)
+                love.graphics.rectangle("fill", x + 5, y + 5, cell - 10, cell - 10)
+            end
+        end
+    end
+end
+
+
+function AnchorPanel:update(x, y, windowW, windowH, anchor)
     Slab.BeginWindow("ChunkAnchor", {
-        Title = "Chunk Anchor", X = x, Y = y, W = w, H = h,
+        Title = "Chunk Anchor", X = x, Y = y, W = windowW, H = windowH,
         AllowMove = false, AllowResize = false, AutoSizeWindow = false, ShowMinimize = false, NoSavedSettings = true,
     })
-        local wrap = w - TEXT_WRAP_MARGIN     -- Long lines wrap inside the panel
+        local sheet = self.sheet
+        local w, h = Sheet.inner(windowW, windowH)
+        local powered = Simulation.isPowered(anchor)
         local side = 2 * anchor.anchorRadius + 1
-        Slab.Textf("Keeps the chunks around it running while you are away", {W = wrap})
-        Slab.NewLine()
+        sheet:begin(w, h)
+        drawMap(anchor, powered)
+        sheet:text(string.format("%d x %d chunks", side, side), 0, MAP + 8, HINT_COLOR, "center", MAP)
 
-        Slab.Textf(string.format("Radius: %d  (%d x %d chunks)", anchor.anchorRadius, side, side), {W = wrap})
-        if Slab.Button("-", {W = 40}) and anchor.anchorRadius > 0 then
-            anchor.anchorRadius = anchor.anchorRadius - 1
-        end
-        Slab.SameLine()
-        if Slab.Button("+", {W = 40}) and anchor.anchorRadius < CHUNK_ANCHOR_MAX_RADIUS then
-            anchor.anchorRadius = anchor.anchorRadius + 1
-        end
-        Slab.NewLine()
-
-        Slab.Text(string.format("Costs %.1f mana/s", Simulation.anchorCost(anchor)), {Color = MANA_TEXT})
-        Slab.Textf(string.format("(%.1f for each chunk around its own)", CHUNK_ANCHOR_MANA), {W = wrap, Color = HINT_COLOR})
+        local left = MAP + 28
+        w = w - left
+        local top = sheet:wrapped("Keeps the chunks around it running while you are away", left, 0, w)
+        local step = sheet:pick("Radius " .. anchor.anchorRadius, left, top + 6, w)
+        anchor.anchorRadius = math.max(0, math.min(CHUNK_ANCHOR_MAX_RADIUS, anchor.anchorRadius + step))
+        top = sheet:heading("Mana", left, top + 42, w)
+        top = sheet:row("Costs", string.format("%.1f a second", Simulation.anchorCost(anchor)), left, top, w, MANA_TEXT)
         local total = 0
         for i, battery in ipairs(ManaNetwork.batteriesOf(anchor)) do
             total = total + battery.mana
         end
-        Slab.Text(string.format("Its network holds %d mana", math.floor(total)))
-        if Simulation.isPowered(anchor) then
-            Slab.Text("Running", {Color = GOOD_COLOR})
-        else
-            Slab.Textf("No mana: only its own chunk runs", {W = wrap, Color = BAD_COLOR})
-        end
-        Slab.NewLine()
-        Slab.Textf("The minimap (" .. MINIMAP_KEY:upper() .. ") shows the chunks that keep running", {W = wrap, Color = HINT_COLOR})
+        top = sheet:row("Its network", math.floor(total), left, top, w, MANA_TEXT)
+        top = sheet:wrapped(powered and "Running" or "No mana: only its own chunk runs", left, top, w, powered and GOOD_COLOR or BAD_COLOR)
+        sheet:wrapped("The minimap (" .. MINIMAP_KEY:upper() .. ") shows the chunks that keep running", left, top + 6, w, HINT_COLOR)
+        sheet:finish()
     Slab.EndWindow()
 end
 

@@ -1,19 +1,22 @@
 local Slab = require "libraries.Slab"
 local ManaShader = require "world_utils.manaShader"
 local ManaNetwork = require "world_utils.manaNetwork"
+local Sheet = require "ui.sheet"
+local Theme = require "ui.theme"
 
--- The mana battery screen, shown where the character stats are while a battery is open(see CharacterScreen)
--- A tank of the mana effect shows how full it is, under it the batteries in reach and the Feed the player setting
+-- The mana battery screen, shown in the middle while a battery is open(see CharacterScreen)
+-- A tank of the mana effect shows how full it is, next to it what its network holds and the Feed the player setting
 local BatteryPanel = {}
 
 -- Layout
-local TANK_W, TANK_H = 120, 200
+local W, H = 620, 340
+local TANK_W, TANK_H = 130, 300
 
 -- Colors
 local TANK_BACK = {0.05, 0.06, 0.13, 1}
-local TANK_EDGE = {0.32, 0.28, 0.5, 1}
-local HINT_COLOR = {0.6, 0.62, 0.7, 1}
-local MANA_TEXT = {0.55, 0.9, 1, 1}
+local TANK_EDGE = Theme.COLORS.inputEdge
+local HINT_COLOR = Theme.COLORS.textDim
+local MANA_TEXT = Theme.COLORS.magic
 
 
 function BatteryPanel:new(screen)
@@ -22,6 +25,7 @@ function BatteryPanel:new(screen)
     self.__index = self
 
     panel.screen = screen
+    panel.sheet = Sheet:new("BatteryPage")
     return panel
 end
 
@@ -46,15 +50,32 @@ function BatteryPanel:drawTank(battery)
 end
 
 
-function BatteryPanel:update(x, y, w, h, battery)
+function BatteryPanel:size()
+    return W, H
+end
+
+
+function BatteryPanel:update(x, y, windowW, windowH, battery)
     self:drawTank(battery)
     Slab.BeginWindow("ManaBattery", {
-        Title = "Mana Battery", X = x, Y = y, W = w, H = h,
+        Title = "Mana Battery", X = x, Y = y, W = windowW, H = windowH,
         AllowMove = false, AllowResize = false, AutoSizeWindow = false, ShowMinimize = false, NoSavedSettings = true,
     })
-        Slab.Text(string.format("%d / %d  (%d%%)", math.floor(battery.mana), MANA_BATTERY_CAPACITY,
-            math.floor(battery:fillAmount() * 100)), {Color = MANA_TEXT})
-        Slab.Image("BatteryTank", {Image = self.canvas})
+        local sheet = self.sheet
+        local w, h = Sheet.inner(windowW, windowH)
+        sheet:begin(w, h)
+        love.graphics.setColor(1, 1, 1, 1)
+        love.graphics.draw(self.canvas, 0, 0)
+
+        local left = TANK_W + 26
+        w = w - left
+        local top = sheet:heading("This battery", left, 0, w)
+        top = sheet:row("Mana", string.format("%d / %d  (%d%%)", math.floor(battery.mana), MANA_BATTERY_CAPACITY,
+            math.floor(battery:fillAmount() * 100)), left, top, w, MANA_TEXT)
+        local ley = ManaNetwork.leyRate(battery)
+        if ley > 0 then
+            top = sheet:row("Ley lines", string.format("+%g a second", ley), left, top, w, MANA_TEXT)
+        end
 
         -- The batteries of the player's network are one buffer
         local count, total = 0, 0
@@ -62,23 +83,15 @@ function BatteryPanel:update(x, y, w, h, battery)
             count = count + 1
             total = total + b.mana
         end
-        Slab.NewLine()
-        Slab.Text(string.format("Your network: %d %s", count, count == 1 and "battery" or "batteries"))
-        Slab.Text(string.format("%d / %d", math.floor(total), count * MANA_BATTERY_CAPACITY), {Color = MANA_TEXT})
-        local ley = ManaNetwork.leyRate(battery)
-        if ley > 0 then
-            Slab.Text(string.format("Ley lines: +%g mana/s", ley), {Color = MANA_TEXT})
-        end
-
-        Slab.NewLine()
-        if Slab.CheckBox(battery.feedPlayer, "Feed the player") then
+        top = sheet:heading("Your network", left, top + 12, w)
+        top = sheet:row("Batteries", count, left, top, w)
+        top = sheet:row("Mana", string.format("%d / %d", math.floor(total), count * MANA_BATTERY_CAPACITY), left, top, w, MANA_TEXT)
+        if sheet:check("Feed the player", battery.feedPlayer, left, top + 12) then
             battery.feedPlayer = not battery.feedPlayer
         end
-        Slab.Text("Your spells use its mana first", {Color = HINT_COLOR})
-        Slab.Text("while you are on its network", {Color = HINT_COLOR})
-        Slab.NewLine()
-        Slab.Text("With full mana, your regen", {Color = HINT_COLOR})
-        Slab.Text("fills your network's batteries", {Color = HINT_COLOR})
+        top = sheet:wrapped("Your spells use its mana first while you are on its network", left, top + 38, w, HINT_COLOR)
+        sheet:wrapped("With full mana, your regen fills your network's batteries", left, top + 6, w, HINT_COLOR)
+        sheet:finish()
     Slab.EndWindow()
 end
 

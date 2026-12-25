@@ -114,6 +114,10 @@ JUMP_TILES = 4.5
 BASE_JUMP_HEIGHT = math.sqrt(2 * JUMP_GRAVITY_SCALE * GRAVITY * JUMP_TILES * TILE_SIZE)
 BASE_MOVE_SPEED = 4 * TILE_SIZE
 BASE_HP = 100
+BLOCK_CRACKS = {0.75, 0.5, 0.25}    -- A block at or under each part of its health shows the next cracks(see Block:cracks)
+BLOCK_HEAL_DELAY = 10       -- Seconds a damaged block waits after its last hit before it heals(see Map:healBlocks)
+BLOCK_HEAL_TIME = 5         -- Seconds it takes to heal from nearly broken to whole
+TOO_HARD_TIME = 1.2         -- Seconds between two "Too hard" words for the same player(see Block:tooHard)
 BASE_BLOCK_HP = 12          -- Spells only deal terrainDamage of their damage to blocks
 BASE_HP_REGEN = 0
 BASE_MANA = 100
@@ -146,6 +150,7 @@ BASE_SPELL_PARAMS = {
     knockback = 1,              -- How hard a hit shoves what it hits, the way the spell was going
     recoilDirX = 0,             -- Way an arrow on Recoil pushes, drawn as if facing right(see Spell.facingDirection)
     recoilDirY = 0,             -- 0, 0 is no arrow: recoil pushes away from the aim and dashes go toward it
+    grow = 0, harvest = 0,      -- Grow and Harvest runes on it, for the crops it touches(see magic/tending)
     glow = 0,                   -- Light runes on it, each makes it a brighter light source(see Form:light)
     -- Element runes switch these on(see magic/elements), 0 is off
     burnDps = 0, burnTime = 0,          -- Fire: damage per second while burning, and for how long
@@ -301,7 +306,7 @@ INVENTORY_FILENAME = "inventory"
 EQUIPMENT_FILENAME = "equipment"
 EXPLORED_FILENAME = "explored"      -- What its owner has seen of a world(see world_utils/explored)
 SAVE_FOLDER = "saves"
-SETTINGS_FILE = "settings"          -- The sound settings(see world_utils/sound), next to the saves folder
+SETTINGS_FILE = "settings"          -- The sound and the look of the windows(see world_utils/settings), next to the saves folder
 SOUND_FOLDER = "assets/sounds/"
 RAIN_SOUND_DEPTH = 12               -- Tiles under the surface where the rain cant be heard anymore
 SLAM_SOUND_SIZE = TILE_SIZE * 1.3    -- An impact this big also sounds heavy
@@ -893,6 +898,7 @@ LAIR_MOON_LIGHT = {0.85, 0.75, 1}
 CAMPFIRE_LIGHT = {0.95, 0.6, 0.3}
 STRUCTURE_WALL_SHADE = 0.45     -- How dark the walls inside buildings are drawn(cave walls are WALL_SHADE)
 TREE_CELL = 8           -- Columns per tree spot, each spot has at most one tree so canopies never touch
+TREE_SPACE = 5          -- Columns between planted trees, so their canopies never touch either
 ROOT_HP_SCALE = 2       -- A block with a tree or cactus growing on it takes this many times longer to break
 
 PLAYER_CATEGORY = 2
@@ -900,6 +906,16 @@ BLOCKS_CATEGORY = 3
 SPELLS_CATEGORY = 4
 ENEMY_CATEGORY = 5
 ITEM_CATEGORY = 6       -- Dropped items, they only collide with blocks
+-- Farming(see blocks/cropBlock and items/farming)
+CROP_STAGES = 4
+CROP_QUICK = 2                  -- How many times faster every Grow rune makes a crop grow, on top of its own speed
+CROP_QUICK_TIME = 60            -- Seconds a crop stays quickened
+CROP_SEED_CHANCE = 0.5          -- Of a second seed from a crop picked by hand
+HARVEST_SEED_CHANCE = 0.25      -- Of a seed from one picked by Harvest, which plants it again
+HARVEST_MORE = 0.4              -- Chance of one more from every Harvest rune past the first
+GROW_COLOR = {0.55, 0.95, 0.4}
+MEAL_FULL = 30                  -- Seconds after eating before the next meal
+MEAL_HEAL_TIME = 10             -- Seconds a meal's healing takes
 HELPER_CATEGORY = 7     -- Bound helpers, they only collide with blocks too
 
 -- Lifts(see blocks/liftBlock)
@@ -911,17 +927,23 @@ LIFT_COLOR = {0.45, 0.85, 1}
 HELPER_HP = 100
 HELPER_BUILD = {intelligence = 3, constitution = 3, concentration = 2}     -- Where its level's stat points go
 HELPER_LEVEL_SHARE = 0.5        -- Its level is this part of its owner's
-HELPER_SPELLS = 3               -- Spells it can be taught
+HELPER_SPELLS = 1               -- Spells it can be taught: what it does is a choice, one helper cant guard and farm and more
 HELPER_HEAL = 3                 -- Health a second it gets back after HELPER_HEAL_WAIT seconds without a hit
 HELPER_HEAL_WAIT = 5
 HELPER_MANA_REGEN = 3           -- Mana a second it gets on its own
 HELPER_MANA_FILL = 8            -- Mana a second its owner's network gives it, when a node is in reach of its stone
+HELPER_UPKEEP = 1               -- Mana a second its owner's network pays to keep it, the owner's first helper is free
+HELPER_WAKE = 10                -- Seconds of upkeep a network needs before a helper called back for mana returns
 HELPER_REFORM = 20              -- Seconds after it falls before its stone makes it again
 HELPER_LOOK = 0.25              -- Seconds between looks for enemies
 HELPER_KEEP = 5                 -- Tiles a guard likes to keep from an enemy
 HELPER_HURRY = 1.9              -- How much faster it walks away from an enemy than on its rounds
 HELPER_CAST_REST = 0.25         -- Seconds a guard waits between casts(enemies wait ENEMY_CAST_REST)
 HELPER_BEAM_PUSH = 0.2          -- Least knockback of a guard's held laser, it stands still and has to keep them off
+HELPER_TEND_REACH = 6           -- Furthest it casts Grow and Harvest from, in tiles
+HELPER_TEND_TRIES = 3           -- Casts at one crop that do nothing before it leaves it alone for a while
+HELPER_JOBS = {"guard", "harvest", "grow", "craft"}     -- The order a new Binding Stone has them in(see blocks/bindingStone)
+HELPER_FIGHT_BACK = 4           -- Seconds after a hit it fights whatever its first job is
 HELPER_ORDERS = 4               -- Things it can be told to make(see items/orders)
 HELPER_CARRY = 12               -- Stacks it can carry between chests and stations
 HELPER_BATCH = 10               -- Most times it makes something before it brings it away
@@ -938,6 +960,7 @@ HELPER_MIN_RADIUS = 4
 HELPER_MAX_RADIUS = 24
 HELPER_REST = {0.6, 2.5}        -- Seconds it waits somewhere before it goes on
 HELPER_LOST_TIME = 3            -- Seconds without a way home before its stone calls it back
+HELPER_POINTS = 8               -- Places it can be told to walk between(see BindingStone:mark)
 HELPER_LEARN_DELAY = 0.4        -- Seconds after the last change to its area before it is looked over again
 HELPER_SURVEY_NODES = 4         -- Places it looks over each step
 -- Its body for the route search, in tiles(see world_utils/pathfinder)

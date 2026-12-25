@@ -4,12 +4,15 @@ local Players = require "entities.players"
 local Inventories = require "items.inventories"
 local Items = require "items.items"
 local WorldClock = require "world_utils.worldClock"
+local SaplingBlock = require "blocks.saplingBlock"
+local Flora = require "world_utils.flora"
 
 -- Trees and plants(see world_utils/flora): scenery you walk through, spells and dropped items pass through them too
 -- They cant be hit, they come down when the ground block they grow on breaks, every part dropping its item
 local FloraBlock = Block:new()
 FloraBlock.sound = "Wood"
 FloraBlock.solid = false
+FloraBlock.tendable = true  -- See wants and tend
 FloraBlock.noItem = true    -- Not placeable, they drop materials instead(see items/materials)
 
 -- Parts by block name: the species they belong to(Flora.SPECIES), their tile, what they drop(false for nothing)
@@ -56,6 +59,56 @@ end
 
 function FloraBlock:damage()
     -- Spells pass through, the tree comes down with its ground block instead
+end
+
+
+function FloraBlock:wants(tends)
+    -- Harvest cuts trees down, the kinds that have a sapling(see blocks/saplingBlock). Nothing else does anything to them
+    return tends.harvest > 0 and Flora.saplingOf(self.species) ~= nil and Flora.baseOf(map, self) ~= nil
+end
+
+
+function FloraBlock:tend(tends, who)
+    if self:wants(tends) then
+        SaplingBlock.cut(self, tends, who)
+    end
+end
+
+
+function FloraBlock:dropItem()
+    -- Some hold the seeds of a crop instead(see registerCrop in blocks/cropBlock)
+    local roll = love.math.random()
+    for i, seeds in ipairs(FloraBlock.seedsIn(self.name)) do
+        roll = roll - seeds.chance
+        if roll < 0 then
+            return seeds.item
+        end
+    end
+    return Block.dropItem(self)
+end
+
+
+local wildSeeds, cropsKnown = {}, 0
+
+function FloraBlock.seedsIn(name)
+    -- The seeds a wild plant can hold: {{item, chance}...}, in a fixed order
+    local count = 0
+    for crop in pairs(CROP_REGISTRY or {}) do
+        count = count + 1
+    end
+    if count ~= cropsKnown then
+        wildSeeds, cropsKnown = {}, count
+        for crop, info in pairs(CROP_REGISTRY) do
+            for plant, chance in pairs(info.wild or {}) do
+                wildSeeds[plant] = wildSeeds[plant] or {}
+                table.insert(wildSeeds[plant], {item = info.seeds, chance = chance})
+            end
+        end
+        for plant, list in pairs(wildSeeds) do
+            table.sort(list, function(a, b) return a.item < b.item end)
+        end
+    end
+    return wildSeeds[name] or {}
 end
 
 

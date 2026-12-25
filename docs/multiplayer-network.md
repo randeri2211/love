@@ -208,6 +208,9 @@ open, its contents), crafting, the spell editor and spellbook, turrets, the mana
 - A block's contents are its save data without where it is, its health, and what it changes itself (`netVolatile`: a
   furnace's progress, a battery's mana), so a block of a new kind works joined with no network code. While a joined
   player has a block open, the host sends its contents when they change.
+- What a block changes itself is sent to everyone four times a second when it changed(network/liveSync.lua): a block type
+  names those fields in `netLive`(a battery's mana, a forge's progress and state, whether an anchor runs or a helper rests).
+  A joined computer links the mana networks itself(`ManaNetwork.follow`), so beams, totals and the owner rules show there too.
 - Crafting is asked of the host (`Crafting.askHost`), because it takes from every chest nearby. Using a block that opens
   no screen (an altar, a glyph wall, picking up a torch) is done by the host for that player (`Player.askHost`,
   `Player:interactAt`).

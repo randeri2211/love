@@ -1,5 +1,6 @@
 local Slab = require "libraries.Slab"
 local Theme = require "ui.theme"
+local Sheet = require "ui.sheet"
 local PixelFont = require "ui.pixelFont"
 local MenuBackdrop = require "ui.menuBackdrop"
 local Net = require "network.net"
@@ -14,8 +15,10 @@ local MultiplayerMenu = {}
 MultiplayerMenu.request = nil   -- What Host or Join last asked for: {mode, name, world or address, port, maxPlayers}
 
 local NAME_MAX = 16             -- Letters in a player name, it is also their save folder(see playerFolder)
-local FORM_W, FORM_H = 460, 460
-local ERROR_COLOR = {1, 0.4, 0.4, 1}
+local FORM_W, FORM_H = 900, 290
+local LABEL_W, ROW_H = 90, 34     -- What a row is called, and the height of one
+local page = Sheet:new("MultiplayerSheet")
+local ERROR_COLOR = Theme.COLORS.bad
 
 local form = nil                -- What is typed, read from the save folder the first time the screen opens
 local worlds = nil              -- Saved worlds a host can pick, read again each time the screen opens
@@ -134,15 +137,6 @@ local function backButton()
 end
 
 
-local function input(id, value, width)
-    -- A text box, returns what is in it now
-    if Slab.Input(id, {Text = value, ReturnOnText = true, W = width or 280}) then
-        return Slab.GetInputText()
-    end
-    return value
-end
-
-
 local function send()
     -- Host or Join: checked, remembered and started(MultiplayerMenu.submit, for tests)
     local problem = MultiplayerMenu.problem(form, worlds)
@@ -191,68 +185,73 @@ end
 
 
 local function formWindow()
-    local w, h = love.graphics.getDimensions()
+    -- Who you are and whether you host or join on the left, the details on the right
+    local w = love.graphics.getWidth()
     Slab.BeginWindow("Multiplayer", {
-        Title = "", X = w / 2 - FORM_W / 2, Y = 140, W = FORM_W, H = FORM_H,
+        Title = "", X = math.floor(w / 2 - FORM_W / 2), Y = 160, W = FORM_W, H = FORM_H,
         AllowMove = false, AllowResize = false, AutoSizeWindow = false, ShowMinimize = false, NoSavedSettings = true,
     })
-        Slab.Text("Your name")
-        form.name = input("MultiplayerName", form.name)
-
-        Slab.NewLine()
-        if Slab.RadioButton("Host a world", {Index = 1, SelectedIndex = form.mode == "host" and 1 or 2}) then
-            form.mode, status = "host", nil
+        local pageW, pageH = Sheet.inner(FORM_W, FORM_H)
+        local boxes = {}        -- The text boxes are Slab's, on top of the page: {id, field, x, y, w}
+        local function box(id, field, label, x, y, width)
+            page:text(label, x, y + 3)
+            table.insert(boxes, {id, field, x + LABEL_W, y, width - LABEL_W})
+            return y + ROW_H
         end
-        Slab.SameLine()
-        if Slab.RadioButton("Join a world", {Index = 2, SelectedIndex = form.mode == "host" and 1 or 2}) then
-            form.mode, status = "join", nil
+        page:begin(pageW, pageH)
+        local leftW = math.floor((pageW - 32) / 2)
+        local x = leftW + 32
+        local y = box("MultiplayerName", "name", "Name", 0, page:heading("You", 0, 0, leftW) + 4, leftW)
+        y = page:heading("What to do", 0, y + 8, leftW) + 4
+        local half = math.floor((leftW - 8) / 2)
+        for i, mode in ipairs({{"host", "Host a world"}, {"join", "Join a world"}}) do
+            if page:button(mode[2], (i - 1) * (half + 8), y, half, 34, {selected = form.mode == mode[1]}) and form.mode ~= mode[1] then
+                form.mode, status = mode[1], nil
+                Slab.SetInputFocus(nil)     -- The box being typed in may go away
+            end
         end
-        Slab.Separator()
 
         if form.mode == "host" then
-            Slab.Text("World")
+            y = page:heading("Your world", x, 0, leftW) + 4
+            page:text("World", x, y + 4)
             if #worlds == 0 then
-                Slab.Text("No worlds yet, make one with Play", {Color = ERROR_COLOR})
-            elseif Slab.BeginComboBox("HostWorld", {Selected = form.world or "", W = 280}) then
-                for i, name in ipairs(worlds) do
-                    if Slab.TextSelectable(name, {IsSelected = name == form.world}) then
-                        form.world = name
+                page:text("None yet, make one with Play", x + LABEL_W, y + 4, ERROR_COLOR)
+            else
+                local step = page:pick(form.world or worlds[1], x + LABEL_W, y, leftW - LABEL_W)
+                if step ~= 0 then
+                    local at = 1
+                    for i, name in ipairs(worlds) do
+                        at = name == form.world and i or at
                     end
+                    form.world = worlds[(at - 1 + step) % #worlds + 1]
                 end
-                Slab.EndComboBox()
             end
-            Slab.Text("Port")
-            form.hostPort = input("HostPort", form.hostPort, 120)
-            if Slab.CheckBox(form.forward, "Open the port to the internet(asks your router)") then
+            y = y + ROW_H
+            page:text("Players", x, y + 4)
+            form.maxPlayers = math.max(2, math.min(MAX_PLAYERS, form.maxPlayers + page:pick("up to " .. form.maxPlayers, x + LABEL_W, y, leftW - LABEL_W)))
+            y = box("HostPort", "hostPort", "Port", x, y + ROW_H, leftW)
+            if page:check("Open the port on your router", form.forward, x, y + 4) then
                 form.forward = not form.forward
             end
-            Slab.Text("Players")
-            for i = 2, MAX_PLAYERS do
-                if i > 2 then
-                    Slab.SameLine()
-                end
-                if Slab.RadioButton(tostring(i), {Index = i, SelectedIndex = form.maxPlayers}) then
-                    form.maxPlayers = i
-                end
-            end
-            Slab.NewLine()
-            if Slab.Button("Host") then
-                send()
-            end
         else
-            Slab.Text("Host's address")
-            form.address = input("JoinAddress", form.address)
-            Slab.Text("Port")
-            form.joinPort = input("JoinPort", form.joinPort, 120)
-            Slab.NewLine()
-            if Slab.Button("Join") then
-                send()
-            end
+            y = box("JoinAddress", "address", "Address", x, page:heading("Your friend's world", x, 0, leftW) + 4, leftW)
+            y = box("JoinPort", "joinPort", "Port", x, y, leftW)
+            page:wrapped("The address the host sees, or their internet address when they are elsewhere", x, y + 4, leftW, Theme.COLORS.textDim)
         end
 
         if status ~= nil then
-            Slab.NewLine()
-            Slab.Textf(status[1], {W = FORM_W - 30, Color = status[2] and Theme.COLORS.gold or ERROR_COLOR})
+            page:wrapped(status[1], 0, pageH - Sheet.LINE * 2 - 4, pageW - 220, status[2] and Theme.COLORS.gold or ERROR_COLOR)
+        end
+        local go = page:button(form.mode == "host" and "Host" or "Join", pageW - 200, pageH - 38, 200, 38)
+        page:finish()
+        for i, b in ipairs(boxes) do
+            Slab.SetCursorPos(page.x + b[3], page.y + b[4], {Absolute = true})
+            if Slab.Input(b[1], {Text = form[b[2]], ReturnOnText = true, W = b[5]}) then
+                form[b[2]] = Slab.GetInputText()
+            end
+        end
+        if go then
+            send()
         end
     Slab.EndWindow()
 end

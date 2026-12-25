@@ -210,7 +210,8 @@ function Spellbooks.fromData(data)
         end
     end
     for key, id in pairs(type(data.quick) == "table" and data.quick or {}) do
-        if type(key) == "string" and Spellbooks.find(book, id) ~= nil then
+        -- A key the game uses by now is dropped, it would do both
+        if type(key) == "string" and Spellbooks.isFreeKey(key) and Spellbooks.find(book, id) ~= nil then
             book.quick[key] = id
         end
     end

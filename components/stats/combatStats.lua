@@ -2,6 +2,7 @@ local Equipments = require "items.equipments"
 local Tools = require "items.tools"
 local Statuses = require "magic.statuses"
 local Elements = require "magic.elements"
+local Meals = require "items.meals"
 
 local function clampValue(value, low, high)
     return math.max(low, math.min(high, value))
@@ -21,6 +22,10 @@ local function combatStats(entity)
     -- The stats it works with: its own plus what its worn armor adds
     local stats = {}
     local effects = entity.equipment and Equipments.effects(entity.equipment)     -- Worked out once for all of them below
+    local meal = effects ~= nil and entity.meal ~= nil and Meals.of(entity)
+    if meal then
+        table.insert(effects, meal.effect)      -- What it ate works like something it wears
+    end
     local bonus = entity.equipment and Equipments.stats(entity.equipment, effects) or {}
     for stat, value in pairs(entity.stats) do
         stats[stat] = value + (bonus[stat] or 0)

@@ -3,6 +3,7 @@ local Spellbooks = require "magic.spellbooks"
 local Scrolls = require "items.scrolls"
 local Building = require "world_utils.building"
 local PlayerCasting = require "magic.playerCasting"
+local Meals = require "items.meals"
 
 -- A player's input as one plain table, a command(see docs/multiplayer-step1.md, step 9)
 -- The local player's is read from the keyboard and mouse each frame(read), and a player acts only on its command
@@ -25,7 +26,8 @@ function PlayerInput.read(who)
     -- The local keyboard and mouse as a command for who
     -- The mouse acts on the world only when it isnt over a window, and a stack in the hand of the character screen
     -- is thrown by a click instead of casting
-    local overWindow = not Slab.IsVoidHovered()
+    -- (while a screen takes clicks in the world they are all its own)
+    local overWindow = not Slab.IsVoidHovered() or (uihandler.characterScreen ~= nil and uihandler.characterScreen:marking())
     local holdingStack = uihandler.characterScreen ~= nil and uihandler.characterScreen.held ~= nil
     local free = not overWindow and not holdingStack
     local typing = Slab.IsAnyInputFocused() or uihandler.spellEditor ~= nil
@@ -91,6 +93,15 @@ function PlayerInput.apply(who, command, dt)
     -- Holding the place button places the selected hotbar block at the aim point, a few a second
     -- (a joined computer's own player only shows its casts, the host does the building)
     who.placeTimer = math.max(0, (who.placeTimer or 0) - dt)
+    if not command.place then
+        who.eating = nil
+    elseif not who.castPreview and Meals.held(who) ~= nil then
+        if not who.eating then      -- One for each press
+            who.eating = true
+            Meals.eat(who)
+        end
+        return
+    end
     if command.place and not who.castPreview and who.placeTimer == 0 and command.aimX ~= nil then
         if Building.place(who, command.aimX, command.aimY) then
             who.placeTimer = PLACE_INTERVAL

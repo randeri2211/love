@@ -129,6 +129,9 @@ local function hitter(source)
 end
 
 
+ManaBlock.heals = false     -- A conjured wall keeps the damage it took, a mana network is what protects it
+
+
 function ManaBlock:damage(dmg, power, source)
     -- Every hit that lands sets off its onHit, aimed back at what hit it, then it takes the damage like any block
     -- A spell another mana block sent off still damages it but doesnt set it off, or blocks would fire at each other

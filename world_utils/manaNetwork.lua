@@ -246,8 +246,9 @@ local function deposit(state, amount)
 end
 
 
-function ManaNetwork.update(dt)
-    -- Finds each player's network around them and moves the regen of a full player into it
+function ManaNetwork.follow(dt)
+    -- Links the nodes and finds each player's network around them. All a joined computer does: the host moves the mana and
+    -- says how much every battery holds(see network/liveSync)
     for who, state in pairs(joined) do
         if state.beam ~= nil then
             state.beam[1] = state.beam[1] - dt
@@ -267,6 +268,21 @@ function ManaNetwork.update(dt)
         link()
         scanned = {map = map, version = map.nodesVersion}
     end
+    for i, who in ipairs(Players.all) do
+        if who:isDead() then
+            local state = stateOf(who)
+            state.attached, state.batteries = nil, {}
+        else
+            local px, py = who.body:getWorldCenter()
+            join(who, px, py)
+        end
+    end
+end
+
+
+function ManaNetwork.update(dt)
+    -- Fills the batteries: from the ley lines, and with the regen of players whose mana is full
+    ManaNetwork.follow(dt)
     -- Ley lines fill the batteries of the networks on them, wherever they are
     for root, tap in pairs(taps) do
         if tap.rate > 0 then
@@ -284,16 +300,9 @@ function ManaNetwork.update(dt)
         end
     end
     for i, who in ipairs(Players.all) do
-        if who:isDead() then
-            local state = stateOf(who)
-            state.attached, state.batteries = nil, {}
-        else
-            local px, py = who.body:getWorldCenter()
-            join(who, px, py)
-            local bar = who.manaBar
-            if bar.currentMana >= bar.maxMana and bar.manaRegen > 0 then
-                deposit(stateOf(who), bar.manaRegen * dt)
-            end
+        local bar = who.manaBar
+        if not who:isDead() and bar.currentMana >= bar.maxMana and bar.manaRegen > 0 then
+            deposit(stateOf(who), bar.manaRegen * dt)
         end
     end
 end

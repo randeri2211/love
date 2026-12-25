@@ -103,6 +103,10 @@ function Area:query(radius)
             if block ~= nil and block.solid and not self.hits[block] and not self:isCaster(block)
                 and overlapsBox(self.x, self.y, radius, block.x, block.y, block.x + block.width, block.y + block.height) then
                 table.insert(found, {entity = block, x = block.x + block.width / 2, y = block.y + block.height / 2})
+            elseif block ~= nil and block.tendable and self.tends ~= nil and not self.hits[block]
+                and overlapsBox(self.x, self.y, radius, block.x, block.y, block.x + block.width, block.y + block.height) then
+                self.hits[block] = true
+                block:tend(self.tends, self.player)
             end
         end
     end

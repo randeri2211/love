@@ -3,6 +3,7 @@ local HPBar = require "components.hpBar"
 
 local GrassBlock = Block:new()
 GrassBlock.sound = "Dirt"
+GrassBlock.soil = true      -- Crops grow on it(see blocks/cropBlock)
 registerBlock("Grass", GrassBlock)
 GrassBlock.drop = "Dirt"    -- The grass doesnt come along
 

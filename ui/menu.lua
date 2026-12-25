@@ -1,6 +1,7 @@
 
 local Slab = require "libraries.Slab"
 local Theme = require "ui.theme"
+local Sheet = require "ui.sheet"
 local PixelFont = require "ui.pixelFont"
 local MenuBackdrop = require "ui.menuBackdrop"
 local MultiplayerMenu = require "ui.multiplayerMenu"
@@ -20,7 +21,10 @@ local focusNameBox = false      -- Gives the name box keyboard focus on the firs
 local biomeSize = DEFAULT_BIOME_SIZE    -- Picked biome size, an index in BIOME_SIZES
 local friendlyFire = false              -- Whether players' spells hurt each other in the new world(see Players.spares)
 
-local ERROR_COLOR = {1, 0.4, 0.4, 1}
+local ERROR_COLOR = Theme.COLORS.bad
+local NEW_W, NEW_H = 520, 210     -- The new world window
+local LABEL_W = 80
+local newPage = Sheet:new("NewWorldSheet")
 
 
 function worldNameOpen()
@@ -88,56 +92,57 @@ end
 
 local function newWorldDialog()
     -- Name box for a new world, the world is created and saved right away
-    Slab.BeginWindow("NewWorld", dialogOptions("New world", 340, 230))
-        Slab.BeginLayout("NewWorldLayout", {AlignX = "center"})
-            Slab.Text("World name")
-            -- Focus has to be set inside the window the box is in, Slab looks the box up in the current window
-            if focusNameBox then
-                Slab.SetInputFocus("NewWorldName")
-                Slab.SetInputCursorPos(#newWorldText)   -- Cursor after the suggested name, so typing adds to it
-                focusNameBox = false
-            end
-            -- SelectOnFocus selects the suggested name, so typing replaces it
-            if Slab.Input("NewWorldName", {Text = newWorldText, ReturnOnText = true, SelectOnFocus = true, W = 280}) then
-                newWorldText = Slab.GetInputText()
-            end
+    Slab.BeginWindow("NewWorld", dialogOptions("New world", NEW_W, NEW_H))
+        local w, h = Sheet.inner(NEW_W, NEW_H)
+        newPage:begin(w, h)
+        newPage:text("Name", 0, 5)
 
-            -- Biome size, the world saves the width it stands for
-            Slab.Text("Biome size")
-            for i, size in ipairs(BIOME_SIZES) do
-                if i > 1 then
-                    Slab.SameLine()
-                end
-                if Slab.RadioButton(size[1], {Index = i, SelectedIndex = biomeSize}) then
-                    biomeSize = i
-                end
+        -- Biome size, the world saves the width it stands for
+        newPage:text("Biomes", 0, 42)
+        local sizeW = math.floor((w - LABEL_W + 6) / #BIOME_SIZES) - 6
+        for i, size in ipairs(BIOME_SIZES) do
+            if newPage:button(size[1], LABEL_W + (i - 1) * (sizeW + 6), 38, sizeW, 28, {selected = biomeSize == i}) then
+                biomeSize = i
             end
+        end
 
-            -- Friendly fire, saved with the world
-            if Slab.CheckBox(friendlyFire, "PvP") then
-                friendlyFire = not friendlyFire
-            end
+        -- Friendly fire, saved with the world
+        if newPage:check("PvP, players hurt each other", friendlyFire, LABEL_W, 78) then
+            friendlyFire = not friendlyFire
+        end
 
-            local problem = worldNameProblem(newWorldText)
-            if problem ~= nil then
-                Slab.Text(problem, {Color = ERROR_COLOR})
-            else
-                Slab.NewLine()
-            end
+        local problem = worldNameProblem(newWorldText)
+        if problem ~= nil then
+            newPage:text(newPage:fit(problem, w), 0, 110, ERROR_COLOR)
+        end
+        local half = math.floor((w - 10) / 2)
+        local create = newPage:button("Create", 0, h - 34, half, 34, {disabled = problem ~= nil})
+        local cancel = newPage:button("Cancel", w - half, h - 34, half, 34)
+        newPage:finish()
 
-            if Slab.Button("Create", {Disabled = problem ~= nil}) then
-                -- Builds and saves the world, then stays in the world list where it now shows up
-                closeNewWorld()
-                initVars({biomeWidth = BIOME_SIZES[biomeSize][2], dayLength = DAY_LENGTH, biomes = BIOMES_VERSION, flora = FLORA_VERSION, structures = STRUCTURES_VERSION, caves = CAVES_VERSION,
-                    friendlyFire = friendlyFire})      -- New random seed, the generator builds the terrain from it
-                saveScene(newWorldText)
-                worlds = nil
-            end
-            Slab.SameLine()
-            if Slab.Button("Cancel") then
-                closeNewWorld()
-            end
-        Slab.EndLayout()
+        -- The name box is Slab's, on top of the page
+        Slab.SetCursorPos(newPage.x + LABEL_W, newPage.y + 2, {Absolute = true})
+        -- Focus has to be set inside the window the box is in, Slab looks the box up in the current window
+        if focusNameBox then
+            Slab.SetInputFocus("NewWorldName")
+            Slab.SetInputCursorPos(#newWorldText)   -- Cursor after the suggested name, so typing adds to it
+            focusNameBox = false
+        end
+        -- SelectOnFocus selects the suggested name, so typing replaces it
+        if Slab.Input("NewWorldName", {Text = newWorldText, ReturnOnText = true, SelectOnFocus = true, W = w - LABEL_W}) then
+            newWorldText = Slab.GetInputText()
+        end
+
+        if create then
+            -- Builds and saves the world, then stays in the world list where it now shows up
+            closeNewWorld()
+            initVars({biomeWidth = BIOME_SIZES[biomeSize][2], dayLength = DAY_LENGTH, biomes = BIOMES_VERSION, flora = FLORA_VERSION, structures = STRUCTURES_VERSION, caves = CAVES_VERSION,
+                friendlyFire = friendlyFire})      -- New random seed, the generator builds the terrain from it
+            saveScene(newWorldText)
+            worlds = nil
+        elseif cancel then
+            closeNewWorld()
+        end
     Slab.EndWindow()
 end
 
@@ -196,13 +201,13 @@ function DrawMenu()
     local titleY = h * 0.3 - PixelFont.height(scale) / 2
     MenuBackdrop.draw(w / 2, h * 0.3, math.min(w, h) * 0.32)
     Theme.title(GAME_TITLE, w / 2, titleY, scale)
-    love.graphics.setColor(Theme.COLORS.textDim)
+    love.graphics.setColor(Theme.COLORS.skyText)
     PixelFont.print("Draw runes, shape the world", w / 2, titleY + PixelFont.height(scale) + 18, 2, "center")
     for name, button in pairs(menuButtons()) do
         Theme.drawButton(button)
     end
     -- The version in the corner, so a tester's report says which build it was
-    love.graphics.setColor(Theme.COLORS.textDim)
+    love.graphics.setColor(Theme.COLORS.skyText)
     PixelFont.print("Version " .. GAME_VERSION, w - 16, h - 16 - PixelFont.height(2), 2, "right")
     -- The mods in use(see registry: Mods), and where to read about any that didnt load
     if #MODS > 0 then
@@ -217,7 +222,7 @@ function DrawMenu()
                 .. MOD_ERRORS_FILE .. " in the save folder", 16, y, 2, "left")
             y = y - PixelFont.height(2) - 6
         end
-        love.graphics.setColor(Theme.COLORS.textDim)
+        love.graphics.setColor(Theme.COLORS.skyText)
         PixelFont.print("Mods: " .. table.concat(names, ", "), 16, y, 2, "left")
     end
 end
@@ -354,7 +359,7 @@ end
 local function drawCard(card, inList)
     local hovered = inList and Theme.hovered(card) and not Theme.hovered(card.delete)
     local C = Theme.COLORS
-    Theme.panel(card.x, card.y, card.w, card.h, hovered and C.buttonHover or C.panelLight, hovered and C.glow or C.edge, hovered and 1 or 0)
+    Theme.panel(card.x, card.y, card.w, card.h, hovered and C.cardHover or C.panelLight, hovered and C.glow or C.edge, hovered and 1 or 0)
 
     -- A small rune mark at the left, gold on the hovered card
     local cx, cy = card.x + 36, card.y + card.h / 2

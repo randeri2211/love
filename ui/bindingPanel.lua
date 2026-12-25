@@ -1,22 +1,42 @@
 local Slab = require "libraries.Slab"
+local Sheet = require "ui.sheet"
 local SlotWidget = require "ui.slotWidget"
+local SpellView = require "ui.spellView"
+local Sets = require "items.sets"
 local Equipments = require "items.equipments"
 local ManaNetwork = require "world_utils.manaNetwork"
 local Items = require "items.items"
 local Orders = require "items.orders"
+local PixelFont = require "ui.pixelFont"
+local Theme = require "ui.theme"
 
--- The Binding Stone screen, shown where the character stats are while a stone is open(see CharacterScreen):
--- what its helper does, the spells it was taught from its owner's spellbook, its gear, and how far from the stone it goes
--- Its second page has the helper's crafting orders(see items/orders): what to make, from and into which chest, how many
+-- The Binding Stone screen, shown in the middle while a stone is open(see CharacterScreen). Three pages:
+-- its helper's jobs in the order it does them, the spell it was taught from its owner's spellbook and where it goes,
+-- its gear and what that adds up to,
+-- and its crafting orders(see items/orders): what to make, from and into which chest, how many
 local BindingPanel = {}
 
-local HINT_COLOR = {0.6, 0.62, 0.7, 1}
-local GOOD_COLOR = {0.6, 1, 0.6, 1}
-local BAD_COLOR = {1, 0.5, 0.5, 1}
-local TITLE_COLOR = {1, 0.83, 0.42, 1}
+local HINT_COLOR = Theme.COLORS.textDim
+local GOOD_COLOR = Theme.COLORS.good
+local BAD_COLOR = Theme.COLORS.bad
+local TITLE_COLOR = Theme.COLORS.gold
 local KIND_COLORS = {good = GOOD_COLOR, bad = BAD_COLOR, wait = HINT_COLOR}
 local KEEP = {false, 1, 5, 10, 20, 50, 100, 200, 500, 1000}     -- How many an order can be told to keep, false for no end
 local LOOK_AGAIN = 0.5      -- Seconds between looks at the chests and stations in the area
+local JOBS = {guard = "Guard", harvest = "Harvest", grow = "Grow", craft = "Craft"}
+local POINT_SIZE = 9        -- Pixels, the ring of a point in the world
+local PAGES = {{"helper", "Helper"}, {"gear", "Gear"}, {"orders", "Crafting"}}
+local W, H = 880, 600       -- The window
+local TOP = 44              -- Where a page starts, under the tabs
+local SPELL_X, SPELL_W = 288, 280       -- The spell in the middle of the helper's page
+local PATROL_X = 592
+local STAGE_H = 210         -- The spell's circle
+local TEACH_ROW = 26        -- A spell to teach
+local GEAR_ROW = 54
+local ORDER_W, ORDER_H = 490, 126
+local NEW_X = 520           -- What can be ordered, right of the orders
+local CELL, ICON, COLUMNS = 46, 32, 7
+local SCROLL_STEP = 46
 local ROWS = {ARMOR_SLOTS, HAND_SLOTS}      -- The slots it has
 
 
@@ -27,7 +47,12 @@ function BindingPanel:new(screen)
 
     panel.screen = screen
     panel.hint = nil        -- Why the last thing tried didnt work
-    panel.page = "helper"   -- or "orders"
+    panel.sheet = Sheet:new("BindingPage")
+    panel.page = "helper"   -- or "gear" or "orders"
+    panel.teaching = false  -- The spells to teach are listed
+    panel.scroll = 0        -- Of the list under the mouse: the spells to teach, or what can be ordered
+    panel.hovered = nil     -- The stack under the mouse, for its tooltip
+    panel.marking = false   -- Its points are being set by clicks in the world(see mark)
     panel.category = nil    -- Of the list of things to order
     return panel
 end
@@ -49,53 +74,141 @@ function BindingPanel:shiftIn(stone, stack)
 end
 
 
-function BindingPanel:spells(stone, level, wrap)
-    Slab.Text(string.format("Spells  %d/%d", #stone.spells, HELPER_SPELLS))
-    for i, entry in ipairs(stone.spells) do
-        Slab.PushID("forget" .. i)      -- The same label on every row
-        local forget = Slab.Button("x", {W = 24})
-        Slab.PopID()
-        if forget then
-            stone:forget(i)
-            self.hint = nil
-            break
-        end
-        Slab.SameLine()
-        Slab.Text(entry.name, {Color = GOOD_COLOR})
-    end
-    if #stone.spells < HELPER_SPELLS and Slab.BeginComboBox("TeachSpell", {Selected = "Teach a spell", W = math.min(wrap, 220)}) then
-        for i, entry in ipairs(self.screen.owner.spellbook.spells) do
-            if Slab.TextSelectable(entry.name) then
-                local ok, reason = stone:canTeach(entry.spell, level)
-                self.hint = reason
-                if ok then
-                    stone:teach(entry.name, entry.spell)
-                end
-            end
-        end
-        Slab.EndComboBox()
-    end
+function BindingPanel:size()
+    return W, H
 end
 
 
-function BindingPanel:gear(stone)
-    for i, list in ipairs(ROWS) do
-        for j, slot in ipairs(list) do
-            if j > 1 then
-                Slab.SameLine()
-            end
-            local before = stone.equipment[slot.name]
-            local after, reason = SlotWidget.update("Helper" .. slot.name, before, self.screen,
-                function(stack) return stack.count == 1 and stone:canWear(slot.name, stack) end, slot.label)
-            stone.equipment[slot.name] = after or false
-            if reason ~= nil then
-                self.hint = reason
-            end
-            if (after or false) ~= before then
-                self.hint = reason
-                stone:changed()
+function BindingPanel:hoveredStack()
+    return self.hovered
+end
+
+
+function BindingPanel:wheel(dy)
+    -- The lists scroll wherever the mouse is on the page
+    if self.page == "orders" or self.teaching then
+        self.scroll = self.scroll - dy * SCROLL_STEP
+        return true
+    end
+    return false
+end
+
+
+-- Its spell
+function BindingPanel.spellRows(spell, level, equipment)
+    -- What the spell does when a helper of that level with that gear casts it: a list of {name, value, bad}
+    local stats, one = ENTITY_REGISTRY.Helper.statsAt(level, equipment)
+    one.combatStats = stats
+    return SpellView.rows(spell, one, not ENTITY_REGISTRY.Helper.fights(spell))
+end
+
+
+function BindingPanel:spell(stone, level, h)
+    -- Its circle with what it does under it, or the spells to teach: the one under the mouse shows its circle
+    local sheet = self.sheet
+    local y = sheet:heading("Spell", SPELL_X, TOP, SPELL_W)
+    local stageY = y
+    local entry = stone.spells[1]
+    y = y + STAGE_H + 6
+    local listed = self.teaching or entry == nil
+    local shown = entry
+    if entry ~= nil then
+        sheet:text(sheet:fit(entry.name, SPELL_W), SPELL_X, y, GOOD_COLOR)
+        y = y + Sheet.LINE + 4
+        local half = math.floor((SPELL_W - 8) / 2)
+        if sheet:button("Teach another", SPELL_X, y, half, 26, {selected = self.teaching}) then
+            self.teaching, self.scroll, self.hint = not self.teaching, 0, nil
+        end
+        if sheet:button("Forget", SPELL_X + half + 8, y, half, 26) then
+            stone:forget(1)
+            self.teaching, self.scroll, self.hint = false, 0, nil
+        end
+        y = y + 34
+    else
+        sheet:text("Teach it one of your spells", SPELL_X, y, HINT_COLOR)
+        y = y + Sheet.LINE + 4
+    end
+    if listed then
+        shown = self:teachList(stone, level, y, h) or shown
+    else
+        y = SpellView.runes(sheet, entry.spell, SPELL_X, y, SPELL_W)
+        SpellView.stats(sheet, BindingPanel.spellRows(entry.spell, level, stone.equipment), SPELL_X, y, SPELL_W, h)
+    end
+    SpellView.circle(shown and shown.spell, SPELL_X, stageY, SPELL_W, STAGE_H)
+end
+
+
+function BindingPanel:teachList(stone, level, top, h)
+    -- The owner's spells that fit from top down, returns the one under the mouse
+    local sheet = self.sheet
+    local spells = self.screen.owner.spellbook.spells
+    local rows = math.floor((h - top) / TEACH_ROW)
+    self.scroll = math.max(0, math.min(self.scroll, (#spells - rows) * SCROLL_STEP))
+    local first = math.floor(self.scroll / SCROLL_STEP + 0.5)
+    local over = nil
+    for i = 1, math.min(rows, #spells) do
+        local entry = spells[first + i]
+        local y = top + (i - 1) * TEACH_ROW
+        local ok, reason = stone:canTeach(entry.spell, level)
+        if sheet:over(SPELL_X, y, SPELL_W, TEACH_ROW) then
+            over = entry
+        end
+        if sheet:button(sheet:fit(entry.name, SPELL_W - 24), SPELL_X, y, SPELL_W, TEACH_ROW - 3, {align = "left"}) then
+            self.hint = reason
+            if ok then
+                stone:teach(entry.name, entry.spell)
+                self.teaching, self.scroll = false, 0
             end
         end
+        if not ok then
+            sheet:text("x", SPELL_X, y + 1, BAD_COLOR, "right", SPELL_W - 8)
+        end
+    end
+    return over
+end
+
+
+-- Its gear
+function BindingPanel:gearPage(stone, level, w, h)
+    local sheet = self.sheet
+    local y = sheet:heading("Gear", 0, TOP, 420)
+    for i, list in ipairs(ROWS) do
+        for j, slot in ipairs(list) do
+            local before = stone.equipment[slot.name]
+            local after, reason, over = SlotWidget.update(sheet, before, 0, y, self.screen,
+                function(stack) return stack.count == 1 and stone:canWear(slot.name, stack) end)
+            stone.equipment[slot.name] = after or false
+            if over then
+                self.hovered = before or nil
+            end
+            if (after or false) ~= before then
+                self.hint = nil
+                stone:changed()
+            end
+            self.hint = reason or self.hint
+            local worn = stone.equipment[slot.name]
+            sheet:text(slot.label, CELL + 12, y + 2, HINT_COLOR)
+            sheet:text(worn and sheet:fit(Items.stackName(worn), 350) or "Empty", CELL + 12, y + 22, not worn and HINT_COLOR or nil)
+            y = y + GEAR_ROW
+        end
+    end
+    sheet:wrapped("Shift+click gear in the bag to put it on, or in here to take it off", 0, y + 8, 420, HINT_COLOR)
+
+    local x = 460
+    local stats, one = ENTITY_REGISTRY.Helper.statsAt(level, stone.equipment)
+    y = sheet:heading("With this gear", x, TOP, w - x)
+    y = sheet:row("Health", string.format("%d", one.hpBar.maxHP), x, y, w - x)
+    y = sheet:row("Defense", string.format("%d", stats.defense), x, y, w - x)
+    y = sheet:row("Mana", string.format("%d", one.manaBar.maxMana), x, y, w - x)
+    y = sheet:row("Spell damage", string.format("%d%%", stats.spellDamage * 100 + 0.5), x, y, w - x)
+    y = sheet:row("Max complexity", string.format("%d", stats.maxComplexity), x, y, w - x)
+    for i, bonus in ipairs(Sets.active(stone.equipment)) do
+        y = sheet:wrapped(string.format("%s set %d: %s", bonus.set.title, bonus.pieces, table.concat(bonus.effect.text, ", ")),
+            x, y + 6, w - x, GOOD_COLOR)
+    end
+    local entry = stone.spells[1]
+    if entry ~= nil and entry.spell:getParams().complexity > stats.maxComplexity then
+        sheet:wrapped(entry.name .. " is too complex for it with this gear", x, y + 10, w - x, BAD_COLOR)
     end
 end
 
@@ -143,93 +256,154 @@ local function helperOf(stone)
 end
 
 
-function BindingPanel:chestChoice(id, stone, current, any, w)
-    -- A list of the chests in the area, returns the picked one's map cell(false for any)
+function BindingPanel:chestChoice(stone, current, any, x, y, w)
+    -- Goes through the chests in the area with arrows, any first. Returns the picked one's map cell(false for any)
+    local chests = self.places.chests
     local chest = current and Orders.chestAt(self.places, current)
-    local selected = not current and any or chest and chestLabel(stone, chest, true) or "Gone"
-    if Slab.BeginComboBox(id, {Selected = selected, W = w}) then
-        if Slab.TextSelectable(any) then
-            current = false
+    local at = 0
+    for i, each in ipairs(chests) do
+        if each == chest then
+            at = i
         end
-        for i, each in ipairs(self.places.chests) do
-            if Slab.TextSelectable(chestLabel(stone, each)) then
-                current = {x = each.mx, y = each.my}
-            end
-        end
-        Slab.EndComboBox()
+    end
+    local step = self.sheet:pick(not current and any or chest and chestLabel(stone, chest, true) or "Gone", x, y, w)
+    if step ~= 0 then
+        at = (at + step) % (#chests + 1)
+        return at > 0 and {x = chests[at].mx, y = chests[at].my} or false
+    end
+    if chest and self.sheet:over(x, y, w, 24) and chest.customName then
+        self.note = chest.customName .. ": " .. whereIs(stone, chest)
     end
     return current
 end
 
 
-function BindingPanel:ordersPage(stone, wrap)
-    local now = love.timer.getTime()
-    if self.places == nil or self.placesOf ~= stone or now - self.lookedAt > LOOK_AGAIN then
-        self.places, self.placesOf, self.lookedAt = Orders.places(stone), stone, now
-    end
+-- Its crafting orders
+function BindingPanel:ordersPage(stone, w, h)
+    self:look(stone)
+    local sheet = self.sheet
     local helper = helperOf(stone)
     local states = helper ~= nil and helper.orderStates or {}
-    Slab.Textf("It takes from chests, makes things at the stations in its area and puts them in a chest. The first order goes first",
-        {W = wrap, Color = HINT_COLOR})
-    Slab.NewLine()
+    local top = sheet:heading("Orders, the first one goes first", 0, TOP, ORDER_W)
     local remove, up = nil, nil
     for i, order in ipairs(stone.orders) do
         local make = Orders.find(order.make)
-        Slab.PushID("order" .. i)       -- The same labels on every order
-        if Slab.Button("x", {W = 24}) then
-            remove = i
-        end
-        Slab.SameLine()
-        if Slab.Button("^", {W = 24, Disabled = i == 1}) and i > 1 then
+        local y = top + (i - 1) * ORDER_H
+        love.graphics.setColor(1, 1, 1, 1)
+        Items.drawIcon(make.output, 0, y, ICON)
+        sheet:text(sheet:fit(Items.displayName(make.output) .. (make.count > 1 and " x" .. make.count or ""), 370), 42, y + 6, TITLE_COLOR)
+        if sheet:button("^", ORDER_W - 56, y + 4, 24, 24, {disabled = i == 1}) then
             up = i
         end
-        Slab.SameLine()
-        Slab.Text(Items.displayName(make.output) .. (make.count > 1 and " x" .. make.count or ""), {Color = TITLE_COLOR})
-        Slab.Text("Take from")
-        Slab.SameLine()
-        order.from = self:chestChoice("From" .. i, stone, order.from, "Any chest", 170)
-        Slab.Text("Bring to")
-        Slab.SameLine()
-        order.to = self:chestChoice("To" .. i, stone, order.to, "Any chest ", 170)
+        if sheet:button("x", ORDER_W - 26, y + 4, 24, 24) then
+            remove = i
+        end
+        y = y + 38
+        sheet:text("From", 0, y + 2)
+        order.from = self:chestChoice(stone, order.from, "Any chest", 52, y, 194)
+        sheet:text("To", 262, y + 2)
+        order.to = self:chestChoice(stone, order.to, "Any chest", 294, y, 194)
+        y = y + 30
         local at = 1
         for j, keep in ipairs(KEEP) do
             if keep and order.keep and keep <= order.keep then
                 at = j
             end
         end
-        if Slab.Button("-", {W = 30}) then
-            order.keep = KEEP[math.max(1, at - 1)]
+        local step = sheet:pick(order.keep and "Keep " .. order.keep or "No limit", 52, y, 194)
+        if step ~= 0 then
+            order.keep = KEEP[math.max(1, math.min(#KEEP, at + step))]
         end
-        Slab.SameLine()
-        if Slab.Button("+", {W = 30}) then
-            order.keep = KEEP[math.min(#KEEP, at + 1)]
-        end
-        Slab.SameLine()
-        Slab.Text(order.keep and "Keep " .. order.keep .. " there" or "While there is enough")
-        Slab.PopID()
         local state = states[i]
+        local text, color = "...", HINT_COLOR
         if type(state) == "table" and state.text ~= nil then
-            Slab.Textf(tostring(state.text), {W = wrap, Color = KIND_COLORS[state.kind] or HINT_COLOR})
-        else
-            Slab.Text("...", {Color = HINT_COLOR})
+            text, color = tostring(state.text), KIND_COLORS[state.kind] or HINT_COLOR
         end
-        Slab.NewLine()
+        sheet:text(sheet:fit(text, ORDER_W - 262), 262, y + 2, color)
+    end
+    if #stone.orders == 0 then
+        sheet:wrapped("It takes from chests, makes things at the stations in its area and puts them in a chest", 0, top, ORDER_W, HINT_COLOR)
     end
     if remove ~= nil then
         table.remove(stone.orders, remove)
     elseif up ~= nil then
         stone.orders[up], stone.orders[up - 1] = stone.orders[up - 1], stone.orders[up]
     end
-    if #stone.orders >= HELPER_ORDERS then
-        Slab.Text("It remembers " .. HELPER_ORDERS .. " orders", {Color = HINT_COLOR})
-        return
-    end
-    self:addOrder(stone, wrap)
+    self:addOrder(stone, NEW_X, w - NEW_X, h)
 end
 
 
-function BindingPanel:addOrder(stone, wrap)
+function BindingPanel:look(stone)
+    -- The chests and stations in the area, looked for now and then
+    local now = love.timer.getTime()
+    if self.places == nil or self.placesOf ~= stone or now - self.lookedAt > LOOK_AGAIN then
+        self.places, self.placesOf, self.lookedAt = Orders.places(stone), stone, now
+    end
+end
+
+
+local function guardText(stone)
+    -- When it fights, it depends on what comes before it
+    local rank = stone:rank("guard")
+    for i, job in ipairs(stone.jobs) do
+        if i < rank and stone:does(job.kind) then
+            return "Fights when there is nothing above to do, or when it is hurt"
+        end
+    end
+    return "Fights whatever comes into its area"
+end
+
+
+function BindingPanel:jobs(stone, w, h)
+    -- What it does, first to last: each can be moved up or turned off
+    local sheet = self.sheet
+    local helper = helperOf(stone)
+    local states = helper ~= nil and helper.jobStates or {}
+    local locked, raise, shown = {}, nil, 0
+    local y = sheet:heading("Jobs, the first one goes first", 0, TOP, w)
+    for i, job in ipairs(stone.jobs) do
+        if stone:can(job.kind) then
+            shown = shown + 1
+            if sheet:button("^", 0, y, 24, 24, {disabled = shown == 1}) then
+                raise = job.kind
+            end
+            if sheet:check(JOBS[job.kind], job.on, 34, y + 2) then
+                stone:turn(job.kind, not job.on)
+            end
+            y = y + 28
+            local state = states[job.kind]
+            local text, color = "...", HINT_COLOR
+            if not job.on then
+                text = "Turned off"
+            elseif job.kind == "guard" then
+                text, color = guardText(stone), GOOD_COLOR
+            elseif type(state) == "table" and state.text ~= nil then
+                text, color = tostring(state.text), KIND_COLORS[state.kind] or HINT_COLOR
+            end
+            y = sheet:wrapped(text, 34, y, w - 34, color)
+            if job.kind == "harvest" and job.on then
+                self:look(stone)
+                sheet:text("To", 34, y + 4)
+                stone.harvestTo = self:chestChoice(stone, stone.harvestTo, "Any chest", 64, y + 2, w - 64)
+                y = y + 28
+            end
+            y = y + 8
+        else
+            table.insert(locked, JOBS[job.kind])
+        end
+    end
+    if raise ~= nil then
+        stone:raise(raise)
+    end
+    if #locked > 0 then
+        sheet:wrapped("The runes in its spell unlock more: Damage to guard, Harvest and Grow for crops and trees", 0, y + 4, w, HINT_COLOR)
+    end
+end
+
+
+function BindingPanel:addOrder(stone, x, w, h)
     -- What can be made by hand or at a station in the area, by category
+    local sheet = self.sheet
     local categories, inCategory = {}, {}
     for i, make in ipairs(Orders.all()) do
         if make.station == nil or self.places.stations[make.station] ~= nil then
@@ -240,92 +414,203 @@ function BindingPanel:addOrder(stone, wrap)
             table.insert(inCategory[make.category], make)
         end
     end
-    if inCategory[self.category] == nil then
-        self.category = categories[1]
-    end
-    Slab.Text("New order")
-    if Slab.BeginComboBox("OrderCategory", {Selected = self.category, W = math.min(wrap, 220)}) then
-        for i, category in ipairs(categories) do
-            if Slab.TextSelectable(category) then
-                self.category = category
-            end
+    local at = 1
+    for i, category in ipairs(categories) do
+        if category == self.category then
+            at = i
         end
-        Slab.EndComboBox()
     end
+    local y = sheet:heading("New order", x, TOP, w)
+    local step = sheet:pick(categories[at], x, y, w)
+    if step ~= 0 then
+        at, self.scroll = (at - 1 + step) % #categories + 1, 0
+    end
+    self.category = categories[at]
+    y = y + 34
+
+    local full = #stone.orders >= HELPER_ORDERS
+    local viewH = h - y - Sheet.LINE * 3 - 8
+    local makes = inCategory[self.category]
+    self.scroll = math.max(0, math.min(self.scroll, math.ceil(#makes / COLUMNS) * CELL - viewH))
     local hovered = nil
-    Slab.BeginListBox("OrderList" .. self.category, {W = wrap, H = 220, Clear = true})
-        for i, make in ipairs(inCategory[self.category]) do
-            Slab.BeginListBoxItem("Make" .. make.key)
-                Slab.Text(Items.displayName(make.output) .. (make.count > 1 and " x" .. make.count or ""))
-                if Slab.IsControlHovered() then
-                    hovered = make
-                end
-                if Slab.IsListBoxItemClicked() then
-                    table.insert(stone.orders, Orders.new(make))
-                end
-            Slab.EndListBoxItem()
+    love.graphics.push("all")
+    love.graphics.setScissor(x + Sheet.PAD_X, y + Sheet.PAD_Y, w, viewH)
+    for i, make in ipairs(makes) do
+        local cx = x + (i - 1) % COLUMNS * CELL
+        local cy = y + math.floor((i - 1) / COLUMNS) * CELL - self.scroll
+        local over = sheet:over(x, y, w, viewH) and sheet:over(cx, cy, CELL, CELL)
+        if over then
+            hovered = make
         end
-    Slab.EndListBox()
-    Slab.Textf(hovered and "From " .. inputsOf(hovered) or "Click one to order it", {W = wrap, Color = HINT_COLOR})
+        if cy + CELL > y and cy < y + viewH then
+            Theme.slot(cx + 2, cy + 2, CELL - 4, CELL - 4, over and not full and Theme.COLORS.slotHover or nil)
+            love.graphics.setColor(1, 1, 1, full and 0.35 or 1)
+            Items.drawIcon(make.output, cx + (CELL - ICON) / 2, cy + (CELL - ICON) / 2, ICON)
+        end
+    end
+    love.graphics.pop()
+    y = y + viewH + 8
+    if hovered ~= nil then
+        sheet:text(sheet:fit(Items.displayName(hovered.output) .. (hovered.count > 1 and " x" .. hovered.count or ""), w), x, y, TITLE_COLOR)
+        sheet:wrapped("From " .. inputsOf(hovered), x, y + Sheet.LINE, w, HINT_COLOR)
+        if Slab.IsMouseClicked(1) and not full then
+            table.insert(stone.orders, Orders.new(hovered))
+        end
+    else
+        sheet:wrapped(full and "It remembers " .. HELPER_ORDERS .. " orders, take one away first" or "Click one to order it", x, y, w, HINT_COLOR)
+    end
 end
 
 
-function BindingPanel:update(x, y, w, h, stone)
-    Slab.BeginWindow("BindingStone", {
-        Title = "Binding Stone", X = x, Y = y, W = w, H = h,
+-- Its patrol
+local function lostPoints(stone)
+    -- The points its helper cant get to, as number -> true
+    local helper, lost = helperOf(stone), {}
+    if helper ~= nil then
+        for i, index in ipairs(helper.remote and (helper.pointsLost or {}) or helper:lostPoints()) do
+            lost[index] = true
+        end
+    end
+    return lost
+end
+
+
+function BindingPanel:patrol(stone, x, w)
+    -- Where it walks when it has nothing to do, how far it goes, and what fills its mana
+    local sheet = self.sheet
+    local count = #stone.points
+    local y = sheet:heading("Patrol", x, TOP, w)
+    y = sheet:wrapped(count == 0 and "Walks anywhere in its area" or count == 1 and "Stands at its post"
+        or "Walks between " .. count .. " points", x, y, w)
+    for i in pairs(lostPoints(stone)) do
+        if i <= count then
+            y = sheet:wrapped("No way to point " .. i, x, y, w, BAD_COLOR)
+        end
+    end
+    if sheet:button("Set patrol points", x, y + 4, w, 28, {disabled = self.screen.held ~= nil}) then
+        self.marking, self.hint = true, nil
+    end
+    y = sheet:heading("Area", x, y + 50, w)
+    local step = sheet:pick(stone.radius .. " tiles away", x, y, w)
+    if step ~= 0 then
+        stone:setRadius(stone.radius + step * 2)
+    end
+    y = sheet:heading("Mana", x, y + 44, w)
+    local node = stone:network()
+    if stone.resting then
+        y = sheet:wrapped("Called back: no mana for its upkeep", x, y, w, BAD_COLOR)
+    end
+    y = sheet:row("Upkeep", stone.free and "Free" or string.format("%g a second", HELPER_UPKEEP), x, y, w)
+    if node ~= nil then
+        sheet:row("Your network", string.format("%d", ManaNetwork.stored(node)), x, y, w, GOOD_COLOR)
+    elseif stone.free then
+        sheet:wrapped("Your first helper. A mana network near the stone fills it faster", x, y, w, HINT_COLOR)
+    else
+        sheet:wrapped("Needs your mana network near the stone", x, y, w, HINT_COLOR)
+    end
+end
+
+
+function BindingPanel:mark(stone)
+    -- Instead of the whole screen while its points are set, so the world can be seen and clicked(under the health bars, out of the way). The stone stays open,
+    -- so a joined player's points reach the host like everything else its screen changes(see network/screenSync)
+    local w, h = 420, 150
+    Slab.BeginWindow("PatrolPoints", {
+        Title = "Patrol points", X = 20, Y = 125, W = w, H = h,
         AllowMove = false, AllowResize = false, AutoSizeWindow = false, ShowMinimize = false, NoSavedSettings = true,
     })
-        local wrap = w - TEXT_WRAP_MARGIN
-        local level = stone.levelFor(self.screen.owner)
-        for i, page in ipairs({"helper", "orders"}) do
-            if i > 1 then
-                Slab.SameLine()
-            end
-            if Slab.Button(page == "helper" and "Helper" or "Crafting", {W = (wrap - 10) / 2, Disabled = self.page == page}) then
-                self.page = page
-            end
-        end
-        Slab.NewLine()
-        if self.page == "orders" then
-            self:ordersPage(stone, wrap)
-            Slab.EndWindow()
-            return
-        end
-        if stone:guards() then
-            Slab.Textf(string.format("Its helper guards the area, level %d", level), {W = wrap, Color = GOOD_COLOR})
-        else
-            Slab.Textf("Its helper walks around. Teach it a spell with the Damage glyph and it guards the area", {W = wrap})
-        end
-        Slab.NewLine()
-
-        self:spells(stone, level, wrap)
-        Slab.NewLine()
-        Slab.Text("Gear")
-        self:gear(stone)
+        Slab.Textf("Click where it should walk, in order. Click a point to take it away. One point is a post it stands at.",
+            {W = w - TEXT_WRAP_MARGIN, Color = HINT_COLOR})
+        Slab.Text(string.format("%d of %d points", #stone.points, HELPER_POINTS))
         if self.hint ~= nil then
-            Slab.Textf(self.hint, {W = wrap, Color = BAD_COLOR})
+            Slab.SameLine()
+            Slab.Text("  " .. self.hint, {Color = BAD_COLOR})
         end
-        local stats, one = ENTITY_REGISTRY.Helper.statsAt(level, stone.equipment)
-        Slab.Text(string.format("Health %d  Defense %d", one.hpBar.maxHP, stats.defense), {Color = HINT_COLOR})
-        Slab.Text(string.format("Spell damage %d%%", stats.spellDamage * 100 + 0.5), {Color = HINT_COLOR})
-        Slab.Text(string.format("Mana %d  Max complexity %d", one.manaBar.maxMana, stats.maxComplexity), {Color = HINT_COLOR})
-        Slab.NewLine()
-
-        Slab.Text(string.format("Goes up to %d tiles away", stone.radius))
-        if Slab.Button("-", {W = 40}) then
-            stone:setRadius(stone.radius - 2)
+        if Slab.Button("Done", {W = 120}) then
+            self:stopMarking()
         end
         Slab.SameLine()
-        if Slab.Button("+", {W = 40}) then
-            stone:setRadius(stone.radius + 2)
+        if Slab.Button("Clear", {W = 120, Disabled = #stone.points == 0}) and #stone.points > 0 then
+            stone.points, self.hint = {}, nil
         end
-        Slab.NewLine()
-        local node = ManaNetwork.nodeNear(stone.x + stone.width / 2, stone.y + stone.height / 2)
-        if node ~= nil and ManaNetwork.ownedBy(node, {name = stone.boundTo}) then
-            Slab.Textf(string.format("Your network fills its mana: %d stored", ManaNetwork.stored(node)), {W = wrap, Color = GOOD_COLOR})
+    Slab.EndWindow()
+    if self.marking and Slab.IsVoidClicked(1) then
+        local x, y = mouseToLove()
+        local _, why = stone:mark(math.floor(x / TILE_SIZE), math.floor(y / TILE_SIZE))
+        self.hint = why
+    end
+end
+
+
+function BindingPanel:stopMarking()
+    self.marking, self.hint = false, nil
+end
+
+
+function BindingPanel:drawWorld(stone)
+    -- Its points in the world while its screen is open, numbered and joined in the order it walks them, and its area
+    -- while they are set
+    local lost, places = lostPoints(stone), {}
+    love.graphics.push("all")
+    love.graphics.setLineWidth(2)
+    for i, point in ipairs(stone.points) do
+        local tx, ty = stone:pointTile(point)
+        places[i] = {x = (tx + 0.5) * TILE_SIZE, y = (ty + 0.5) * TILE_SIZE}
+    end
+    love.graphics.setColor(HELPER_COLOR[1], HELPER_COLOR[2], HELPER_COLOR[3], 0.35)
+    if self.marking then
+        local area = stone:area()
+        love.graphics.rectangle("line", area[1] * TILE_SIZE, area[2] * TILE_SIZE,
+            (area[3] - area[1] + 1) * TILE_SIZE, (area[4] - area[2] + 1) * TILE_SIZE)
+    end
+    for i, place in ipairs(places) do
+        local after = places[i % #places + 1]
+        if #places > 2 or i < #places then
+            love.graphics.line(place.x, place.y, after.x, after.y)
+        end
+    end
+    for i, place in ipairs(places) do
+        love.graphics.setColor(0, 0, 0, 0.7)
+        love.graphics.circle("fill", place.x, place.y, POINT_SIZE)
+        love.graphics.setColor(lost[i] and BAD_COLOR or HELPER_COLOR)
+        love.graphics.circle("line", place.x, place.y, POINT_SIZE)
+        PixelFont.print(tostring(i), place.x + 1, place.y - PixelFont.capHeight(1) / 2, 1, "center")
+    end
+    love.graphics.pop()
+end
+
+
+function BindingPanel:update(x, y, windowW, windowH, stone)
+    Slab.BeginWindow("BindingStone", {
+        Title = "Binding Stone", X = x, Y = y, W = windowW, H = windowH,
+        AllowMove = false, AllowResize = false, AutoSizeWindow = false, ShowMinimize = false, NoSavedSettings = true,
+    })
+        local sheet = self.sheet
+        local w, h = Sheet.inner(windowW, windowH)
+        local level = stone.levelFor(self.screen.owner)
+        self.hovered, self.note = nil, nil
+        sheet:begin(w, h)
+        for i, page in ipairs(PAGES) do
+            if sheet:button(page[2], (i - 1) * 138, 0, 130, 28, {selected = self.page == page[1]}) then
+                self.page, self.scroll, self.teaching, self.hint = page[1], 0, false, nil
+            end
+        end
+        local page = self.page
+        if page == "orders" then
+            self:ordersPage(stone, w, h)
+        elseif page == "gear" then
+            self:gearPage(stone, level, w, h)
         else
-            Slab.Textf("A mana network near the stone fills its mana faster", {W = wrap, Color = HINT_COLOR})
+            self:jobs(stone, SPELL_X - 20, h)
+            self:spell(stone, level, h)
+            self:patrol(stone, PATROL_X, w - PATROL_X)
         end
+        if self.hint ~= nil or self.note ~= nil then
+            sheet:text(sheet:fit(self.hint or self.note, w - 430), 424, 4, self.hint and BAD_COLOR or HINT_COLOR, "right", w - 424)
+        else
+            sheet:text("Level " .. level .. " helper", 424, 4, HINT_COLOR, "right", w - 424)
+        end
+        sheet:finish()
     Slab.EndWindow()
 end
 

@@ -292,12 +292,7 @@ end)
 
 function ScreenSync.craft(recipe, times)
     -- Crafting from a joined computer is asked of the host, the made items come back with the bag(see StateSync)
-    for i, each in ipairs(RECIPE_REGISTRY) do
-        if each == recipe then
-            Net.toHost({type = "craft", recipe = i, times = times})
-            return
-        end
-    end
+    Net.toHost({type = "craft", recipe = require("items.crafting").keyOf(recipe), times = times})
 end
 
 
@@ -380,7 +375,7 @@ end)
 
 Net.on("craft", function(message, peer)
     local who = WorldSync.remotes()[peer]
-    local recipe = RECIPE_REGISTRY[tonumber(message.recipe) or 0]
+    local recipe = require("items.crafting").byKey(message.recipe)
     if Net.role ~= "host" or who == nil or recipe == nil then
         return
     end

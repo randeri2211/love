@@ -1,15 +1,22 @@
 local Slab = require "libraries.Slab"
 local SlotWidget = require "ui.slotWidget"
 local ManaNetwork = require "world_utils.manaNetwork"
+local Scrolls = require "items.scrolls"
+local Sheet = require "ui.sheet"
+local SpellView = require "ui.spellView"
+local Theme = require "ui.theme"
 
--- The Spell Turret screen, shown where the character stats are while a turret is open(see CharacterScreen)
--- Its scroll slot, what it aims at, and its tier, kind and stats with the most complex scroll it takes
+-- The Spell Turret screen, shown in the middle while a turret is open(see CharacterScreen)
+-- Its scroll slot with the spell in it, what it aims at, and its tier, kind and stats with the most complex scroll it takes
 local TurretPanel = {}
 
-local HINT_COLOR = {0.6, 0.62, 0.7, 1}
-local GOOD_COLOR = {0.6, 1, 0.6, 1}
-local BAD_COLOR = {1, 0.5, 0.5, 1}
-local SELECTED = {0.45, 0.9, 1, 1}
+local HINT_COLOR = Theme.COLORS.textDim
+local GOOD_COLOR = Theme.COLORS.good
+local BAD_COLOR = Theme.COLORS.bad
+
+local W, H = 760, 520
+local SPELL_W = 330
+local STAGE_H = 200         -- Its spell's circle
 
 
 function TurretPanel:new(screen)
@@ -19,6 +26,8 @@ function TurretPanel:new(screen)
 
     panel.screen = screen
     panel.hint = nil
+    panel.sheet = Sheet:new("TurretPage")
+    panel.hovered = nil     -- Its scroll while the mouse is over it, for its tooltip
     return panel
 end
 
@@ -31,59 +40,96 @@ function TurretPanel:shiftIn(turret, stack)
 end
 
 
-function TurretPanel:update(x, y, w, h, turret)
+function TurretPanel:size()
+    return W, H
+end
+
+
+function TurretPanel:hoveredStack()
+    return self.hovered
+end
+
+
+function TurretPanel:drawSpell(turret, h)
+    local sheet = self.sheet
+    local y = sheet:heading("Spell", 0, 0, SPELL_W)
+    local before = turret.scroll
+    local reason, over
+    turret.scroll, reason, over = SlotWidget.update(sheet, turret.scroll, 0, y, self.screen,
+        function(stack) return turret:canTake(stack) end, "Scroll")
+    if over then
+        self.hovered = turret.scroll or nil
+    end
+    if turret.scroll ~= before then
+        self.hint = nil
+    end
+    self.hint = reason or self.hint
+    if self.hint ~= nil then
+        sheet:wrapped(self.hint, 58, y + 2, SPELL_W - 58, BAD_COLOR)
+    elseif turret.scroll then
+        sheet:text(sheet:fit("Casting " .. tostring(turret.scroll.data.name), SPELL_W - 58), 58, y + 12, GOOD_COLOR)
+    else
+        sheet:text("Put a Bound Scroll in", 58, y + 12, HINT_COLOR)
+    end
+    y = y + SlotWidget.CELL + 8
+    local spell = Scrolls.spellOf(turret.scroll or nil)
+    SpellView.circle(spell, 0, y, SPELL_W, STAGE_H)
+    y = y + STAGE_H + 8
+    if spell ~= nil then
+        y = SpellView.runes(sheet, spell, 0, y, SPELL_W)
+        SpellView.stats(sheet, SpellView.rows(spell, turret:caster()), 0, y, SPELL_W, h)
+    end
+end
+
+
+function TurretPanel:drawTurret(turret, x, w)
+    local sheet = self.sheet
+    local caster = turret:caster()
+    local cs = caster.combatStats
+    local y = sheet:heading(string.format("Level %d turret", caster.level or 1), x, 0, w)
+    y = sheet:wrapped(turret.info.kind.text, x, y, w, HINT_COLOR)
+
+    y = sheet:heading("Aims at", x, y + 10, w)
+    local half = math.floor((w - 8) / 2)
+    for i, option in ipairs({{"nearest", "Nearest"}, {"weakest", "Lowest hp"}}) do
+        if sheet:button(option[2], x + (i - 1) * (half + 8), y, half, 28, {selected = turret.aim == option[1]}) then
+            turret.aim = option[1]
+        end
+    end
+    sheet:text(string.format("Sees enemies %d tiles away", TURRET_RANGE), x, y + 34, HINT_COLOR)
+
+    y = sheet:heading("Stats", x, y + 68, w)
+    local function percent(value)
+        return string.format("%d%%", math.floor(value * 100 + 0.5))
+    end
+    y = sheet:row("Int / Con / Wis", string.format("%d / %d / %d", caster.stats.intelligence, caster.stats.concentration, caster.stats.wisdom), x, y, w)
+    y = sheet:row("Spell damage", percent(cs.spellDamage), x, y, w)
+    y = sheet:row("Cast speed", percent(cs.castSpeed), x, y, w)
+    y = sheet:row("Cooldown", percent(cs.spellCooldown), x, y, w)
+    y = sheet:row("Mana cost", percent(cs.spellManaCost), x, y, w)
+    y = sheet:row("Max complexity", cs.maxComplexity, x, y, w)
+
+    y = sheet:heading("Mana", x, y + 10, w)
+    local node = ManaNetwork.nodeNear(turret:center())
+    if node == nil then
+        sheet:text("No mana network in reach", x, y, BAD_COLOR)
+    else
+        sheet:row("Its network", math.floor(ManaNetwork.stored(node)), x, y, w, GOOD_COLOR)
+    end
+end
+
+
+function TurretPanel:update(x, y, windowW, windowH, turret)
     Slab.BeginWindow("SpellTurret", {
-        Title = turret.info.title, X = x, Y = y, W = w, H = h,
+        Title = turret.info.title, X = x, Y = y, W = windowW, H = windowH,
         AllowMove = false, AllowResize = false, AutoSizeWindow = false, ShowMinimize = false, NoSavedSettings = true,
     })
-        local wrap = w - TEXT_WRAP_MARGIN     -- Long lines wrap inside the panel
-        local caster = turret:caster()
-        Slab.Textf(turret.info.kind.text, {W = wrap, Color = HINT_COLOR})
-        Slab.NewLine()
-
-        Slab.Text("Scroll:")
-        local reason
-        turret.scroll, reason = SlotWidget.update("TurretSlot", turret.scroll, self.screen,
-            function(stack) return turret:canTake(stack) end, "Scroll")
-        if reason ~= nil then
-            self.hint = reason
-        end
-        if self.hint ~= nil then
-            Slab.Text(self.hint, {Color = BAD_COLOR})
-        end
-        if turret.scroll then
-            Slab.Text("Casting " .. tostring(turret.scroll.data.name), {Color = GOOD_COLOR})
-        end
-        Slab.NewLine()
-
-        Slab.Text("Aims at:")
-        for i, option in ipairs({{"nearest", "Nearest"}, {"weakest", "Lowest hp"}}) do
-            if i > 1 then
-                Slab.SameLine()
-            end
-            if Slab.Button(option[2], {W = 110, Color = turret.aim == option[1] and SELECTED or nil}) then
-                turret.aim = option[1]
-            end
-        end
-        Slab.Text(string.format("Sees enemies %d tiles away", TURRET_RANGE), {Color = HINT_COLOR})
-        Slab.NewLine()
-
-        local cs = caster.combatStats
-        Slab.Text(string.format("Level %d stats", caster.level or 1))
-        Slab.Text(string.format("Int %d  Con %d  Wis %d", caster.stats.intelligence, caster.stats.concentration, caster.stats.wisdom))
-        Slab.Text(string.format("Spell damage  %d%%", math.floor(cs.spellDamage * 100 + 0.5)))
-        Slab.Text(string.format("Cast speed  %d%%", math.floor(cs.castSpeed * 100 + 0.5)))
-        Slab.Text(string.format("Cooldown  %d%%", math.floor(cs.spellCooldown * 100 + 0.5)))
-        Slab.Text(string.format("Mana cost  %d%%", math.floor(cs.spellManaCost * 100 + 0.5)))
-        Slab.Text(string.format("Max complexity  %d", cs.maxComplexity))
-        Slab.NewLine()
-
-        local node = ManaNetwork.nodeNear(turret:center())
-        if node == nil then
-            Slab.Text("No mana network in reach", {Color = BAD_COLOR})
-        else
-            Slab.Text(string.format("Network: %d mana", math.floor(ManaNetwork.stored(node))), {Color = GOOD_COLOR})
-        end
+        local w, h = Sheet.inner(windowW, windowH)
+        self.hovered = nil
+        self.sheet:begin(w, h)
+        self:drawSpell(turret, h)
+        self:drawTurret(turret, SPELL_W + 26, w - SPELL_W - 26)
+        self.sheet:finish()
     Slab.EndWindow()
 end
 

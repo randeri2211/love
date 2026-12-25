@@ -15,7 +15,8 @@ local PixelFont = require "ui.pixelFont"
 local Spellbooks = require "magic.spellbooks"
 local Chat = require "ui.chat"
 local Sound = require "world_utils.sound"
-local Volume = require "ui.volume"
+local Sheet = require "ui.sheet"
+local SettingsRows = require "ui.settingsRows"
 
 local UIHandler = {}
 
@@ -55,6 +56,8 @@ function UIHandler:escape()
         self:toggleGrimoire()
     elseif self.characterScreen ~= nil and self.characterScreen:typing() then
         self.characterScreen:blockPanel():stopTyping()
+    elseif self.characterScreen ~= nil and self.characterScreen:marking() then
+        self.characterScreen:blockPanel():stopMarking()
     elseif self.characterScreen ~= nil then
         self:toggleCharacterScreen()
     elseif self.spellEditor ~= nil then
@@ -97,10 +100,9 @@ end
 
 
 function UIHandler:pauseMenu()
-    -- Escape menu in a world: resume, save, load the last save or quit
+    -- Escape menu in a world: resume, save, load the last save or quit on the left, the settings on the right
     local w, h = love.graphics.getDimensions()
-    local ww, wh = 260, 340
-    local buttonW = ww - 40
+    local ww, wh = 620, 276
 
     Slab.BeginWindow("PauseMenu", {
         Title = "Paused",
@@ -109,48 +111,51 @@ function UIHandler:pauseMenu()
         AutoSizeWindow = false,
         ShowMinimize = false,
         NoSavedSettings = true,
-        X = w / 2 - ww / 2,
-        Y = h / 2 - wh / 2,
+        X = math.floor(w / 2 - ww / 2),
+        Y = math.floor(h / 2 - wh / 2),
         W = ww,
         H = wh,
     })
-        Slab.BeginLayout("PauseMenuLayout", {
-            AlignX = "center",
-        })
-            Slab.Text(currentWorld or "Joined world")
-            Slab.NewLine()
+        self.pauseSheet = self.pauseSheet or Sheet:new("PauseSheet")
+        local sheet = self.pauseSheet
+        local pageW, pageH = Sheet.inner(ww, wh)
+        sheet:begin(pageW, pageH, self.showControls or self.showQuitConfirm)
+        local buttonW = 260
+        local y = sheet:heading(sheet:fit(currentWorld or "Joined world", buttonW), 0, 0, buttonW) + 4
+        local function button(label, disabled)
+            local clicked = sheet:button(label, 0, y, buttonW, 34, {disabled = disabled})
+            y = y + 42
+            return clicked
+        end
+        if button("Resume") then
+            self:closePauseMenu()
+        end
+        -- A joined world is saved by its host, and loading the last save would throw the other players out
+        if button("Save", currentWorld == nil) then
+            saveScene(currentWorld)
+            self.pauseMessage = "Saved"
+        end
+        -- Load goes back to the last save, a world that was never saved has nothing to load
+        if button("Load last save", currentWorld == nil or Net.role ~= "offline" or not hasSave(currentWorld)) then
+            loadScene(currentWorld)
+            self:closePauseMenu()
+        end
+        if button("Main menu") then
+            self:openQuitConfirm(true)
+        end
+        if button("Quit game") then
+            self:openQuitConfirm()
+        end
 
-            if Slab.Button("Resume", {W = buttonW}) then
-                self:closePauseMenu()
-            end
-            -- A joined world is saved by its host, and loading the last save would throw the other players out
-            if Slab.Button("Save", {W = buttonW, Disabled = currentWorld == nil}) then
-                saveScene(currentWorld)
-                self.pauseMessage = "Saved"
-            end
-            -- Load goes back to the last save, a world that was never saved has nothing to load
-            if Slab.Button("Load last save", {W = buttonW, Disabled = currentWorld == nil or Net.role ~= "offline"
-                or not hasSave(currentWorld)}) then
-                loadScene(currentWorld)
-                self:closePauseMenu()
-            end
-            if Slab.Button("Controls", {W = buttonW}) then
-                self:toggleControls()
-            end
-            Volume.row()
-            Volume.backgroundRow()
-            if Slab.Button("Main menu", {W = buttonW}) then
-                self:openQuitConfirm(true)
-            end
-            if Slab.Button("Quit game", {W = buttonW}) then
-                self:openQuitConfirm()
-            end
-
-            if self.pauseMessage ~= nil then
-                Slab.NewLine()
-                Slab.Text(self.pauseMessage, {Color = {0.6, 1, 0.6, 1}})
-            end
-        Slab.EndLayout()
+        local x = buttonW + 28
+        local top = SettingsRows.draw(sheet, x, sheet:heading("Settings", x, 0, pageW - x) + 4, pageW - x)
+        if sheet:button("Controls", x, top + 12, pageW - x, 34) then
+            self:toggleControls()
+        end
+        if self.pauseMessage ~= nil then
+            sheet:text(self.pauseMessage, x, pageH - Sheet.LINE, Theme.COLORS.good)
+        end
+        sheet:finish()
     Slab.EndWindow()
 end
 
@@ -219,14 +224,19 @@ function UIHandler:toggleSpellEditor()
 end
 
 
-function UIHandler:toggleCharacterScreen()
-    -- The character and inventory screen, the world keeps going behind it
+function UIHandler:toggleCharacterScreen(middle)
+    -- The bag with middle("character", "crafting" or nil for nothing) open next to it, the world keeps going behind it
+    -- A key pressed again closes what it opened: the window, and the bag too when that came with it
     if self.showQuitConfirm or self.showPauseMenu or self.spellEditor ~= nil then
         return
     end
     if self.characterScreen == nil then
         self.grimoire = nil     -- One big screen at a time
         self.characterScreen = CharacterScreen:new(Players.localPlayer)
+        self.characterScreen:show(middle)
+        self.characterScreen.openedWith = middle
+    elseif middle ~= nil and (self.characterScreen.middle ~= middle or self.characterScreen.openedWith ~= middle) then
+        self.characterScreen:toggle(middle)
     else
         self.characterScreen:close()
         self.characterScreen = nil
@@ -243,7 +253,21 @@ function UIHandler:openStation(block)
     if self.characterScreen == nil then
         self.characterScreen = CharacterScreen:new(Players.localPlayer, block)
     else
-        self.characterScreen.block = block
+        self.characterScreen:openBlock(block)
+    end
+end
+
+
+function UIHandler:openCrafting()
+    -- Interacting with a crafting station, what it makes is in the Crafting window
+    if self.showQuitConfirm or self.showPauseMenu or self.spellEditor ~= nil then
+        return
+    end
+    Sound.ui("open")
+    if self.characterScreen == nil then
+        self:toggleCharacterScreen("crafting")
+    else
+        self.characterScreen:show("crafting")
     end
 end
 
@@ -405,7 +429,7 @@ function UIHandler:drawDeath()
     love.graphics.setColor(0.05, 0.02, 0.08, 0.55)
     love.graphics.rectangle("fill", 0, 0, w, h)
     Theme.title("You died", w / 2, h / 2 - 90, 6)
-    love.graphics.setColor(Theme.COLORS.text)
+    love.graphics.setColor(Theme.COLORS.skyText)
     PixelFont.print("Back in " .. math.max(1, math.ceil(Players.localPlayer.deathTimer)), w / 2, h / 2 + 10, 4, "center")
     love.graphics.pop()
 end
@@ -427,7 +451,7 @@ function UIHandler:drawToasts()
             local alpha = math.min(1, TOAST_TIME - toast.time)
             local tw = font:getWidth(toast.text) + 24
             love.graphics.push("all")
-            local panel = Theme.COLORS.panel
+            local panel = Theme.COLORS.overlay
             Theme.panel(w / 2 - tw / 2, y, tw, font:getHeight() + 14, {panel[1], panel[2], panel[3], panel[4] * alpha},
                 toast.color and {toast.color[1], toast.color[2], toast.color[3], alpha} or nil)
             local c = toast.color or {1, 1, 1}

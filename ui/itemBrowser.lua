@@ -3,6 +3,7 @@ local Items = require "items.items"
 local Inventories = require "items.inventories"
 local Tools = require "items.tools"
 local ItemTooltip = require "ui.itemTooltip"
+local Theme = require "ui.theme"
 
 -- Every item in the game as an icon grid with a text filter and tooltips(ITEM_LIST_KEY)
 -- A click gives one, Shift+click a full stack, wands and staves come as a sample build(a tool needs its parts)
@@ -16,10 +17,9 @@ local VIEW_ROWS = 11        -- Rows in view, the rest scroll with the mouse whee
 local TEXT_H = 120          -- Window height over the grid: title, filter, count and hint lines
 
 -- Colors
-local SLOT_COLOR = {0.12, 0.11, 0.22, 1}
-local SLOT_EDGE = {0.32, 0.28, 0.5, 1}
-local HOVER_EDGE = {0.45, 0.9, 1, 1}
-local HINT_COLOR = {0.6, 0.62, 0.7, 1}
+local SLOT_EDGE = Theme.COLORS.slotDark
+local HOVER_EDGE = Theme.COLORS.slotHover
+local HINT_COLOR = Theme.COLORS.textDim
 
 -- What a tool sample is built from
 local SAMPLE_PARTS = {
@@ -150,11 +150,7 @@ function ItemBrowser:draw(list, gridW, viewH)
                 local x, y = column * CELL, row * CELL
                 local stack = stackFor(name)
                 local hovered = self.hovered ~= nil and self.hovered.item == name
-                love.graphics.setColor(SLOT_COLOR)
-                love.graphics.rectangle("fill", x + 2, y + 2, CELL - 4, CELL - 4, 4)
-                love.graphics.setColor(hovered and HOVER_EDGE or SLOT_EDGE)
-                love.graphics.setLineWidth(hovered and 2 or 1)
-                love.graphics.rectangle("line", x + 2, y + 2, CELL - 4, CELL - 4, 4)
+                Theme.slot(x + 2, y + 2, CELL - 4, CELL - 4, hovered and HOVER_EDGE or nil)
                 love.graphics.setColor(1, 1, 1, 1)
                 Items.drawIcon(name, x + (CELL - ICON) / 2, y + (CELL - ICON) / 2, ICON, stack)
             end

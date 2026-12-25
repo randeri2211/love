@@ -1,3 +1,4 @@
+local Settings = require "world_utils.settings"
 local Players = require "entities.players"
 
 -- Sound effects: assets/sounds/<name>.wav(or .ogg), a mod's sounds/<name> over the game's, the last mod to load first
@@ -206,7 +207,7 @@ end
 
 local function saveSettings()
     -- Remembered for every world, next to the saves
-    writeData(SETTINGS_FILE, {volume = Sound.volume, muteUnfocused = Sound.muteUnfocused})
+    Settings.save({volume = Sound.volume, muteUnfocused = Sound.muteUnfocused})
 end
 
 
@@ -224,11 +225,11 @@ end
 
 
 function Sound.loadSettings()
-    local saved = readData(SETTINGS_FILE)
-    if saved ~= nil and type(saved.volume) == "number" then
+    local saved = Settings.load()
+    if type(saved.volume) == "number" then
         Sound.volume = math.max(0, math.min(1, saved.volume))
     end
-    if saved ~= nil and type(saved.muteUnfocused) == "boolean" then
+    if type(saved.muteUnfocused) == "boolean" then
         Sound.muteUnfocused = saved.muteUnfocused
     end
 end

@@ -12,6 +12,7 @@ ManaBattery.panel = "ui.batteryPanel"      -- What interacting opens(see Charact
 ManaBattery.footprint = {2, 2}
 Block.asBackground(ManaBattery)
 ManaBattery.manaNode = true     -- Part of a mana network(see world_utils/manaNetwork)
+ManaBattery.netLive = {"mana"}     -- What the host tells everyone as it changes(see network/liveSync)
 ManaBattery.netVolatile = {mana = true}     -- It fills and empties itself, a screen never(see network/screenSync)
 ManaBattery.WINDOW = {6, 5, 20, 22}     -- The glass in its 32 x 32 picture at the 16 pixel layout: x, y, width, height
 

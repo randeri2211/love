@@ -9,6 +9,8 @@ local ManaShader = require "world_utils.manaShader"
 local ChunkAnchor = Block:new()
 ChunkAnchor.panel = "ui.anchorPanel"      -- What interacting opens(see CharacterScreen:blockPanel)
 ChunkAnchor.manaNode = true
+ChunkAnchor.netLive = {"running"}       -- What the host tells everyone as it changes(see network/liveSync)
+ChunkAnchor.netVolatile = {running = true}   -- Its screen never changes it(see network/screenSync)
 ChunkAnchor.simulatesChunk = true   -- Its own chunk runs for free(see world_utils/simulation)
 ChunkAnchor.CORE = {6, 4, 4, 6}     -- The core in its 16 x 16 picture at the 16 pixel layout: x, y, width, height
 
@@ -27,6 +29,7 @@ function ChunkAnchor:new(x, y, width, height)
     block.damageThreshold = 1
     block.hpBar = HPBar(CHUNK_ANCHOR_HP, CHUNK_ANCHOR_HP, 0)
     block.anchorRadius = 1
+    block.running = false       -- Whether its network pays for its chunks(see Simulation.update)
     if image == nil then
         image = artImage(ART_FOLDER .. "machines/chunkAnchor.png")
     end

@@ -39,16 +39,16 @@ Players can reach the whole skill tree early, but stronger and easier versions o
 |---|---|
 | Start | Bullet, Damage, Dig |
 | Bosses | Laser (Unicorn), Fire (Magma Golem), Lightning (Storm Elemental), Frost (Ice Phoenix), Poison (Marsh Toad), Block (Knight Lord) |
-| Mage towers, any level | Speed, Size, Repel, Recoil, Gravity, Light, Decelerate, Weaken |
+| Mage towers, any level | Speed, Size, Repel, Recoil, Gravity, Light, Decelerate, Weaken, Grow, Harvest |
 | Mage towers from level 10 | The ones above, and Area, Self, Trap, Pierce, Rebound, Focus, Split, Repeat, OnHit, OnExpire |
 
 - **A tower's wall teaches each reader one rune they dont know** (`Structures.glyphFor`), and shows every player the one it
-  has for them. Every tower is worth climbing, exploring both ways or in a group too: 19 towers for all 19, where a random
+  has for them. Every tower is worth climbing, exploring both ways or in a group too: 20 towers for all 20, where a random
   rune in each took about 67. Neighbouring towers start from different runes, so two in a row still differ.
 - **A rune's `towerLevel`** is the lowest tower level that teaches it (1 by default, `STRONG_RUNE_LEVEL` for the strong ones).
 - **Planned gates:** Repeat (the Echoist), Trap (the Trapper), OnHit and OnExpire (the Binder), Split (a slime boss). Naming the rune on the boss or its lair is enough, towers stop teaching it. Until then high
   towers do.
-- **Measured:** the last of the 19 comes from a tower around level 50, too far out. The planned gates leave 12 or 13 for the towers.
+- **Measured:** the last of the 20 comes from a tower around level 60, too far out. The planned gates leave 14 or 15 for the towers.
 
 ### Templates (Decided)
 - A traced rune always counts as at least **about 70% quality**. Good freehand drawing can still reach 100%.
@@ -58,7 +58,7 @@ Players can reach the whole skill tree early, but stronger and easier versions o
 
 | Boss | Tracing guides |
 |---|---|
-| Unicorn | Laser, Speed, Size, Light, Recoil |
+| Unicorn | Laser, Speed, Size, Light, Recoil, Grow, Harvest |
 | Knight Lord (optional) | Block |
 | Magma Golem | Fire, Area, Gravity, Repel |
 | Storm Elemental | Lightning, Pierce, Rebound, Repeat, OnHit |
@@ -110,6 +110,13 @@ The shapes can reuse the spell editor's rune drawing code.
 **below the dig cap** of the wand or staff the spell was cast with(`Block:damage`, `Form:digReach`), bare hands have 10.
 The spell itself, its damage and Dig runes, only decides how fast: the HP a hit takes from the block(`damage × terrainDamage`).
 Trigger spells inherit the cap from the spell that cast them, so an OnHit chain can't get around it.
+
+**Done: a block shows which of the two is missing.** Cracks appear on it at 75%, 50% and 25% of its health(`BLOCK_CRACKS`,
+`Map:drawCracks`), so growing cracks mean the spell works and only needs more hits. A spell with a Dig rune that can't
+damage the block shows "Too hard" over it with a clink, at most every 1.2 seconds: a better core is needed, not more
+damage. Joined players see both.
+A damaged block nobody hits for 10 seconds(`BLOCK_HEAL_DELAY`) heals within 5 more(`Map:healBlocks`), also after its chunk
+was unloaded or the world saved. Mana blocks don't heal.
 
 (Before this, hardness was checked against a dig strength made from the spell damage, so stacking Dig runes opened every ore
 on day one, and the wand damage multiplier made wands worse miners than staves. Both are gone.)
@@ -1179,6 +1186,20 @@ Development: key N or the Stream Deck's `weather` command changes it. The host's
   shows by itself(impacts, circles, bolts) plays there with `Sound.near`, so nothing is heard twice.
 - The volume is in the pause menu and the controls screen, with "Mute in background"(on by default: silent while another
   window is in front). Both are kept in `settings` next to the saves.
+- The look of the windows is picked in the same two places: Night and brass(the default), Rune stone or Old grimoire. It is
+  each player's own setting, kept with the volume(see ui/theme). A look is one table in ui/themes with its colors and how
+  it draws a window frame, screens only ask for a color by what it is for. Old grimoire is light: rune colors get darker on
+  it, and the drawing pad and the magic circle stay on a dark page
+- **The bag** (Tab) opens alone under the health bars. One window opens in the middle next to it: **Character** (V, gear and stats),
+  **Crafting** (R, or using a crafting station) or the block that was used(a chest, a stone). Buttons on the bag open the first two.
+  Crafting is a grid of icons by tier with categories at the left and what the picked one needs at the right; recipes there isnt
+  enough for are faded. Wide windows are drawn as one page with `ui/sheet`. The **Binding Stone** has three pages:
+  the helper(its jobs, its spell as a magic circle with what it does in the helper's hands, its patrol), its gear and its
+  crafting orders. Every other block's screen is wide the same way, a scroll's spell shows as its circle(`ui/spellView`).
+  The **spell editor** (C) is one window: your spells and their keys, the drawing pad with the runes you can trace, the magic
+  circle, and what the picked circle does with the ink of every rune. The **grimoire** (B) groups the runes in forms, modifiers,
+  elements and triggers beside the page of the picked one. The pause menu, controls, multiplayer form and new world window
+  are drawn the same way, with the settings of the first two in `ui/settingsRows`
 - Not there yet: music, footsteps, and sounds of its own for each boss.
 
 ### The wiki (first version done)
@@ -1204,7 +1225,49 @@ places and biomes get their pages from the game's own registries, mods included,
   jump goes up, S goes down, without a key a player floats. Platforms in the column are passed through. Made at the Forge from 8
   stone and 2 iron bars. It costs no mana for now. Enemies are not carried.
 
-### Bound helpers (Built: walking, the Guard job and crafting orders)
+### Farming (Built)
+Magic outside of fights: crops cooked into meals. Nobody ever has to eat.
+- **Crops** (`blocks/cropBlock`, `registerCrop`): planted from seeds on a block with `soil`(dirt, grass, mud). `CROP_STAGES` stages, then
+  ripe for good. Growth is worked out from the world's clock, so a field grows while nobody is near and costs nothing. Damage never hurts one.
+  Picked by hand with E: the food and 1 or 2 seeds, and it is gone.
+- **Seeds** come from tall grass and reeds (`wild` of the crop).
+- **Grow** quickens: 1 + `CROP_QUICK` x runes times as fast for `CROP_QUICK_TIME` seconds. Another hit only starts the time over, so
+  a laser that hits many times is no better than a bullet.
+- **Harvest** picks ripe crops and plants them again for free, with a seed now and then (`HARVEST_SEED_CHANCE`). More runes can give
+  one more. If seeds or food come too easily this is the place to take some back.
+- **Elements** change a growing crop (`changes` of the crop), the four peppers for now. Only from a player's spell or one with Grow, so a
+  fight over a field doesnt. The one planted again is plain.
+- **Forms** (`magic/tending`): a bullet is spent on the first crop that needs its Grow or Harvest, more with Pierce. An area tends all in it, a
+  laser all along it. Self, Block and Trap have no use for the two runes.
+- **Meals** (`items/meals`): cooked at the Cooking Pot(Forge tier 2: 4 copper bars, 4 wood), eaten from the hotbar with the place button. One
+  heals over `MEAL_HEAL_TIME` seconds and works like a trinket for 5 minutes. A new one takes its place, after `MEAL_FULL` seconds.
+- **Helpers** tend the crops in their area with the Grow and Harvest spells they are taught (see Jobs under Bound helpers). The
+  harvest goes straight in what they carry, then to the chest chosen in the stone's screen.
+
+| Crop | Ripe in | Meal |
+|---|---|---|
+| Wheat | 10 min | Bread: +3 defense, +20 health |
+| Manaroot | 15 min | Mana Stew: +2 mana a second |
+| Pepper | 12 min | Spicy Stew: +15% cast speed |
+| Fire, Frost, Poison, Lightning Pepper | 12 min | Its curry: +30 resistance to it, +5% cast speed |
+
+**Trees** (`blocks/saplingBlock`, `Flora.grow`): saplings are slow crops that become a real tree, the same blocks a wild one is made of.
+
+| Sapling | Tree in | Wood | Grows on |
+|---|---|---|---|
+| Acorn | 20 min | 3 to 5 | Dirt, grass, mud |
+| Willow Cutting | 25 min | 4 to 6 | Dirt, grass, mud |
+| Pine Cone | 30 min | 6 to 9, some with an egg | These and snow |
+
+- About one falls out of the leaves of every felled tree. `TREE_SPACE` columns apart, so canopies never touch.
+- **Grow** quickens a sapling like any crop. **Harvest** cuts a whole tree from any part of it, wild ones too, leaves its ground alone and plants
+  its sapling again for free. Digging the ground away still works, without the sapling.
+- It turns into a tree when somebody is near or its chunk runs, all the time it had while nobody was there counts. Without room for the
+  trunk it waits, leaves go around what is in the way.
+- A **helper** with Harvest cuts the trees in its area too, wild ones as well.
+- Cacti cant be planted.
+
+### Bound helpers (Built: walking, patrols, guarding, farming, crafting orders and the order of its jobs)
 The plan: helpers bound to a stone replace spell turrets. They use runes their owner knows, wear gear the owner gives them, and
 their runes unlock jobs (Damage guards, Grow tends crops, Harvest gathers them), with crafting open to all. They walk, never fly: a
 flying guard could hover over enemies and kill anything safely.
@@ -1214,13 +1277,13 @@ Built so far:
   Only the player who placed it uses it. Forge tier 3: 10 stone, 4 iron bars, 4 arcane dust. It isnt picked up or broken while its
   helper wears gear.
 - **Guard**: a helper taught a spell with the Damage rune(also in a triggered circle) guards its area. In the stone's screen the
-  owner copies up to `HELPER_SPELLS` spells from their spellbook, within the helper's own complexity limit, and gives it armor and
-  a wand or off hand item. Never Self or Block spells, no trinkets, and its spells dont dig.
+  owner copies a spell from their spellbook, within the helper's own complexity limit, and gives it armor and
+  a wand or off hand item. A helper knows one spell(`HELPER_SPELLS`), so what it does is a choice: a guard, a farmer and so on,
+  not a few helpers that do everything. A second job costs complexity in the same spell. Teaching another replaces it. Never Self or Block spells, no trinkets, and its spells dont dig.
   - Its level is half its owner's (`HELPER_LEVEL_SHARE`), its owner gets the XP.
   - It goes where its body sees the enemy and its widest shot has room from where its circle would be, away from the other enemies,
     and up close when there is no such place further off. When any enemy gets closer than `HELPER_KEEP` tiles it hurries off first and
     casts once it has room. It never casts from the air: hanging in a lift it would be out of everyone's reach.
-  - It casts the first spell in its list that it has the mana and cooldown for and that reaches, the next ones are for when it cant.
   - A **Laser** is held on its enemy, paying mana all the while: until the enemy is dead or out of sight, the mana is gone, or a hit
     throws it. It stays on one enemy, and stands still, so its beam pushes at least `HELPER_BEAM_PUSH` to keep them off. It only starts
     one with mana for a moment of it. Best on a mana network.
@@ -1228,7 +1291,24 @@ Built so far:
     doesnt keep the guard from the others.
   - Enemies go for it like for a player(bosses dont), it can be frozen, burned and pushed, and heals between fights. Dead, its stone
     makes it again after `HELPER_REFORM` seconds.
+  - **Upkeep:** an owner's first helper is free, every other one takes `HELPER_UPKEEP`(1) mana a second from its owner's
+    network near its stone(`BindingStone:keep`). Without it the stone calls the helper back, with its gear and what it carries,
+    until the network holds 10 seconds of upkeep. It counts the stones that are loaded, so a second base gets a free one too.
   - It gets `HELPER_MANA_REGEN` mana a second on its own, and more from its owner's mana network when the stone is near one.
+- **Jobs** (`stone.jobs`, `HELPER_JOBS`): Guard, Harvest, Grow and Craft. The runes in its spells unlock the first three. The stone's screen
+  lists them, its owner moves them up and turns them off. The helper does the first one there is something to do for, and finishes what it
+  is at before it looks again.
+  - **Guard** first: it fights at once and goes on with its work after. With other jobs above it, it works past enemies and fights only
+    when there is nothing of that to do, or for `HELPER_FIGHT_BACK` seconds after it is hurt. Turned off, enemies leave it alone too.
+  - What it carries it puts away first, a field it is harvesting it finishes before that.
+  - A Grow spell that harvests as well isnt used while Harvest is off.
+- **Patrol** (`stone.points`, `BindingStone:mark`, `Helper:patrol`): what it does with nothing else to do. "Set patrol points" puts the
+  stone's screen away and takes clicks in the world: each adds a point on the floor under it, up to `HELPER_POINTS`, a click on a point
+  takes it away. They show in the world, numbered, while the stone is open.
+  - It walks them in order and then from the first again, resting at each. One point is a post it stands at. Without any it walks
+    wherever it likes in its area.
+  - It leaves them for a job or for any enemy in its area, and then goes on to the point it was on its way to.
+  - A point it cant get to is passed, and red in the world and in the stone's screen. They are kept as tiles from the stone.
 - **Crafting orders** (`items/orders`, `entities/helperWork`): every helper makes things, no rune needed. The stone's Crafting page takes
   up to `HELPER_ORDERS` orders: what to make, from which chest and into which(or any in the area), and how many to keep there(or as
   long as the ingredients last). The first order that can be done goes first, guarding goes before crafting.
@@ -1251,7 +1331,7 @@ zombie every time (7 s, not hit once) and three at once in 9 of 10 fights (32 s)
 Measured over three nights in the test base with four orders and enemies coming: 10 iron bars, 10 copper bars, 3 chests and 40 torches
 took about 3 minutes, a night with a fallen helper longer, and exactly the ingredients were gone.
 
-Next: crops with Grow and Harvest, then several jobs in order.
+Next: retiring turrets.
 
 Measured on random bases, 50 seconds of walking each: 207 bases left alone gave 2491 arrivals, no failed move and no call home.
 207 bases with a block changed every 4 seconds gave 2618 arrivals, 37 moves given up and 29 calls home.

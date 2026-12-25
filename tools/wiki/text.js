@@ -16,7 +16,7 @@ You begin with {{BASE_HP}} health, {{BASE_MANA}} mana, an empty bag and two spel
 ## Your first day
 A day lasts {{DAY_MINUTES}} minutes. [[Slime|Slimes]] and [[Beetle|beetles]] are out while the sun is up, and both are good practice. Use the daylight to get a wand.
 1. **Cut trees** with your digging bullet. Aim with the mouse and hold the left button. You need about 38 wood for everything below.
-2. Open your character screen with \`Tab\` and make a [[WoodworkingStation]] by hand. Place it with the right mouse button and stand near it to use it.
+2. Open Crafting with \`R\` and make a [[WoodworkingStation]] by hand. Place it with the right mouse button and stand near it to use it.
 3. At the station, make an [[ArcaneTable]], a [[WoodenCore]], a [[WoodenMote]] and a rod, such as the [[OakRod]].
 4. Put the rod, core and mote together at the Arcane Table. That is your first [[Wand]].
 5. Make a few [[Torch|torches]] by hand. Nights and caves are dark.
@@ -46,7 +46,7 @@ Open the spell editor with \`C\`. A spell has a **form** in the middle, which is
 New runes come from glyph walls at the top of a [[MageTower]]. Each one teaches you a rune you do not know yet.
 
 ## Growing stronger
-Kills, clearing places and new runes give experience. Every level gives {{STAT_POINTS_PER_LEVEL}} points to spend on the character screen.
+Kills, clearing places and new runes give experience. Every level gives {{STAT_POINTS_PER_LEVEL}} points to spend in the Character window (\`V\`).
 
 Enemies go up a level every {{LEVEL_DISTANCE}} tiles from the start and every {{LEVEL_DEPTH}} tiles down. If a fight feels too hard, look at the level over their heads and turn back for a while.
 
@@ -54,6 +54,43 @@ Enemies go up a level every {{LEVEL_DISTANCE}} tiles from the start and every {{
 - Look for a [[RuinedCamp]]. They are common, and their chests hold a head start.
 - Try the caves for a [[SlimePit]] and its ore.
 - Collect iron. A [[ManaBattery]] stores the mana you do not use, and the machines around it run on that.
+`},
+        {id: "farming", title: "Farming", text: `
+Crops are cooked into meals, and a meal makes you stronger for a while. You never have to eat.
+
+## A first field
+1. **Find seeds.** Tall grass and reeds hold some now and then, so pick the ones you walk past.
+2. **Plant them** on dirt, grass or mud, like you place a block. They need open ground, not water or light.
+3. **Wait.** Crops grow through {{CROP_STAGES}} stages, also while you are far away, and a ripe one waits for you.
+4. **Pick a ripe one** with \`E\`. You get the food and one or two seeds, and plant it again yourself.
+
+Spells and fights never hurt a field. Shift+E takes out a plant that is still growing and gives its seeds back.
+
+## Farming with magic
+- [[rune:Grow]] quickens a crop for {{CROP_QUICK_TIME}} seconds. A well drawn rune makes it grow three times as fast, and more runes faster still. Casting again only starts the time over, so once a minute is enough.
+- [[rune:Harvest]] picks ripe crops and plants them again for free. It leaves young ones alone, so sweep the whole field. Every rune after the first can give one more.
+- Put both in one spell, and the new seedlings start out quickened.
+- An **element** changes some crops while they grow: a [[Pepper]] touched by [[rune:Fire]] ripens into a [[FirePepper]]. Planted again it is plain.
+
+A bullet is spent on the first crop that needs it, an area covers a patch and a laser a whole row.
+
+## Trees
+Plant an [[Acorn]], a [[PineCone]] or a [[WillowCutting]] and it becomes a real tree. They fall out of the leaves when a tree comes down. Leave {{TREE_SPACE}} blocks between trees and room above.
+- Grow quickens a sapling like any crop.
+- Harvest cuts down a whole tree, a wild one too, and plants its sapling again. You get the wood without digging up the ground.
+
+## Meals
+Cook at a [[CookingPot]]. Put a meal in your hotbar, select it and press the right mouse button. It heals you over {{MEAL_HEAL_TIME}} seconds and its bonus lasts for minutes. Only one works at a time, and you stay full for {{MEAL_FULL}} seconds.
+
+## Keeping helpers
+Your first helper is free. Every other one takes 1 mana a second from your mana network, so put its [[BindingStone]] near a [[ManaBattery]]. Without mana the stone calls its helper back until there is some again. It keeps its gear and what it carried.
+
+## A helper in the field
+Teach a [[BindingStone]]'s helper a spell with Grow or Harvest, and it looks after the crops and trees in its area. With Harvest it cuts wild trees there too. Choose the chest for its harvest in the stone's screen.
+
+The screen also lists its jobs: Guard, Harvest, Grow and Craft. Move the most important one to the top and turn off what you don't want. With another job above Guard, it only fights when that work is done or when something hurts it.
+
+With nothing to do it walks anywhere in its area. Press Set patrol points in the screen and click in the world, and it walks those places in order instead. A single point is a post it stands at.
 `},
         {id: "creatures", title: "How creatures behave", text: `
 What every creature that is out to get you has in common. Its own page tells what it does differently.

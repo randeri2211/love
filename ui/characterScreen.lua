@@ -7,11 +7,14 @@ local CraftingPanel = require "ui.craftingPanel"
 local Crafting = require "items.crafting"
 local Elements = require "magic.elements"
 local ItemTooltip = require "ui.itemTooltip"
+local Sheet = require "ui.sheet"
 local Levels = require "components.stats.levels"
 local Sets = require "items.sets"
+local Theme = require "ui.theme"
 
--- Character screen: the character with its stats on the left, the inventory grid on the right with crafting under it
--- A block with slots(an arcane table, a chest) opened with the interact key takes the place of the stats while it is in reach
+-- Character screen: the bag(the inventory grid) at the left under the health bars, and one window in the middle of the
+-- screen or none(see show): the character with its gear and stats, crafting, or the open block's panel(a chest, an arcane
+-- table), which stays while the block is in reach
 -- Items move with a stack held in the hand: left click picks up, places, merges or swaps a whole stack,
 -- right click picks up half a stack or places one item, clicking outside the window throws the held stack
 -- Shift+click sends a stack across(see shiftClick): between the inventory and an open chest or station, else onto the
@@ -23,18 +26,22 @@ local CharacterScreen = {}
 local COLUMNS = 10
 local CELL = 46             -- Pixels per inventory slot
 local ICON = 32
-local STATS_W = 300
-local PREVIEW_H = 146
-local PREVIEW_SCALE = 2.2   -- The character preview drawn bigger than in the world
+local PANEL_W, PANEL_H = 300, 972       -- A block's panel without a size of its own
 local MARGIN = 16
-local STATS_H = 972         -- Tall enough for the preview, the two rows of equipment slots and every stat line
-local INVENTORY_EXTRA_H = 112   -- Inventory window height over the grid: title, the hint lines and Quick stack
+local BAG_X = 20
+local BAG_Y = 150                       -- Until the bars have been drawn once(see Hud.bottom)
+local INVENTORY_EXTRA_H = 100           -- Bag window height over the grid: title, the buttons and the hint lines
+-- The Character window
+local CHARACTER_W, CHARACTER_H = 880, 500
+local PREVIEW_W, PREVIEW_H = 276, 186
+local PREVIEW_SCALE = 2.6               -- The character preview drawn bigger than in the world
+local STATS_X, STATS_W = 306, 240       -- Its middle column
+local COMBAT_X = 576                    -- And its right one
 
 -- The equipment slots under the character: the armor and the hands on the first row(a focus, tome or shield goes in the
 -- off hand), the trinkets under them
 -- Every slot keeps where it is drawn(col and row, from 0)
 local EQUIP_SLOTS = {}
-local EQUIP_COLUMNS = #ARMOR_SLOTS + #HAND_SLOTS
 for i, slot in ipairs(ARMOR_SLOTS) do
     table.insert(EQUIP_SLOTS, {name = slot.name, label = slot.label, col = i - 1, row = 0})
 end
@@ -46,21 +53,19 @@ for i, slot in ipairs(ACCESSORY_SLOTS) do
 end
 
 -- Colors
-local SLOT_COLOR = {0.12, 0.13, 0.18, 1}
-local SLOT_EDGE = {0.32, 0.33, 0.42, 1}
-local HOVER_EDGE = {0.85, 0.85, 1, 1}
-local STAGE_COLOR = {0.07, 0.08, 0.12, 1}
-local HINT_COLOR = {0.6, 0.62, 0.7, 1}
-local HEADER_COLOR = {0.85, 0.75, 1, 1}
-local HOTBAR_SLOT_COLOR = {0.16, 0.17, 0.25, 1}    -- The first row is the hotbar
-local SELECTED_EDGE = {1, 0.85, 0.4, 1}            -- The selected hotbar slot
-local BONUS_COLOR = {0.6, 1, 0.6, 1}               -- Stats added by armor
-local EMPTY_LABEL_COLOR = {1, 1, 1, 0.25}
-local LOCK_COLOR = {1, 0.82, 0.4, 1}               -- The lock on a locked slot
-local GOOD_COLOR = {0.6, 1, 0.6, 1}
+local HOVER_EDGE = Theme.COLORS.slotHover
+local STAGE_COLOR = Theme.COLORS.slot
+local HINT_COLOR = Theme.COLORS.textDim
+local HOTBAR_SLOT_COLOR = Theme.COLORS.hotbarSlot    -- The first row is the hotbar
+local SELECTED_EDGE = Theme.COLORS.slotSelected            -- The selected hotbar slot
+local BONUS_COLOR = Theme.COLORS.good               -- Stats added by armor
+local EMPTY_LABEL_COLOR = Theme.COLORS.label
+local LOCK_COLOR = Theme.COLORS.slotSelected               -- The lock on a locked slot
+local GOOD_COLOR = Theme.COLORS.good
 
 
 function CharacterScreen:new(owner, block)
+    -- Only the bag, or with the panel of an open block
     local screen = {}
     setmetatable(screen, self)
     self.__index = self
@@ -69,7 +74,9 @@ function CharacterScreen:new(owner, block)
     screen.held = nil               -- Stack in the hand, {item, count}
     screen.hovered = nil            -- Slot index under the mouse
     screen.crafting = CraftingPanel:new(owner)
-    screen.block = block            -- Open block with slots, nil when only the character shows
+    screen.block = block            -- Open block with slots, nil for none
+    screen.middle = nil             -- "character" or "crafting" when that window is open(see show)
+    screen.sheet = Sheet:new("CharacterPage")
     screen.panels = {}              -- The block panels made so far, by module(see blockPanel)
     screen.message = nil            -- What Quick stack did
     -- Its own copy of the body for the preview, standing still and facing right
@@ -96,6 +103,24 @@ local function windowOptions(title, x, y, w, h)
 end
 
 
+function CharacterScreen:show(middle)
+    -- Opens "character" or "crafting" in the middle, nil for nothing there. An open block closes, there is one window
+    self.middle, self.block = middle, nil
+    self.hoveredEquip, self.equipHint, self.crafting.hovered = nil, nil, nil
+end
+
+
+function CharacterScreen:toggle(middle)
+    self:show(self.middle ~= middle and middle or nil)
+end
+
+
+function CharacterScreen:openBlock(block)
+    self:show(nil)
+    self.block = block
+end
+
+
 function CharacterScreen:update()
     -- Slab windows, called every frame while the screen is open
     local w, h = love.graphics.getDimensions()
@@ -107,26 +132,34 @@ function CharacterScreen:update()
         self.block = nil
     end
     local panel = self:blockPanel()
-    -- A panel can be a size of its own(an open chest is as wide as its grid), the stats and the others are narrower
-    local leftW, leftH = STATS_W, STATS_H
-    if panel ~= nil and panel.size ~= nil then
-        leftW, leftH = panel:size(self.block, {w = gridW, cell = CELL, columns = COLUMNS})
+    if self:marking() then
+        self.hoveredEquip, self.hovered = nil, nil
+        panel:mark(self.block)
+        return
     end
-    local totalW = leftW + gridW + 40 + MARGIN
-    local x = math.floor(w / 2 - totalW / 2)
-    -- A little above the middle, so the bottom stays clear of the hotbar
-    local y = math.max(MARGIN, math.floor(h / 2 - STATS_H / 2) - 40)
 
-    if panel ~= nil then
-        self.hoveredEquip = nil     -- The equipment row is hidden behind the block's panel
-        panel:update(x, y, leftW, leftH, self.block)
-    else
-        self:characterWindow(x, y)
+    local bagY = (uihandler.hud and uihandler.hud.bottom or BAG_Y) + MARGIN
+    self:inventoryWindow(BAG_X, bagY, gridW, gridH)
+
+    -- The window in the middle of the screen, or as close to it as the bag leaves room for
+    local function place(windowW, windowH)
+        local x = math.max(BAG_X + gridW + 20 + MARGIN, math.floor((w - windowW) / 2))
+        return x, math.max(MARGIN, math.floor((h - windowH) / 2) - 40)     -- A little above, clear of the hotbar
     end
-    local inventoryX, inventoryH = x + leftW + MARGIN, gridH + INVENTORY_EXTRA_H
-    self:inventoryWindow(inventoryX, y, gridW, gridH)
-    -- Crafting fills the rest of the height under the inventory
-    self.crafting:update(inventoryX, y + inventoryH + MARGIN, gridW + 20, STATS_H - inventoryH - MARGIN, self.held ~= nil)
+    if panel ~= nil then
+        -- A panel can be a size of its own(an open chest is as wide as its grid)
+        local panelW, panelH = PANEL_W, PANEL_H
+        if panel.size ~= nil then
+            panelW, panelH = panel:size(self.block, {w = gridW, cell = CELL, columns = COLUMNS})
+        end
+        local x, y = place(panelW, panelH)
+        panel:update(x, y, panelW, panelH, self.block)
+    elseif self.middle == "character" then
+        self:characterWindow(place(CHARACTER_W, CHARACTER_H))
+    elseif self.middle == "crafting" then
+        local x, y = place(CraftingPanel.W, CraftingPanel.H)
+        self.crafting:update(x, y, self.held ~= nil)
+    end
 
     -- A click on no window throws the held stack into the world
     if self.held ~= nil and Slab.IsVoidClicked(1) then
@@ -137,10 +170,11 @@ end
 
 function CharacterScreen:blockPanel()
     -- The panel of the open block, nil when none is open or it has no panel
-    -- A block names its panel's module(block.panel = "ui.chestPanel"), shown in the place of the character next to
-    -- the inventory. A panel is made with Panel:new(screen) and drawn with panel:update(x, y, w, h, block); it can
-    -- also have size(block, grid) for a size of its own(else STATS_W x STATS_H, grid = {w, cell, columns} of the
-    -- inventory) and hoveredStack(block) for its tooltip
+    -- A block names its panel's module(block.panel = "ui.chestPanel"), shown in the middle of the
+    -- screen. A panel is made with Panel:new(screen) and drawn with panel:update(x, y, w, h, block); it can
+    -- also have size(block, grid) for a size of its own(else PANEL_W x PANEL_H, grid = {w, cell, columns} of the
+    -- inventory) and hoveredStack(block) for its tooltip, wheel(dy) to scroll, drawWorld(block) to show things in the world, and while
+    -- panel.marking is true mark(block) is called instead of the whole screen and clicks in the world are its own
     local block = self.block
     if block == nil or block.panel == nil then
         return nil
@@ -159,6 +193,22 @@ function CharacterScreen:typing()
 end
 
 
+function CharacterScreen:marking()
+    -- True while the open block's panel takes clicks in the world(a helper's patrol points), its windows are away then
+    local panel = self:blockPanel()
+    return panel ~= nil and panel.marking == true
+end
+
+
+function CharacterScreen:drawWorld()
+    -- What the open block's panel shows in the world, under the camera
+    local panel = self:blockPanel()
+    if panel ~= nil and panel.drawWorld ~= nil then
+        panel:drawWorld(self.block)
+    end
+end
+
+
 function CharacterScreen:blockInReach()
     -- True while the open block is still in the map and within interaction distance(a little more, so it doesnt flicker)
     local block = self.block
@@ -171,146 +221,163 @@ end
 
 
 function CharacterScreen:wheel(dy)
-    -- Mouse wheel while the screen is open, the crafting list scrolls under it
-    return self.crafting:wheel(dy)
+    -- Mouse wheel while the screen is open, the crafting grid scrolls under it, or a list of the open block's panel
+    local panel = self:blockPanel()
+    if panel ~= nil then
+        return panel.wheel ~= nil and panel:wheel(dy)
+    end
+    return self.middle == "crafting" and self.crafting:wheel(dy)
 end
 
 
 -- Character
 function CharacterScreen:characterWindow(x, y)
-    local owner = self.owner
-    Slab.BeginWindow("CharacterStats", windowOptions("Character", x, y, STATS_W, STATS_H))
-        -- The character, drawn into its own canvas
-        local cw = STATS_W - 20
-        if self.previewCanvas == nil then
-            self.previewCanvas = love.graphics.newCanvas(cw, PREVIEW_H)
-        end
-        love.graphics.push("all")
-        love.graphics.setCanvas(self.previewCanvas)
-        love.graphics.origin()
-        love.graphics.clear(STAGE_COLOR)
-        love.graphics.translate(cw / 2, PREVIEW_H / 2)
-        love.graphics.scale(PREVIEW_SCALE)
-        Humanoid.place(self.preview, 0, 0, owner.height)
-        Humanoid.showEquipment(self.preview, owner.equipment or {}, HELD_POSES.walk)
-        self.preview.actor:Update(0)
-        Humanoid.updateHeld(self.preview, love.timer.getTime())     -- After the update, a focus still bobs
-        self.preview.actor:Draw()
-        love.graphics.pop()
-        Slab.Image("CharacterPreview", {Image = self.previewCanvas})
-
-        -- Armor and hand slots under the character
-        local ex, ey = Slab.GetCursorPos({Absolute = true})
-        self.equipX, self.equipY = ex, ey     -- Where the equipment slots are on screen
-        self:handleEquipmentMouse(ex, ey)
-        self:drawEquipment()
-        Slab.Image("CharacterEquipment", {Image = self.equipCanvas})
-        if self.equipHint ~= nil then
-            Slab.Text(self.equipHint, {Color = HINT_COLOR})
-        elseif self.hoveredEquip ~= nil and owner.equipment[self.hoveredEquip] then
-            local stack = owner.equipment[self.hoveredEquip]
-            local armor = ITEM_REGISTRY[stack.item].armor
-            if armor ~= nil then
-                Slab.Text(string.format("%s  defense %d", Items.stackName(stack), armor.defense))
-            else
-                Slab.Text(Items.stackName(stack))
-            end
-        else
-            Slab.Text("Armor and hands", {Color = HINT_COLOR})
-        end
-
-        Slab.Text(owner.name or "Player", {Color = HEADER_COLOR})
-        Slab.Text(string.format("HP  %d / %d", math.floor(owner.hpBar.currentHP + 0.5), math.floor(owner.hpBar.maxHP + 0.5)))
-        Slab.Text(string.format("Mana  %d / %d", math.floor(owner.manaBar.currentMana + 0.5), math.floor(owner.manaBar.maxMana + 0.5)))
-        Slab.NewLine()
-
-        -- Stats with what the armor adds
-        -- Level and experience, then the stats with what the armor adds and a + for every unspent point
-        if owner.level ~= nil then
-            Slab.Text(string.format("Level %d  -  %d / %d XP", owner.level, math.floor(owner.xp), Levels.xpToNext(owner.level)))
-            Slab.NewLine()
-        end
-        local points = owner.statPoints or 0
-        Slab.Text("Stats", {Color = HEADER_COLOR})
-        if points > 0 then
-            Slab.SameLine()
-            Slab.Text(string.format("  %d point%s to spend", points, points > 1 and "s" or ""), {Color = LEVEL_COLOR})
-        end
-        local stats = owner.stats
-        local bonus = owner.combatStats and owner.combatStats.statBonus or {}
-        for i, stat in ipairs(Levels.STATS) do
-            local name = stat:sub(1, 1):upper() .. stat:sub(2)
-            local extra = bonus[stat] or 0
-            if points > 0 then
-                -- Every + has its own id, Slab tells buttons apart by their label
-                Slab.PushID(stat)
-                if Slab.Button("+", {W = 22, H = 18}) then
-                    Levels.spend(owner, stat)
-                end
-                Slab.PopID()
-                Slab.SameLine()
-            end
-            if extra ~= 0 then
-                Slab.Text(string.format("%s  %d", name, stats[stat] + extra))
-                Slab.SameLine()
-                Slab.Text(string.format("(%+d)", extra), {Color = BONUS_COLOR})
-            else
-                Slab.Text(string.format("%s  %d", name, stats[stat]))
-            end
-        end
-        Slab.NewLine()
-
-        -- What they add up to
-        Slab.Text("Combat", {Color = HEADER_COLOR})
-        local combat = owner.combatStats
-        if combat ~= nil then
-            -- Spell values as one change each, the same multipliers spells use(see Spell.multipliers)
-            local function change(multiplier)
-                return string.format("%+d%%", math.floor((multiplier - 1) * 100 + 0.5))
-            end
-            Slab.Text("Spell damage  " .. change(combat.spellDamage))
-            Slab.Text("Spell cooldown  " .. change(combat.spellCooldown))
-            Slab.Text("Mana cost  " .. change(combat.spellManaCost))
-            Slab.Text(string.format("Max complexity  %d", combat.maxComplexity))
-            Slab.Text("Cast speed  " .. change(combat.castSpeed))
-            Slab.Text(string.format("Defense  %d", math.floor(combat.defense + 0.5)))
-            Slab.Text(string.format("Blocks  %d%% of damage", math.floor(combat.damageReduction * 100 + 0.5)))
-            Slab.Text(string.format("Crit  %d%% for %d%%", math.floor(combat.critChance * 100 + 0.5), math.floor(combat.critMultiplier * 100 + 0.5)))
-            -- Resistances as the part of each element they block
-            local function resist(element)
-                return string.format("%s %d%%", element, math.floor(combat.resistReduction[element] * 100 + 0.5))
-            end
-            -- Two to a line, every element there is(see magic/elements)
-            for i = 1, #Elements.LIST, 2 do
-                local second = Elements.LIST[i + 1]
-                Slab.Text((i == 1 and "Resist  " or "        ") .. resist(Elements.LIST[i].name)
-                    .. (second and "  " .. resist(second.name) or ""))
-            end
-            Slab.Text(string.format("Dig cap  %d", combat.digCap))
-            -- Set bonuses turned on by the armor worn
-            for i, bonus in ipairs(Sets.active(owner.equipment)) do
-                Slab.Textf(string.format("%s set %d: %s", bonus.set.title, bonus.pieces, table.concat(bonus.effect.text, ", ")),
-                    {Color = BONUS_COLOR, W = STATS_W - 20})
-            end
-        end
-        Slab.Text(string.format("HP regen  %.1f/s", owner.hpBar.regen))
-        Slab.Text(string.format("Mana regen  %.1f/s", owner.manaBar.manaRegen))
-        local jumpTiles = owner.movement.jumpHeight ^ 2 / (2 * GRAVITY * JUMP_GRAVITY_SCALE * owner:gravityScale()) / TILE_SIZE
-        Slab.Text(string.format("Speed  %.1f tiles/s", owner.movement.maxSpeed / TILE_SIZE))
-        Slab.Text(string.format("Jump  %.1f tiles", jumpTiles))
+    -- Three columns: the character with its gear, the level with the stats, and what they add up to
+    local sheet = self.sheet
+    Slab.BeginWindow("CharacterStats", windowOptions("Character", x, y, CHARACTER_W, CHARACTER_H))
+        local w, h = Sheet.inner(CHARACTER_W, CHARACTER_H)
+        self:drawPreview()
+        sheet:begin(w, h)
+        self:drawGear(sheet, h)
+        self:drawStats(sheet, STATS_X, STATS_W)
+        self:drawCombat(sheet, COMBAT_X, w - COMBAT_X)
+        sheet:finish()
     Slab.EndWindow()
 end
 
 
+function CharacterScreen:drawPreview()
+    -- The character holding what it wears, drawn into its own canvas
+    local owner = self.owner
+    if self.previewCanvas == nil then
+        self.previewCanvas = love.graphics.newCanvas(PREVIEW_W - 4, PREVIEW_H - 4)
+    end
+    love.graphics.push("all")
+    love.graphics.setCanvas(self.previewCanvas)
+    love.graphics.origin()
+    love.graphics.clear(STAGE_COLOR)
+    love.graphics.translate(PREVIEW_W / 2 - 2, PREVIEW_H / 2 - 2)
+    love.graphics.scale(PREVIEW_SCALE)
+    Humanoid.place(self.preview, 0, 0, owner.height)
+    Humanoid.showEquipment(self.preview, owner.equipment or {}, HELD_POSES.walk)
+    self.preview.actor:Update(0)
+    Humanoid.updateHeld(self.preview, love.timer.getTime())     -- After the update, a focus still bobs
+    self.preview.actor:Draw()
+    love.graphics.pop()
+end
+
+
+function CharacterScreen:drawGear(sheet, h)
+    local owner = self.owner
+    Theme.slot(0, 0, PREVIEW_W, PREVIEW_H)
+    love.graphics.setColor(1, 1, 1, 1)
+    love.graphics.draw(self.previewCanvas, 2, 2)
+
+    -- Armor and hand slots under the character
+    local top = PREVIEW_H + 8
+    self:handleEquipmentMouse(sheet, 0, top)
+    self:drawEquipment(sheet, 0, top)
+    local y = top + CELL * 2 + 8
+    local stack = self.hoveredEquip and owner.equipment[self.hoveredEquip]
+    if self.equipHint ~= nil then
+        y = sheet:wrapped(self.equipHint, 0, y, PREVIEW_W, HINT_COLOR)
+    elseif stack then
+        y = sheet:wrapped(Items.stackName(stack), 0, y, PREVIEW_W)
+    else
+        y = sheet:wrapped("Click a slot to swap gear", 0, y, PREVIEW_W, HINT_COLOR)
+    end
+    -- Set bonuses turned on by the armor worn
+    for i, bonus in ipairs(Sets.active(owner.equipment)) do
+        y = sheet:wrapped(string.format("%s set %d: %s", bonus.set.title, bonus.pieces, table.concat(bonus.effect.text, ", ")),
+            0, y + 4, PREVIEW_W, BONUS_COLOR)
+    end
+end
+
+
+function CharacterScreen:drawStats(sheet, x, w)
+    local owner = self.owner
+    local y = sheet:heading(owner.name or "Player", x, 0, w)
+    y = sheet:row("Health", string.format("%d / %d", math.floor(owner.hpBar.currentHP + 0.5), math.floor(owner.hpBar.maxHP + 0.5)), x, y, w)
+    y = sheet:row("Mana", string.format("%d / %d", math.floor(owner.manaBar.currentMana + 0.5), math.floor(owner.manaBar.maxMana + 0.5)), x, y, w)
+    if owner.level ~= nil then
+        local next = Levels.xpToNext(owner.level)
+        y = sheet:heading("Level " .. owner.level, x, y + 14, w)
+        sheet:bar(owner.xp / next, x, y, w, 14, LEVEL_COLOR)
+        y = sheet:row("Experience", string.format("%d / %d", math.floor(owner.xp), next), x, y + 18, w)
+    end
+
+    -- The stats with what the gear adds, and a + for each while there are points to spend
+    local points = owner.statPoints or 0
+    y = sheet:heading("Stats", x, y + 14, w)
+    if points > 0 then
+        sheet:text(string.format("%d to spend", points), x, y - Sheet.HEADING_H, GOOD_COLOR, "right", w)
+    end
+    local bonus = owner.combatStats and owner.combatStats.statBonus or {}
+    for i, stat in ipairs(Levels.STATS) do
+        local extra = bonus[stat] or 0
+        local left = x
+        if points > 0 then
+            if sheet:button("+", x, y, 24, 22) then
+                Levels.spend(owner, stat)
+            end
+            left = x + 34
+        end
+        sheet:text(stat:sub(1, 1):upper() .. stat:sub(2), left, y + 1)
+        local value = tostring(owner.stats[stat] + extra)
+        sheet:text(value, x, y + 1, Theme.COLORS.gold, "right", w)
+        if extra ~= 0 then
+            sheet:text(string.format("(%+d)", extra), x, y + 1, extra > 0 and BONUS_COLOR or Theme.COLORS.bad, "right", w - sheet.font:getWidth(value) - 8)
+        end
+        y = y + 27
+    end
+end
+
+
+function CharacterScreen:drawCombat(sheet, x, w)
+    -- What the stats and the gear add up to
+    local owner = self.owner
+    local combat = owner.combatStats
+    local y = sheet:heading("Combat", x, 0, w)
+    local function percent(part)
+        return math.floor(part * 100 + 0.5) .. "%"
+    end
+    if combat ~= nil then
+        -- Spell values as one change each, the same multipliers spells use(see Spell.multipliers)
+        local function change(multiplier)
+            return string.format("%+d%%", math.floor((multiplier - 1) * 100 + 0.5))
+        end
+        y = sheet:row("Spell damage", change(combat.spellDamage), x, y, w)
+        y = sheet:row("Spell cooldown", change(combat.spellCooldown), x, y, w)
+        y = sheet:row("Cast speed", change(combat.castSpeed), x, y, w)
+        y = sheet:row("Mana cost", change(combat.spellManaCost), x, y, w)
+        y = sheet:row("Max complexity", combat.maxComplexity, x, y, w)
+        y = sheet:row("Crit chance", percent(combat.critChance), x, y, w)
+        y = sheet:row("Crit damage", percent(combat.critMultiplier), x, y, w)
+        y = sheet:row("Defense", string.format("%d (-%s)", math.floor(combat.defense + 0.5), percent(combat.damageReduction)), x, y, w)
+        y = sheet:row("Dig cap", combat.digCap, x, y, w)
+    end
+    y = sheet:row("Health regen", string.format("%.1f/s", owner.hpBar.regen), x, y, w)
+    y = sheet:row("Mana regen", string.format("%.1f/s", owner.manaBar.manaRegen), x, y, w)
+    local jumpTiles = owner.movement.jumpHeight ^ 2 / (2 * GRAVITY * JUMP_GRAVITY_SCALE * owner:gravityScale()) / TILE_SIZE
+    y = sheet:row("Speed", string.format("%.1f tiles/s", owner.movement.maxSpeed / TILE_SIZE), x, y, w)
+    y = sheet:row("Jump", string.format("%.1f tiles", jumpTiles), x, y, w)
+    if combat ~= nil then
+        -- The part of each element they block, every element there is(see magic/elements)
+        y = sheet:heading("Resists", x, y + 12, w)
+        for i, element in ipairs(Elements.LIST) do
+            y = sheet:row(element.name, percent(combat.resistReduction[element.name]), x, y, w)
+        end
+    end
+end
+
+
 -- Equipment
-function CharacterScreen:handleEquipmentMouse(ox, oy)
+function CharacterScreen:handleEquipmentMouse(sheet, ox, oy)
     -- Equipment slot under the mouse, a click swaps it with the held stack when the held item goes in that slot
-    local mx, my = Slab.GetMousePosition()
     self.hoveredEquip = nil
-    local col, row = math.floor((mx - ox) / CELL), math.floor((my - oy) / CELL)
     local slot = nil
     for i, s in ipairs(EQUIP_SLOTS) do
-        if s.col == col and s.row == row and mx >= ox and my >= oy then
+        if sheet:over(ox + s.col * CELL, oy + s.row * CELL, CELL, CELL) then
             slot = s
         end
     end
@@ -355,24 +422,12 @@ function CharacterScreen:equipClick(slot)
 end
 
 
-function CharacterScreen:drawEquipment()
-    local w = EQUIP_COLUMNS * CELL
-    if self.equipCanvas == nil then
-        self.equipCanvas = love.graphics.newCanvas(w, CELL * 2)
-    end
-    love.graphics.push("all")
-    love.graphics.setCanvas(self.equipCanvas)
-    love.graphics.origin()
-    love.graphics.clear(0, 0, 0, 0)
-    local font = love.graphics.getFont()
+function CharacterScreen:drawEquipment(sheet, ox, oy)
+    local font = sheet.font
     for i, slot in ipairs(EQUIP_SLOTS) do
-        local x, y = slot.col * CELL, slot.row * CELL
+        local x, y = ox + slot.col * CELL, oy + slot.row * CELL
         local hovered = slot.name == self.hoveredEquip
-        love.graphics.setColor(SLOT_COLOR)
-        love.graphics.rectangle("fill", x + 2, y + 2, CELL - 4, CELL - 4, 4)
-        love.graphics.setColor(hovered and HOVER_EDGE or SLOT_EDGE)
-        love.graphics.setLineWidth(hovered and 2 or 1)
-        love.graphics.rectangle("line", x + 2, y + 2, CELL - 4, CELL - 4, 4)
+        Theme.slot(x + 2, y + 2, CELL - 4, CELL - 4, hovered and HOVER_EDGE or nil)
         local worn = self.owner.equipment[slot.name]
         if worn then
             drawStack(worn, x, y)
@@ -385,7 +440,6 @@ function CharacterScreen:drawEquipment()
             love.graphics.print(label, x + CELL / 2 - font:getWidth(label) * scale / 2, y + CELL / 2 - font:getHeight() * scale / 2, 0, scale, scale)
         end
     end
-    love.graphics.pop()
 end
 
 
@@ -398,26 +452,37 @@ function CharacterScreen:inventoryWindow(x, y, gridW, gridH)
         self.hovered = self:handleSlots(inventory, ox, oy, gridW, gridH)
         Slab.Image("InventoryGrid", {Image = self:drawSlots("gridCanvas", inventory, gridW, gridH, self.hovered, true)})
 
+        -- The windows that open in the middle(also on their keys), and storing: every unlocked item outside the hotbar goes
+        -- to a chest in reach that already has that item
+        local third = math.floor((gridW - 8) / 3)
+        local points = self.owner.statPoints or 0
+        if Slab.Button(points > 0 and "Character +" .. points or "Character", {W = third, Color = self.middle == "character" and Theme.COLORS.selected or nil}) then
+            self:toggle("character")
+        end
+        Slab.SameLine()
+        if Slab.Button("Crafting", {W = third, Color = self.middle == "crafting" and Theme.COLORS.selected or nil}) then
+            self:toggle("crafting")
+        end
+        Slab.SameLine()
+        if Slab.Button("Quick stack", {W = third}) then
+            self:quickStack()
+        end
+
         -- Name of what is under the mouse, or how to use the grid
         local slot = self.hovered and inventory.slots[self.hovered]
+        if self.hovered then
+            self.message = nil
+        end
         if slot then
             Slab.Text(string.format("%s  x%d", Items.stackName(slot), slot.count))
             Slab.Text(inventory.locked[self.hovered] and "Locked, Ctrl+click to unlock" or "Ctrl+click: lock the slot", {Color = HINT_COLOR})
         elseif self.held ~= nil then
             Slab.Text("Click outside to throw it", {Color = HINT_COLOR})
-            Slab.Text("")
+        elseif self.message ~= nil then
+            Slab.Text(self.message, {Color = GOOD_COLOR})
         else
             Slab.Text("Left click: take or place a stack", {Color = HINT_COLOR})
             Slab.Text("Right click: take half or place one", {Color = HINT_COLOR})
-        end
-
-        -- Every unlocked item outside the hotbar goes to a chest in reach that already has that item
-        if Slab.Button("Quick stack to nearby chests", {W = gridW}) then
-            self:quickStack()
-        end
-        if self.message ~= nil then
-            Slab.SameLine()
-            Slab.Text(self.message, {Color = GOOD_COLOR})
         end
     Slab.EndWindow()
 end
@@ -615,11 +680,8 @@ function CharacterScreen:drawSlots(key, inventory, gridW, gridH, hovered, isPlay
         local x = ((i - 1) % COLUMNS) * CELL
         local y = math.floor((i - 1) / COLUMNS) * CELL
         local selected = isPlayer and i == self.owner.hotbarSlot
-        love.graphics.setColor(isPlayer and i <= HOTBAR_SIZE and HOTBAR_SLOT_COLOR or SLOT_COLOR)
-        love.graphics.rectangle("fill", x + 2, y + 2, CELL - 4, CELL - 4, 4)
-        love.graphics.setColor(i == hovered and HOVER_EDGE or (selected and SELECTED_EDGE or SLOT_EDGE))
-        love.graphics.setLineWidth((i == hovered or selected) and 2 or 1)
-        love.graphics.rectangle("line", x + 2, y + 2, CELL - 4, CELL - 4, 4)
+        Theme.slot(x + 2, y + 2, CELL - 4, CELL - 4, i == hovered and HOVER_EDGE or (selected and SELECTED_EDGE or nil),
+            isPlayer and i <= HOTBAR_SIZE and HOTBAR_SLOT_COLOR or nil)
         if slot then
             drawStack(slot, x, y)
         end
@@ -662,7 +724,7 @@ function CharacterScreen:hoveredStack()
         return self.owner.inventory.slots[self.hovered] or nil
     end
     local recipe = self.crafting.hovered
-    if recipe ~= nil then
+    if recipe ~= nil and self.middle == "crafting" then
         return {item = recipe.output, count = recipe.count}
     end
     return nil

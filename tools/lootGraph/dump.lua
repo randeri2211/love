@@ -163,7 +163,8 @@ function Dump.data()
     local canvas = love.graphics.newCanvas(ICON_SIZE, ICON_SIZE)
     canvas:setFilter("nearest", "nearest")
     for name, item in pairs(ITEM_REGISTRY) do
-        local kind = (item.part and "part") or (item.armor and "armor") or (item.trinket and "trinket")
+        local kind = (item.part and "part") or (item.armor and "armor") or (item.trinket and "trinket") or (item.meal and "meal")
+            or (BLOCK_REGISTRY[item.block] and BLOCK_REGISTRY[item.block].isCrop and "seeds")
             or (item.offHand and item.offHand:lower()) or (item.ink and "ink") or (item.block and "block") or "item"
         data.items[name] = {name = name, display = Items.displayName(name), kind = kind,
             digCap = item.part and item.part.digCap, group = item.group, icon = iconOf(name, canvas),
@@ -185,6 +186,19 @@ function Dump.data()
         table.insert(data.recipes, {output = r.output, count = r.count, inputs = inputs, station = r.station,
             tier = r.tier or 1, category = r.category})
     end
+
+    -- What farming gives(see blocks/cropBlock): seeds from wild plants, food from the seeds. {item, from = the seeds or nil, text}
+    data.grown = {}
+    for name, crop in pairs(CROP_REGISTRY) do
+        for plant, chance in pairs(crop.wild or {}) do
+            table.insert(data.grown, {item = crop.seeds, plant = plant, chance = chance})
+        end
+        table.insert(data.grown, {item = crop.gives, from = crop.seeds, minutes = crop.time / 60, min = crop.count[1], max = crop.count[2]})
+        for element, item in pairs(crop.changes or {}) do
+            table.insert(data.grown, {item = item, from = crop.seeds, element = element, minutes = crop.time / 60, min = crop.count[1], max = crop.count[2]})
+        end
+    end
+    table.sort(data.grown, function(a, b) return a.item .. (a.plant or "") < b.item .. (b.plant or "") end)
 
     for i, p in ipairs(PROCESS_REGISTRY) do
         table.insert(data.processes, {station = p.station, input = p.input.item, inputCount = p.input.count,

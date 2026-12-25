@@ -42,6 +42,7 @@ local EntitySync = require "network.entitySync"
 local SpellSync = require "network.spellSync"
 local StateSync = require "network.stateSync"
 local ScreenSync = require "network.screenSync"
+local LiveSync = require "network.liveSync"
 local WeatherSync = require "network.weatherSync"
 local Session = require "network.session"
 local PortForward = require "network.portForward"
@@ -107,6 +108,7 @@ function love.load(args)
 
     fpsTimer = love.timer.getTime()
     Sound.loadSettings()
+    Theme.load()
 
     uihandler = UIHandler:new()
 
@@ -243,6 +245,7 @@ local function gameStep(dt)
         map.enemies:update(dt)
         Spawner.update(dt)      -- New enemies around the player, far spawned ones go(see world_utils/spawner)
     else
+        ManaNetwork.follow(dt)      -- The links and this player's network, the host moves the mana
         EntitySync.clientStep(dt)   -- The host's enemies, copied here, animate(see network/entitySync)
         StateSync.clientStep()      -- The other players wear what they wear on the host
         ScreenSync.clientStep(dt)   -- What this player's screens changed goes to the host(see network/screenSync)
@@ -263,6 +266,7 @@ local function gameStep(dt)
         StateSync.hostStep(dt)      -- Each joined player's own state, everyone's look
         WeatherSync.hostStep(dt)    -- The clock and the weather
         ScreenSync.hostStep()       -- The block each joined player has open
+        LiveSync.hostStep(dt)       -- What blocks change on their own: a battery's mana, a forge's progress
     end
 end
 
@@ -354,7 +358,7 @@ function love.draw()
         if worldCanvas == nil or worldCanvas:getWidth() ~= w or worldCanvas:getHeight() ~= h then
             worldCanvas = love.graphics.newCanvas(w, h)
         end
-        love.graphics.setCanvas(worldCanvas)
+        love.graphics.setCanvas({worldCanvas, stencil = true})      -- The cracks of blocks need it(see Map:drawCracks)
         love.graphics.clear(0, 0, 0, 0)
         game_cam:attach()
             -- Rock walls behind the caves, then the blocks over them
@@ -398,7 +402,11 @@ function love.draw()
             end
             Popups.draw()       -- Words over the world, a shield's "Blocked"(see world_utils/popups)
             PlayerSync.drawNames()
-            if not paused and Slab.IsVoidHovered() then
+            local screen = uihandler.characterScreen
+            if screen ~= nil then
+                screen:drawWorld()      -- A helper's patrol points while its stone is open
+            end
+            if not paused and Slab.IsVoidHovered() and not (screen ~= nil and screen:marking()) then
                 local mx, my = mouseToLove()
                 Building.drawPreview(Players.localPlayer, mx, my)
             end
@@ -437,6 +445,9 @@ function love.wheelmoved(x, y)
     if game_state == IN_WORLD_STATE and uihandler.itemBrowser ~= nil and uihandler.itemBrowser:wheel(y) then
         return
     end
+    if game_state == IN_WORLD_STATE and uihandler.grimoire ~= nil and uihandler.grimoire:wheel(y) then
+        return
+    end
     if game_state == IN_WORLD_STATE and not paused and uihandler.characterScreen == nil and uihandler.spellEditor == nil and y ~= 0 then
         local step = y > 0 and -1 or 1
         if love.keyboard.isDown("lshift", "rshift") then
@@ -446,6 +457,8 @@ function love.wheelmoved(x, y)
         end
     elseif game_state == IN_WORLD_STATE and uihandler.characterScreen ~= nil then
         uihandler.characterScreen:wheel(y)
+    elseif game_state == IN_WORLD_STATE and uihandler.spellEditor ~= nil then
+        uihandler.spellEditor:wheel(y)
     elseif game_state == PICK_WORKD_STATE then
         ScrollWorlds(y)
     end
@@ -499,6 +512,10 @@ function love.keypressed(key)
             uihandler:toggleSpellEditor()
         elseif key == CHARACTER_KEY then
             uihandler:toggleCharacterScreen()
+        elseif key == STATS_KEY then
+            uihandler:toggleCharacterScreen("character")
+        elseif key == CRAFTING_KEY then
+            uihandler:toggleCharacterScreen("crafting")
         elseif key == GRIMOIRE_KEY then
             uihandler:toggleGrimoire()
         elseif key == ITEM_LIST_KEY then

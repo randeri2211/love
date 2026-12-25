@@ -12,7 +12,7 @@ local MENU_PHASE = 0.86         -- Time of day of the menu sky(0 midnight), earl
 local DRIFT_SPEED = 25          -- Pixels a second the view moves sideways
 local LIFT = 800                -- Pixels the view sits above the plain ground, so the hills are low on the screen
 local MOTE_COUNT = 70
-local MOTE_COLORS = {Theme.COLORS.glow, Theme.COLORS.gold, {0.75, 0.55, 1, 1}}
+local MOTE_COLORS = {Theme.COLORS.glow, Theme.COLORS.banner, {0.75, 0.55, 1, 1}}
 local CIRCLE_SPIN = 0.05        -- Radians a second
 local CIRCLE_ALPHA = 0.28
 

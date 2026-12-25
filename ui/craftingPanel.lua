@@ -1,33 +1,31 @@
 local Slab = require "libraries.Slab"
 local Items = require "items.items"
 local Crafting = require "items.crafting"
+local Theme = require "ui.theme"
+local Sheet = require "ui.sheet"
 
--- Crafting list in the character screen: recipes made by hand and at the stations within interaction distance,
--- by tier and by category within the tier. Click a recipe to make it once, Shift+click to make as many as you can
+-- The Crafting window in the middle of the screen: categories at the left, the recipes made by hand and at the stations
+-- within interaction distance as a grid of icons by tier, and at the right what the picked one needs with buttons to
+-- make it. Pointing at an icon shows it at the right, a click picks it, a right click makes it once and Shift+click as
+-- many as there is enough for
 local CraftingPanel = {}
 
--- Layout
-local ROW_H = 46
-local TIER_H = 30
-local CATEGORY_H = 24
-local ICON = 32
-local PAD = 6
-local SCROLL_STEP = 40      -- Pixels per mouse wheel step
-local TEXT_LINES_H = 104    -- Window height taken by the title, the checkbox, the station line and the hint line
-local LAYOUT_INTERVAL = 0.25    -- Seconds between rebuilding the list(nearby stations and what the inventories hold)
+CraftingPanel.W, CraftingPanel.H = 880, 540     -- The window
 
--- Colors
-local ROW_COLOR = {0.12, 0.11, 0.22, 1}
-local ROW_HOVER = {0.2, 0.17, 0.36, 1}
-local ROW_EDGE = {0.32, 0.28, 0.5, 1}
-local HOVER_EDGE = {0.45, 0.9, 1, 1}
-local TIER_COLOR = {1, 0.83, 0.42, 1}
-local CATEGORY_COLOR = {0.6, 0.62, 0.7, 1}
-local NAME_COLOR = {0.9, 0.88, 1, 1}
-local DIM_COLOR = {0.5, 0.48, 0.62, 1}
-local HAVE_COLOR = {0.6, 0.62, 0.7, 1}
-local MISSING_COLOR = {1, 0.45, 0.45, 1}
-local HINT_COLOR = {0.6, 0.62, 0.7, 1}
+-- Layout
+local CELL = 46
+local ICON = 32
+local COLUMNS = 8
+local TIER_H = 30
+local LIST_X, LIST_W = 176, COLUMNS * CELL + 8     -- The grid, with room for its scroll bar
+local DETAIL_X = LIST_X + LIST_W + 22
+local CATEGORY_W, CATEGORY_H = 154, 26
+local SCROLL_STEP = 46      -- Pixels per mouse wheel step
+local NEED_H = 30           -- A row of an ingredient
+local LAYOUT_INTERVAL = 0.25    -- Seconds between rebuilding the list(nearby stations and what the inventories hold)
+local ALL = "All"
+
+local C = Theme.COLORS
 
 
 function CraftingPanel:new(owner)
@@ -36,10 +34,13 @@ function CraftingPanel:new(owner)
     self.__index = self
 
     panel.owner = owner
+    panel.sheet = Sheet:new("CraftingPage")
     panel.hovered = nil     -- Recipe under the mouse
-    panel.message = nil     -- What the last craft made, shown under the list
-    panel.scroll = 0        -- Pixels the list is scrolled down, it scrolls itself so its rows and the mouse always agree
-    panel.craftableOnly = false     -- Only list recipes there is enough for
+    panel.picked = nil      -- Recipe the buttons make
+    panel.category = ALL
+    panel.message = nil     -- What the last craft made
+    panel.scroll = 0        -- Pixels the grid is scrolled down
+    panel.craftableOnly = false     -- Only show recipes there is enough for
     return panel
 end
 
@@ -50,205 +51,264 @@ local function inputName(input)
 end
 
 
-function CraftingPanel:layout()
-    -- Rows of the list from the top of the canvas: {y, h, kind, text or recipe}, and the full height
-    local rows, y = {}, 0
-    local stations = Crafting.nearbyStations(self.owner)
-    self.stations = stations
-    self.sources = Crafting.sources(self.owner)     -- Nearby chests and the inventory, what the recipes count from
-    local recipes = Crafting.available(stations)
-    if self.craftableOnly then
-        local craftable = {}
-        for i, recipe in ipairs(recipes) do
-            if Crafting.maxTimes(self.sources, recipe) > 0 then
-                table.insert(craftable, recipe)
-            end
-        end
-        recipes = craftable
+local groupIcons = {}       -- An item of each group, for its picture
+
+local function inputIcon(input)
+    if input.item ~= nil then
+        return input.item
     end
-    for i, tier in ipairs(Crafting.grouped(recipes)) do
-        table.insert(rows, {y = y, h = TIER_H, kind = "tier", text = tier.name})
-        y = y + TIER_H
-        for j, category in ipairs(tier.categories) do
-            table.insert(rows, {y = y, h = CATEGORY_H, kind = "category", text = category.name})
-            y = y + CATEGORY_H
-            for k, recipe in ipairs(category.recipes) do
-                table.insert(rows, {y = y, h = ROW_H, kind = "recipe", recipe = recipe})
-                y = y + ROW_H
+    if groupIcons[input.group] == nil then
+        for name, item in pairs(ITEM_REGISTRY) do
+            if item.group == input.group and (groupIcons[input.group] == nil or name < groupIcons[input.group]) then
+                groupIcons[input.group] = name      -- The first by name, the same one every time
             end
         end
     end
-    return rows, math.max(y, 1)
+    return groupIcons[input.group]
 end
 
 
-function CraftingPanel:update(x, y, w, h, holding)
-    -- The Slab window, called every frame while the character screen is open
+function CraftingPanel:layout()
+    -- Works out what the window shows: self.categories, self.cells({x, y, recipe}), self.tiers({y, name}) and self.gridH
+    local stations = Crafting.nearbyStations(self.owner)
+    self.stations = stations
+    self.sources = Crafting.sources(self.owner)     -- Nearby chests and the inventory, what the recipes count from
+    self.times = {}         -- How many times each recipe can be made
+    local all, recipes = Crafting.available(stations), {}
+    local seen, names = {}, {}
+    for i, recipe in ipairs(all) do
+        self.times[recipe] = Crafting.maxTimes(self.sources, recipe)
+        local category = recipe.category or "Other"
+        if not seen[category] then
+            seen[category] = true
+            table.insert(names, category)
+        end
+    end
+    table.sort(names)
+    table.insert(names, 1, ALL)
+    self.categories = names
+    if self.category ~= ALL and not seen[self.category] then
+        self.category = ALL     -- Its station is out of reach now
+    end
+    for i, recipe in ipairs(all) do
+        if (self.category == ALL or (recipe.category or "Other") == self.category) and (not self.craftableOnly or self.times[recipe] > 0) then
+            table.insert(recipes, recipe)
+        end
+    end
+
+    self.cells, self.tiers = {}, {}
+    local y, listed = 0, {}
+    for i, tier in ipairs(Crafting.grouped(recipes)) do
+        table.insert(self.tiers, {y = y, name = tier.name})
+        y = y + TIER_H
+        local column = 0
+        for j, category in ipairs(tier.categories) do
+            for k, recipe in ipairs(category.recipes) do
+                if column == COLUMNS then
+                    column, y = 0, y + CELL
+                end
+                table.insert(self.cells, {x = column * CELL, y = y, recipe = recipe})
+                listed[recipe] = true
+                column = column + 1
+            end
+        end
+        y = y + CELL + 6
+    end
+    self.gridH = y
+    if self.picked == nil or not listed[self.picked] then
+        -- The first one there is enough for, else the first
+        self.picked = self.cells[1] and self.cells[1].recipe or nil
+        for i, cell in ipairs(self.cells) do
+            if self.times[cell.recipe] > 0 then
+                self.picked = cell.recipe
+                break
+            end
+        end
+    end
+end
+
+
+function CraftingPanel:make(recipe, times)
+    -- times nil: as many as there is enough for, up to a full stack of what it makes
+    times = times or math.max(1, math.floor(Items.maxStack(recipe.output) / recipe.count))
+    local made = Crafting.craft(self.owner, recipe, times)
+    self.layoutAt = nil       -- What can be made changed
+    if made > 0 then
+        self.message = string.format("Made %d %s", made * recipe.count, Items.displayName(recipe.output))
+    end
+end
+
+
+function CraftingPanel:update(x, y, holding)
+    -- The Slab window, called every frame while it is open
     -- holding is true while a stack is in the hand(clicks place it, they dont craft)
+    local W, H = CraftingPanel.W, CraftingPanel.H
     Slab.BeginWindow("CharacterCrafting", {
-        Title = "Crafting", X = x, Y = y, W = w, H = h,
+        Title = "Crafting", X = x, Y = y, W = W, H = H,
         AllowMove = false, AllowResize = false, AutoSizeWindow = false, ShowMinimize = false, NoSavedSettings = true,
     })
-        local listW = w - 20
-        local viewH = h - TEXT_LINES_H
         -- The list is rebuilt a few times a second or after a change here, not every frame
         local now = love.timer.getTime()
-        if self.layoutRows == nil or now - self.layoutAt >= LAYOUT_INTERVAL then
-            self.layoutRows, self.layoutH = self:layout()
+        if self.layoutAt == nil or now - self.layoutAt >= LAYOUT_INTERVAL then
+            self:layout()
             self.layoutAt = now
         end
-        local rows, listH = self.layoutRows, self.layoutH
-        self.scroll = math.max(0, math.min(self.scroll, listH - viewH))
-
-        if Slab.CheckBox(self.craftableOnly, "Craftable only") then
-            self.craftableOnly = not self.craftableOnly
-            self.scroll = 0
-            self.layoutRows = nil       -- Rebuilt next frame
-        end
-
-        -- Which stations are in reach
-        local names = {}
-        for name in pairs(self.stations) do
-            table.insert(names, Items.displayName(name))
-        end
-        table.sort(names)
-        if #names > 0 then
-            Slab.Text("Near: " .. table.concat(names, ", "), {Color = HINT_COLOR})
-        else
-            Slab.Text("No station nearby, by hand only", {Color = HINT_COLOR})
-        end
-
-        local ox, oy = Slab.GetCursorPos({Absolute = true})
-        self.listX, self.listY, self.rows = ox, oy, rows     -- Where the list is on screen
-        self.listW, self.viewH = listW, viewH
-        self:handleMouse(rows, ox, oy, listW, viewH, holding)
-        self:draw(rows, listW, viewH, listH)
-        Slab.Image("CraftingList", {Image = self.canvas})
-
-        if self.message ~= nil then
-            Slab.Text(self.message, {Color = HAVE_COLOR})
-        else
-            Slab.Text("Click to craft, Shift+click for as many as you can", {Color = HINT_COLOR})
-        end
+        local sheet = self.sheet
+        local w, h = Sheet.inner(W, H)
+        sheet:begin(w, h)
+        self:drawCategories(sheet, h)
+        self:drawGrid(sheet, h, holding)
+        self:drawDetails(sheet, DETAIL_X, w - DETAIL_X, h)
+        sheet:finish()
     Slab.EndWindow()
 end
 
 
+function CraftingPanel:drawCategories(sheet, h)
+    for i, name in ipairs(self.categories) do
+        if sheet:button(name, 0, (i - 1) * CATEGORY_H, CATEGORY_W, CATEGORY_H - 4, {selected = name == self.category, align = "left"}) then
+            self.category, self.scroll, self.layoutAt = name, 0, nil
+        end
+    end
+    if sheet:check("Crafting available", self.craftableOnly, 0, h - Sheet.LINE) then
+        self.craftableOnly, self.scroll, self.layoutAt = not self.craftableOnly, 0, nil
+    end
+end
+
+
+function CraftingPanel:drawGrid(sheet, h, holding)
+    local viewH = h - Sheet.LINE - 10
+    self.viewH = viewH
+    self.scroll = math.max(0, math.min(self.scroll, self.gridH - viewH))
+    local inView = sheet:over(LIST_X, 0, COLUMNS * CELL, viewH)
+    self.overGrid = sheet:over(LIST_X, 0, LIST_W, viewH)
+
+    self.hovered = nil
+    for i, cell in ipairs(self.cells) do
+        if inView and not holding and sheet:over(LIST_X + cell.x, cell.y - self.scroll, CELL, CELL) then
+            self.hovered = cell.recipe
+        end
+    end
+
+    love.graphics.push("all")
+    love.graphics.setScissor(LIST_X + Sheet.PAD_X, Sheet.PAD_Y, LIST_W, viewH)
+    for i, tier in ipairs(self.tiers) do
+        sheet:heading(tier.name, LIST_X + 2, tier.y - self.scroll, COLUMNS * CELL - 4)
+    end
+    for i, cell in ipairs(self.cells) do
+        local x, y = LIST_X + cell.x, cell.y - self.scroll
+        if y + CELL > 0 and y < viewH then
+            self:drawCell(sheet, cell.recipe, x, y)
+        end
+    end
+    if self.gridH > viewH then
+        local barH = viewH * viewH / self.gridH
+        love.graphics.setColor(C.slotLight)
+        love.graphics.rectangle("fill", LIST_X + LIST_W - 4, (viewH - barH) * self.scroll / (self.gridH - viewH), 4, barH)
+    end
+    love.graphics.pop()
+    if #self.cells == 0 then
+        sheet:text(self.craftableOnly and "Nothing you can make yet" or "Nothing to make here", LIST_X, viewH / 2 - Sheet.LINE / 2, C.textDim, "center", LIST_W)
+    end
+
+    -- Which stations are in reach
+    local names = {}
+    for name in pairs(self.stations) do
+        table.insert(names, Items.displayName(name))
+    end
+    table.sort(names)
+    local near = #names > 0 and "Near: " .. table.concat(names, ", ") or "No station nearby, by hand only"
+    local _, lines = sheet.font:getWrap(near, LIST_W)
+    sheet:text(#lines > 1 and string.format("Near %d stations", #names) or near, LIST_X, h - Sheet.LINE, C.textDim)
+
+    if self.hovered ~= nil then
+        if Slab.IsMouseClicked(1) then
+            self.picked = self.hovered
+            if love.keyboard.isDown("lshift", "rshift") then
+                self:make(self.hovered)
+            end
+        elseif Slab.IsMouseClicked(2) then
+            self.picked = self.hovered
+            self:make(self.hovered, 1)
+        end
+    end
+end
+
+
+local function drawCount(sheet, count, x, y)
+    -- How many a recipe makes, in the corner of its icon like on a stack
+    local text = tostring(count)
+    local tx, ty = x + CELL - sheet.font:getWidth(text) - 4, y + CELL - sheet.font:getHeight() - 2
+    love.graphics.setColor(0, 0, 0, 0.8)
+    love.graphics.print(text, tx + 1, ty + 1)
+    love.graphics.setColor(1, 1, 1, 1)
+    love.graphics.print(text, tx, ty)
+end
+
+
+function CraftingPanel:drawCell(sheet, recipe, x, y)
+    -- Faded when there isnt enough to make it
+    local craftable = (self.times[recipe] or 0) > 0
+    Theme.slot(x + 2, y + 2, CELL - 4, CELL - 4, recipe == self.hovered and C.slotHover or recipe == self.picked and C.slotSelected or nil,
+        craftable and C.hotbarSlot or C.slot)
+    love.graphics.setColor(1, 1, 1, craftable and 1 or 0.35)
+    Items.drawIcon(recipe.output, x + (CELL - ICON) / 2, y + (CELL - ICON) / 2, ICON)
+    if recipe.count > 1 then
+        drawCount(sheet, recipe.count, x, y)
+    end
+end
+
+
+function CraftingPanel:drawDetails(sheet, x, w, h)
+    -- The recipe under the mouse, else the picked one
+    local recipe = self.hovered or self.picked
+    if recipe == nil then
+        return
+    end
+    Theme.slot(x, 2, 60, 60)
+    love.graphics.setColor(1, 1, 1, 1)
+    Items.drawIcon(recipe.output, x + 6, 8, 48)
+    local y = sheet:wrapped(Items.displayName(recipe.output), x + 72, 0, w - 72, C.gold)
+    if recipe.count > 1 then
+        sheet:text("Makes " .. recipe.count, x + 72, y)
+        y = y + Sheet.LINE
+    end
+    y = sheet:wrapped(recipe.station and "At the " .. Items.displayName(recipe.station) or "By hand", x + 72, y, w - 72, C.textDim)
+
+    y = sheet:heading("Needs", x, math.max(y, 62) + 12, w)
+    for i, input in ipairs(recipe.inputs) do
+        local have = Crafting.have(self.sources, input)
+        local icon = inputIcon(input)
+        if icon ~= nil then
+            love.graphics.setColor(1, 1, 1, 1)
+            Items.drawIcon(icon, x, y, 24)
+        end
+        sheet:text(inputName(input), x + 32, y + 2)
+        sheet:text(have .. " / " .. input.count, x, y + 2, have >= input.count and C.good or C.bad, "right", w)
+        y = y + NEED_H
+    end
+
+    -- The buttons make the picked one
+    local buttonY = h - Sheet.LINE - 44
+    local times = self.picked and self.times[self.picked] or 0
+    local half = math.floor((w - 10) / 2)
+    if sheet:button("Make " .. (self.picked and self.picked.count or 1), x, buttonY, half, 34, {disabled = times < 1}) then
+        self:make(self.picked, 1)
+    end
+    if sheet:button("Make all", x + half + 10, buttonY, half, 34, {disabled = times < 1}) then
+        self:make(self.picked)
+    end
+    sheet:text(self.message or "Right click makes one", x, h - Sheet.LINE, self.message and C.good or C.textDim)
+end
+
+
 function CraftingPanel:wheel(dy)
-    -- Mouse wheel over the list scrolls it, true when it did
-    local mx, my = Slab.GetMousePosition()
-    if self.listX == nil or mx < self.listX or mx >= self.listX + self.listW or my < self.listY or my >= self.listY + self.viewH then
+    -- Mouse wheel over the grid scrolls it, true when it did
+    if not self.overGrid then
         return false
     end
     self.scroll = self.scroll - dy * SCROLL_STEP
     return true
-end
-
-
-function CraftingPanel:handleMouse(rows, ox, oy, listW, viewH, holding)
-    -- Recipe row under the mouse(only the part of the list in view), a click crafts it
-    local mx, my = Slab.GetMousePosition()
-    self.hovered = nil
-    if holding or mx < ox or mx >= ox + listW or my < oy or my >= oy + viewH then
-        return
-    end
-    local listY = my - oy + self.scroll
-    for i, row in ipairs(rows) do
-        if row.kind == "recipe" and listY >= row.y and listY < row.y + row.h then
-            self.hovered = row.recipe
-        end
-    end
-    if self.hovered ~= nil and Slab.IsMouseClicked(1) then
-        local recipe = self.hovered
-        local times = 1
-        if love.keyboard.isDown("lshift", "rshift") then
-            -- As many as you can, up to a full stack of what it makes
-            times = math.max(1, math.floor(Items.maxStack(recipe.output) / recipe.count))
-        end
-        local made = Crafting.craft(self.owner, recipe, times)
-        self.layoutRows = nil       -- What can be made changed
-        if made > 0 then
-            self.message = string.format("Made %d %s", made * recipe.count, Items.displayName(recipe.output))
-        end
-    end
-end
-
-
-function CraftingPanel:draw(rows, listW, viewH, listH)
-    -- The part of the list in view, with a scroll bar when it doesnt all fit
-    if self.canvas == nil or self.canvas:getWidth() ~= listW or self.canvas:getHeight() ~= viewH then
-        self.canvas = love.graphics.newCanvas(listW, viewH)
-    end
-    local inventory = self.sources or {self.owner.inventory}
-    local font = love.graphics.getFont()
-    love.graphics.push("all")
-    love.graphics.setCanvas(self.canvas)
-    love.graphics.origin()
-    love.graphics.clear(0, 0, 0, 0)
-    if listH > viewH then
-        local barH = viewH * viewH / listH
-        love.graphics.setColor(ROW_EDGE)
-        love.graphics.rectangle("fill", listW - 3, (viewH - barH) * self.scroll / (listH - viewH), 3, barH)
-        listW = listW - 6
-    end
-    if #rows == 0 then
-        love.graphics.setColor(HINT_COLOR)
-        love.graphics.printf(self.craftableOnly and "Nothing you can make yet" or "Nothing to make here",
-            0, viewH / 2 - font:getHeight() / 2, listW, "center")
-    end
-    love.graphics.translate(0, -self.scroll)
-    for i, row in ipairs(rows) do
-        if row.y + row.h < self.scroll or row.y > self.scroll + viewH then
-            -- Out of view
-        elseif row.kind == "tier" then
-            love.graphics.setColor(TIER_COLOR)
-            love.graphics.print(row.text, PAD, row.y + (row.h - font:getHeight()) / 2)
-            love.graphics.setColor(TIER_COLOR[1], TIER_COLOR[2], TIER_COLOR[3], 0.35)
-            love.graphics.rectangle("fill", PAD, row.y + row.h - 3, listW - PAD * 2, 1)
-        elseif row.kind == "category" then
-            love.graphics.setColor(CATEGORY_COLOR)
-            love.graphics.print(row.text, PAD * 2, row.y + (row.h - font:getHeight()) / 2)
-        else
-            self:drawRecipe(row.recipe, row.y, listW, inventory, font)
-        end
-    end
-    love.graphics.pop()
-end
-
-
-function CraftingPanel:drawRecipe(recipe, y, listW, inventory, font)
-    -- Icon, name with how many it makes, then every input with how many you have(red when short)
-    local hovered = recipe == self.hovered
-    local craftable = Crafting.maxTimes(inventory, recipe) > 0
-    love.graphics.setColor(hovered and ROW_HOVER or ROW_COLOR)
-    love.graphics.rectangle("fill", 2, y + 2, listW - 4, ROW_H - 4, 4)
-    love.graphics.setColor(hovered and craftable and HOVER_EDGE or ROW_EDGE)
-    love.graphics.setLineWidth(hovered and 2 or 1)
-    love.graphics.rectangle("line", 2, y + 2, listW - 4, ROW_H - 4, 4)
-
-    love.graphics.setColor(1, 1, 1, craftable and 1 or 0.45)
-    Items.drawIcon(recipe.output, PAD + 2, y + (ROW_H - ICON) / 2, ICON)
-
-    local tx = PAD + ICON + 10
-    local name = Items.displayName(recipe.output)
-    if recipe.count > 1 then
-        name = name .. " x" .. recipe.count
-    end
-    love.graphics.setColor(craftable and NAME_COLOR or DIM_COLOR)
-    love.graphics.print(name, tx, y + 4)
-
-    -- Inputs on the second line: "4 Oak Wood (12)", red when there arent enough
-    local ix = tx
-    for i, input in ipairs(recipe.inputs) do
-        local have = Crafting.have(inventory, input)
-        local text = string.format("%d %s (%d)", input.count, inputName(input), have)
-        if i < #recipe.inputs then
-            text = text .. ","
-        end
-        love.graphics.setColor(have >= input.count and HAVE_COLOR or MISSING_COLOR)
-        love.graphics.print(text, ix, y + ROW_H - font:getHeight() - 4)
-        ix = ix + font:getWidth(text .. " ")
-    end
 end
 
 return CraftingPanel

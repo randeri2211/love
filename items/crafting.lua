@@ -144,6 +144,27 @@ function Crafting.available(stations)
 end
 
 
+function Crafting.keyOf(recipe)
+    -- What a recipe is, in words: the same on every computer and in every save, its place in the list is not(blocks and
+    -- mods add theirs in any order)
+    local parts = {}
+    for i, input in ipairs(recipe.inputs) do
+        parts[i] = input.count .. " " .. (input.item or "any " .. input.group)
+    end
+    return recipe.count .. " " .. recipe.output .. " at " .. (recipe.station or "hand") .. " from " .. table.concat(parts, ", ")
+end
+
+
+function Crafting.byKey(key)
+    for i, recipe in ipairs(RECIPE_REGISTRY) do
+        if Crafting.keyOf(recipe) == key then
+            return recipe
+        end
+    end
+    return nil
+end
+
+
 function Crafting.maxTimes(sources, recipe)
     -- How many times the recipe can be made from what is in the inventories(a list, see Crafting.sources)
     local times = math.huge

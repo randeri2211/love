@@ -1,11 +1,15 @@
 local HPBar = require "components.hpBar"
+local Popups = require "world_utils.popups"
 local Flora = require "world_utils.flora"
 local Sound = require "world_utils.sound"
 local Block = {}
 registerBlock("Block",Block)
 Block.abstract = true   -- The base of every block, not a block of its own(read with rawget so block types dont inherit it)
 Block.solid = true      -- Trees and plants are not(see blocks/floraBlock), the map treats them as air for hitboxes and rays
+Block.heals = true      -- Damage goes away when nothing hits it for a while(see Map:healBlocks)
 Block.sound = "Stone"   -- What it sounds like when dug and broken: break<sound>(see world_utils/sound)
+
+local TOO_HARD_COLOR = {1, 0.62, 0.45}
 
 function Block:new(x, y, width, height)
     -- Block Variables
@@ -102,15 +106,53 @@ function Block:damage(dmg, power, source)
         if above ~= nil and above.rootScale ~= nil then
             dmg = dmg / above.rootScale
         end
+        local cracks = self:cracks()
         self.hpBar.currentHP = self.hpBar.currentHP - dmg
         map:blockChanged(self.mx, self.my)      -- Its cracks show on every computer(see network/blockSync)
+        if self:cracks() ~= cracks then
+            map:redraw(self.mx, self.my)
+        end
         if self.hpBar.currentHP > 0 then
             Sound.at("break" .. self.sound, self.x, self.y, {volume = 0.35, pitch = 1.5})
         end
         if self.hpBar.currentHP <= 0 then
             self:breakApart()
+        else
+            map:blockHurt(self)
+        end
+    else
+        self:tooHard(source)
+    end
+end
+
+
+function Block:cracks()
+    -- How cracked it looks: 0 while it is (nearly) whole, up to #BLOCK_CRACKS just before it breaks
+    local left = self.hpBar.currentHP / self.hpBar.maxHP
+    local stage = 0
+    for i, part in ipairs(BLOCK_CRACKS) do
+        if left <= part then
+            stage = i
         end
     end
+    return stage
+end
+
+
+function Block:tooHard(source)
+    -- A digging spell bounced off: tells its player that a better wand is needed, not more damage
+    -- Other spells stay quiet, a fight next to a stone wall isnt mining
+    local who = type(source) == "table" and source.digs and source.player or nil
+    if who == nil or not require("entities.players").isPlayer(who) then
+        return
+    end
+    local now = love.timer.getTime()
+    if now < (who.tooHardAt or 0) then
+        return
+    end
+    who.tooHardAt = now + TOO_HARD_TIME
+    Popups.add("Too hard", self.x + self.width / 2, self.y - TILE_SIZE * 0.4, TOO_HARD_COLOR)
+    Sound.at("breakStone", self.x, self.y, {volume = 0.3, pitch = 2.4})      -- A clink
 end
 
 

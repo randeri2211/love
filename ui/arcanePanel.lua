@@ -3,30 +3,33 @@ local Items = require "items.items"
 local Tools = require "items.tools"
 local ArcaneTables = require "items.arcaneTables"
 local Inventories = require "items.inventories"
+local Sheet = require "ui.sheet"
+local Theme = require "ui.theme"
 
--- The arcane table screen, shown where the character stats are while a table is open(see CharacterScreen)
--- The input slots are laid out in the shape of the tool, the output slot shows what they make
+-- The arcane table screen, shown in the middle while a table is open(see CharacterScreen)
+-- The input slots are laid out in the shape of the tool, the output slot shows what they make, what it does is next to them
 -- Clicks use the hand of the character screen, so parts move between the inventory and the table like any stack
 local ArcanePanel = {}
 
 -- Layout
 local CELL = 46
 local ICON = 32
-local CANVAS_H = 300
--- Each tool kind's slots and outline on the canvas come with the kind(Tools.KINDS bench)
+local W, H = 760, 430
+local BENCH_W, BENCH_Y = 310, 44         -- Where the slots are on the page
+local BENCH_H = 280
+-- Each tool kind's slots and outline on the bench come with the kind(Tools.KINDS bench)
 local OUTPUT_SPOT = {236, 160}
 local LABELS = {rod = "Rod", largeRod = "Large rod", core = "Core", mote = "Mote"}
 
 -- Colors
-local SLOT_COLOR = {0.12, 0.11, 0.22, 1}
-local SLOT_EDGE = {0.32, 0.28, 0.5, 1}
-local HOVER_EDGE = {0.45, 0.9, 1, 1}
-local OUTPUT_EDGE = {1, 0.83, 0.42, 1}
+local SLOT_EDGE = Theme.COLORS.slotDark
+local HOVER_EDGE = Theme.COLORS.slotHover
+local OUTPUT_EDGE = Theme.COLORS.gold
 local SHAPE_COLOR = {0.45, 0.35, 0.75, 0.35}
-local LABEL_COLOR = {1, 1, 1, 0.3}
-local HINT_COLOR = {0.6, 0.62, 0.7, 1}
-local GOOD_COLOR = {0.6, 1, 0.6, 1}
-local BAD_COLOR = {1, 0.5, 0.5, 1}
+local LABEL_COLOR = Theme.COLORS.label
+local HINT_COLOR = Theme.COLORS.textDim
+local GOOD_COLOR = Theme.COLORS.good
+local BAD_COLOR = Theme.COLORS.bad
 
 
 function ArcanePanel:new(screen)
@@ -37,6 +40,7 @@ function ArcanePanel:new(screen)
     panel.screen = screen   -- The character screen, its held stack is the hand
     panel.hovered = nil     -- Input index or "output" under the mouse
     panel.hint = nil
+    panel.sheet = Sheet:new("ArcanePage")
     return panel
 end
 
@@ -95,54 +99,60 @@ function ArcanePanel:hoveredStack(block)
 end
 
 
-function ArcanePanel:update(x, y, w, h, block)
+function ArcanePanel:size()
+    return W, H
+end
+
+
+function ArcanePanel:update(x, y, windowW, windowH, block)
     local station = block.arcane
     Slab.BeginWindow("ArcaneTable", {
-        Title = "Arcane Table", X = x, Y = y, W = w, H = h,
+        Title = "Arcane Table", X = x, Y = y, W = windowW, H = windowH,
         AllowMove = false, AllowResize = false, AutoSizeWindow = false, ShowMinimize = false, NoSavedSettings = true,
     })
+        local sheet = self.sheet
+        local w, h = Sheet.inner(windowW, windowH)
+        sheet:begin(w, h)
         -- Wand, staff or another kind, the selected one is lit
         for i, kind in ipairs(kindsInOrder()) do
-            if i > 1 then
-                Slab.SameLine()
-            end
             local selected = station.kind == kind
-            if Slab.Button(kind, {W = 90, Color = selected and HOVER_EDGE or nil}) and not selected then
+            if sheet:button(kind, (i - 1) * 118, 0, 110, 28, {selected = selected}) and not selected then
                 local ok, reason = ArcaneTables.setKind(station, kind)
                 self.hint = reason
             end
         end
-
-        local ox, oy = Slab.GetCursorPos({Absolute = true})
-        self.canvasX, self.canvasY = ox, oy     -- Where the slots are on screen
-        self:handleMouse(station, ox, oy)
-        self:draw(station, w - 20)
-        Slab.Image("ArcaneSlots", {Image = self.canvas})
-
-        if self.hint ~= nil then
-            Slab.Text(self.hint, {Color = HINT_COLOR})
-        else
-            Slab.Text("Fill the slots, take the " .. station.kind:lower(), {Color = HINT_COLOR})
-            Slab.Text("Put a tool in the output", {Color = HINT_COLOR})
-            Slab.Text("to take it apart", {Color = HINT_COLOR})
-        end
+        self:handleMouse(station, 0, BENCH_Y)
+        self:draw(station, 0, BENCH_Y)
+        sheet:wrapped(self.hint or "Put a tool in the output to take it apart", 0, BENCH_Y + BENCH_H + 6, BENCH_W, HINT_COLOR)
 
         -- What the finished tool would do in the main hand
+        local left = BENCH_W + 26
+        w = w - left
         local tool, lines = self:shown(station)
         if tool ~= nil then
-            Slab.NewLine()
-            Slab.Text(Items.stackName(tool), {Color = OUTPUT_EDGE})
+            local top = sheet:heading("What it does", left, 0, w)
+            top = sheet:wrapped(Items.stackName(tool), left, top, w, OUTPUT_EDGE)
             for i, line in ipairs(lines) do
                 local color = line.good == true and GOOD_COLOR or (line.good == false and BAD_COLOR or HINT_COLOR)
-                Slab.Text(line.text, {Color = color})
+                top = sheet:wrapped(line.text, left, top, w, color)
             end
+        else
+            -- What each slot takes and whether it is filled
+            local top = sheet:heading("It needs", left, 0, w)
+            for i, part in ipairs(Tools.LAYOUTS[station.kind]) do
+                local stack = station.inputs[i]
+                top = sheet:row(LABELS[part] or part, stack and sheet:fit(Items.stackName(stack), w - 110) or "Empty", left, top, w,
+                    stack and GOOD_COLOR or HINT_COLOR)
+            end
+            sheet:wrapped("Fill the slots, then take the " .. station.kind:lower(), left, top + 10, w, HINT_COLOR)
         end
+        sheet:finish()
     Slab.EndWindow()
 end
 
 
 function ArcanePanel:slotAt(station, mx, my)
-    -- Input index or "output" under a canvas point, nil for none
+    -- Input index or "output" under a point of the bench, nil for none
     local half = CELL / 2
     for i, spot in ipairs(spots(station)) do
         if math.abs(mx - spot[1]) < half and math.abs(my - spot[2]) < half then
@@ -207,8 +217,8 @@ end
 
 
 function ArcanePanel:handleMouse(station, ox, oy)
-    local mx, my = Slab.GetMousePosition()
-    self.hovered = self:slotAt(station, mx - ox, my - oy)
+    local sheet = self.sheet
+    self.hovered = sheet:over(ox, oy, BENCH_W, BENCH_H) and self:slotAt(station, sheet.mx - ox, sheet.my - oy) or nil
     if self.hovered == nil or not (Slab.IsMouseClicked(1) or Slab.IsMouseClicked(2)) then
         return
     end
@@ -229,11 +239,7 @@ end
 
 local function drawSlot(x, y, stack, edge, label)
     -- A slot centered on x, y with its stack, or what goes in it when empty
-    love.graphics.setColor(SLOT_COLOR)
-    love.graphics.rectangle("fill", x - CELL / 2 + 2, y - CELL / 2 + 2, CELL - 4, CELL - 4, 4)
-    love.graphics.setColor(edge)
-    love.graphics.setLineWidth(edge == SLOT_EDGE and 1 or 2)
-    love.graphics.rectangle("line", x - CELL / 2 + 2, y - CELL / 2 + 2, CELL - 4, CELL - 4, 4)
+    Theme.slot(x - CELL / 2 + 2, y - CELL / 2 + 2, CELL - 4, CELL - 4, edge ~= SLOT_EDGE and edge or nil)
     if stack then
         love.graphics.setColor(1, 1, 1, 1)
         Items.drawIcon(stack.item, x - ICON / 2, y - ICON / 2, ICON, stack)
@@ -246,14 +252,9 @@ local function drawSlot(x, y, stack, edge, label)
 end
 
 
-function ArcanePanel:draw(station, width)
-    if self.canvas == nil or self.canvas:getWidth() ~= width then
-        self.canvas = love.graphics.newCanvas(width, CANVAS_H)
-    end
+function ArcanePanel:draw(station, ox, oy)
     love.graphics.push("all")
-    love.graphics.setCanvas(self.canvas)
-    love.graphics.origin()
-    love.graphics.clear(0, 0, 0, 0)
+    love.graphics.translate(ox, oy)
 
     -- The outline of the tool behind its slots
     local list = spots(station)

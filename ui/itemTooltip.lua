@@ -11,10 +11,10 @@ local ItemTooltip = {}
 
 local PAD = 8
 local OFFSET = 18       -- Pixels from the mouse
-local NAME_COLOR = {1, 0.83, 0.42, 1}
-local INFO_COLOR = {0.6, 0.62, 0.7, 1}
-local GOOD_COLOR = {0.6, 1, 0.6, 1}
-local BAD_COLOR = {1, 0.5, 0.5, 1}
+local NAME_COLOR = Theme.COLORS.gold
+local INFO_COLOR = Theme.COLORS.textDim
+local GOOD_COLOR = Theme.COLORS.good
+local BAD_COLOR = Theme.COLORS.bad
 
 
 function ItemTooltip.lines(stack)

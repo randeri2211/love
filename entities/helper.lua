@@ -8,6 +8,7 @@ local Equipment = require "components.equipment"
 local Equipments = require "items.equipments"
 local EnemyCasting = require "magic.enemyCasting"
 local HelperWork = require "entities.helperWork"
+local Inventories = require "items.inventories"
 local Items = require "items.items"
 local Levels = require "components.stats.levels"
 local CombatStats = require "components.stats.combatStats"
@@ -21,7 +22,8 @@ local binser = require "libraries.binser.binser"
 -- It follows a route move by move: a step to the side, a ride in a lift, or a jump whose arc was checked when the route
 -- was made and is followed exactly, so it gets where the search said it can
 -- Between fights it makes what its stone was told to(see entities/helperWork)
--- Without a job it picks somewhere it can come back from, goes there, waits and picks again. Only blocks touch it then
+-- Without a job it walks between the points its owner set(see patrol), without those it picks somewhere it can come
+-- back from, goes there, waits and picks again. Only blocks touch it then
 -- A spell with the Damage rune among those its stone was taught makes it a guard: it casts them at enemies like a mage
 -- does(see magic/enemyCasting), and enemies fight back. Its level, gear and mana count like a player's, its spells never
 -- break blocks, and when it falls its stone makes it again
@@ -128,17 +130,29 @@ function Helper.statsAt(level, equipment)
 end
 
 
-function Helper:learn(level, equipment, spells)
-    -- Takes on what its stone holds: its level, gear and spells({name, spell} each)
+function Helper:learn(level, equipment, spells, guard)
+    -- Takes on what its stone holds: its level, gear and spells({name, spell} each), and whether it guards
     Levels.setLevel(self, level, HELPER_BUILD)
     self.equipment = equipment
-    self.spells = {}
-    local guard = false
+    self.spells, self.farming = {}, {}
     for i, entry in ipairs(spells) do
-        self.spells[i] = entry.spell
-        guard = guard or Helper.fights(entry.spell)
+        -- Its farm work, in the order it was taught(see entities/helperWork)
+        local params, fights = entry.spell:getParams(), Helper.fights(entry.spell)
+        local farms = false
+        for j, kind in ipairs({"harvest", "grow"}) do
+            if params[kind] > 0 then
+                farms = true
+                table.insert(self.farming, {kind = kind, spell = entry.spell})
+            end
+        end
+        if fights or not farms then
+            table.insert(self.spells, entry.spell)      -- What it casts at enemies
+        end
     end
     self.casting = nil
+    if self.job ~= nil and self.job.stage == "tend" then
+        HelperWork.stop(self)
+    end
     self:letGo()
     if guard ~= self.guard then
         self:setGuard(guard)
@@ -157,6 +171,12 @@ function Helper.fights(spell)
         end
     end
     return false
+end
+
+
+function Helper:receive(item, count)
+    -- What it harvests goes in what it carries(see CropBlock:hand), returns what didnt fit
+    return Inventories.add(self.stone.carried, item, count)
 end
 
 
@@ -343,8 +363,57 @@ end
 
 
 -- Choosing where to go
+function Helper:patrol(tx, ty)
+    -- Sets off to its next point, true when it has any it can get to. The one it was on its way to when something came
+    -- up stays the next. Points it cant get to are passed, their numbers are told in its stone's screen
+    local stone = self.stone
+    local points = stone.points
+    local here = false
+    if #points == 0 then
+        return false
+    end
+    local from = (self.point or 1) <= #points and self.point or 1
+    for i = 0, #points - 1 do
+        local index = (from - 1 + i) % #points + 1
+        local px, py = stone:pointTile(points[index])
+        if px == tx and py == ty then
+            here = true
+        elseif self:canStandAt(px, py) then
+            self.route = stone.finder:route(tx, ty, px, py, stone:area())
+            if self.route ~= nil and #self.route > 0 then
+                self.point, self.goal = index, {tx = px, ty = py}
+                return true
+            end
+            self.route = nil
+        end
+    end
+    return here     -- At its only one it stays
+end
+
+
+function Helper:canStandAt(tx, ty)
+    -- Whether a place is one it can go to and come back from
+    local survey = self.stone.survey
+    return survey ~= nil and survey.safe[Pathfinder.key(tx, ty)] == true and self.stone.finder:onFloor(tx, ty)
+end
+
+
+function Helper:lostPoints()
+    -- The numbers of its points it cant get to, for its stone's screen(see BindingPanel). None while it still looks around
+    local lost = {}
+    if self.stone.survey ~= nil then
+        for i, point in ipairs(self.stone.points) do
+            if not self:canStandAt(self.stone:pointTile(point)) then
+                table.insert(lost, i)
+            end
+        end
+    end
+    return lost
+end
+
+
 function Helper:choose(dt)
-    -- The next place to be, when it has waited long enough: any spot of its area it can come back from
+    -- The next place to be, when it has waited long enough: its next point, else any spot of its area it can come back from
     local stone = self.stone
     local survey = stone.survey
     local tx, ty = self:locate()
@@ -364,6 +433,9 @@ function Helper:choose(dt)
     self.lost = 0
     self.wait = self.wait - dt
     if self.wait > 0 then
+        return
+    end
+    if self:patrol(tx, ty) then
         return
     end
     for try = 1, 8 do
@@ -657,8 +729,16 @@ function Helper:aimPoint()
 end
 
 
-function Helper:castOrigin()
-    return EnemyCasting.circlePosition(self)
+function Helper:castOrigin(dirX, dirY)
+    -- A held laser comes out of its hands, or the tip of what it holds, on the way it aims: its circle is gone by then
+    -- The arms point straight at the aim(see poseArms)
+    local x, y = self.body:getWorldCenter()
+    local length = self.anim.handLength
+    local kind = self.heldKinds and self.heldKinds.main
+    if kind == "wand" or kind == "staff" then
+        length = length + Humanoid.heldReach(self.anim, "main", HELD_POSES.cast[kind])
+    end
+    return x + dirX * length, Humanoid.rootY(self.anim, y, self.height) + dirY * length
 end
 
 
@@ -765,19 +845,25 @@ function Helper:update(dt)
     end
     local frozen = Statuses.isFrozen(self)
     -- It runs until it has some room, then casts
-    local fleeing = self.retreat and self.route ~= nil and self.casting == nil and self:foe() ~= nil
+    -- With other work before guarding it leaves enemies alone while there is some, until one hurts it
+    local hurt = self.sinceHurt < HELPER_FIGHT_BACK
+    local duty = self.guard and (hurt or not self.busy)
+    local fleeing = duty and self.retreat and self.route ~= nil and self.casting == nil and self:foe() ~= nil
         and self:closest() < math.min(HELPER_KEEP * TILE_SIZE, self:reach() * 0.6) * 0.7
     if beaming then
         self.castRest = self.castRest or 0
-    elseif self.move == nil and self.guard and not fleeing and (self.grounded or self.casting ~= nil) then
+    elseif self.casting ~= nil and self.casting.at ~= nil then
+        EnemyCasting.update(self, dt)       -- At a crop
+    elseif self.move == nil and (duty or self.casting ~= nil) and not fleeing and (self.grounded or self.casting ~= nil) then
         EnemyCasting.update(self, dt)
     elseif self.guard then
         self.castRest = math.max(0, (self.castRest or 0) - dt)
     end
     -- Not beaming alone: a laser it just started this step holds it here too
     if self.move == nil and self.casting == nil and not frozen and not beaming and self.channel == nil then
-        local fighting = self.guard and self:fight(dt)
-        if self.route == nil and not fighting and not HelperWork.step(self, dt) and self.route == nil then
+        local working = self.guard and not hurt and (self.busy and self.route ~= nil or HelperWork.step(self, dt, true))
+        local fighting = self.guard and not working and self:fight(dt)
+        if self.route == nil and not working and not fighting and not HelperWork.step(self, dt) and self.route == nil then
             self:choose(dt)
         end
         if self.route ~= nil then
@@ -808,7 +894,7 @@ function Helper:update(dt)
     end
     if math.abs(vx) > 1 then
         self:face(vx > 0 and "right" or "left")
-    elseif self:foe() ~= nil and self.sees then
+    elseif duty and self:foe() ~= nil and self.sees then
         self:face(self.enemy.body:getX() >= x and "right" or "left")
     end
     self:updateAnimation(dt, math.abs(vx) > 1)
@@ -889,7 +975,7 @@ function Helper:netState()
     end
     local beam = self.channel and self.channel[1]
     return {aim = beam and beam.held and {x = beam.direction[1], y = beam.direction[2]} or nil,     -- Where its arms point
-        carry = HelperWork.carries(self), stuck = self.stuck == true, orders = self.orderStates,
+        carry = HelperWork.carries(self), stuck = self.stuck == true, orders = self.orderStates, jobs = self.jobStates, pointsLost = self:lostPoints(),
         at = {x = self.stone.mx, y = self.stone.my},
         facing = self.facing, land = self.landRow, floating = self.body:getGravityScale() == 0, gear = gear,
         guard = self.guard, level = self.level, flash = (self.flashTime or 0) > 0, casting = EnemyCasting.netState(self),
@@ -908,6 +994,8 @@ function Helper:applyNetState(state)
     if type(state.aim) == "table" and tonumber(state.aim.x) and tonumber(state.aim.y) then
         self:castAt(tonumber(state.aim.x), tonumber(state.aim.y))       -- Kept up while the host's holds its laser
     end
+    self.jobStates = type(state.jobs) == "table" and state.jobs or nil
+    self.pointsLost = type(state.pointsLost) == "table" and state.pointsLost or {}
     self.stoneAt = type(state.at) == "table" and state.at or nil
     if state.flash == true then
         self.flashTime = HIT_FLASH_TIME

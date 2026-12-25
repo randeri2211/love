@@ -78,6 +78,14 @@ function EnemyCasting.remoteUpdate(enemy, dt)
 end
 
 
+function EnemyCasting.begin(enemy, spell, at)
+    -- Starts the circle of a spell. at is the point it goes to, its foe when left out(a helper casts at crops)
+    local speed = enemy.combatStats and enemy.combatStats.castSpeed or 1
+    local ring, rune = (enemy.castRingTime or CAST_RING_TIME) / speed, (enemy.castRuneTime or CAST_RUNE_TIME) / speed
+    enemy.casting = {spell = spell, timeline = MagicCircle.timeline(spell, ring, rune), clock = 0, ring = ring, rune = rune, at = at}
+end
+
+
 local function target(enemy)
     -- The player an enemy casts at(see Enemy:foe), nil while there is nothing to cast at
     local who = enemy:foe()
@@ -111,7 +119,9 @@ function EnemyCasting.circlePosition(enemy)
     local x, y = enemy.body:getWorldCenter()
     local who = target(enemy)
     local side = enemy.facing == "left" and -1 or 1
-    if who ~= nil then
+    if enemy.casting ~= nil and enemy.casting.at ~= nil then
+        side = enemy.casting.at.x < x and -1 or 1
+    elseif who ~= nil then
         side = who.body:getX() < x and -1 or 1
     end
     return x + side * ENEMY_CAST_OFFSET * TILE_SIZE, y - TILE_SIZE * 0.3
@@ -134,15 +144,21 @@ function EnemyCasting.update(enemy, dt)
         end
         casting.clock = casting.clock + dt
         if casting.clock >= casting.timeline.total then
+            local cx, cy = EnemyCasting.circlePosition(enemy)
             enemy.casting = nil
             enemy.castRest = rest(enemy)
             local who = target(enemy)
-            if who ~= nil then
+            if who ~= nil or casting.at ~= nil then
                 -- From the circle toward where the target is now
-                local cx, cy = EnemyCasting.circlePosition(enemy)
-                local tx, ty = who.body:getWorldCenter()
+                local tx, ty
+                if casting.at ~= nil then
+                    tx, ty = casting.at.x, casting.at.y
+                else
+                    cx, cy = EnemyCasting.circlePosition(enemy)
+                    tx, ty = who.body:getWorldCenter()
+                end
                 enemy.castBuilt = true      -- The circle is already built, the cast circle doesnt draw in again
-                enemy.channelCast = enemy.holdsLasers == true and casting.spell.core == "Laser"     -- See Helper:beaming
+                enemy.channelCast = enemy.holdsLasers == true and casting.at == nil and casting.spell.core == "Laser"     -- See Helper:beaming
                 casting.spell:shoot(enemy, cx, cy, tx - cx, ty - cy)
                 enemy.castBuilt, enemy.channelCast = nil, nil
             end
@@ -158,9 +174,7 @@ function EnemyCasting.update(enemy, dt)
     -- The first spell it has the mana and the cooldown for
     for i, spell in ipairs(enemy.spells) do
         if spell:canCast(enemy) and (enemy.canReach == nil or enemy:canReach(spell, who)) then
-            local speed = enemy.combatStats and enemy.combatStats.castSpeed or 1
-            local ring, rune = (enemy.castRingTime or CAST_RING_TIME) / speed, (enemy.castRuneTime or CAST_RUNE_TIME) / speed
-            enemy.casting = {spell = spell, timeline = MagicCircle.timeline(spell, ring, rune), clock = 0, ring = ring, rune = rune}
+            EnemyCasting.begin(enemy, spell)
             return
         end
     end

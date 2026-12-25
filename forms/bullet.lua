@@ -1,5 +1,6 @@
 local Form = require "forms.form"
 local SpellLook = require "magic.spellLook"
+local Tending = require "magic.tending"
 
 local Bullet = Form:new()
 
@@ -85,6 +86,9 @@ function Bullet:update(dt)
         local force = self.body:getMass() * GRAVITY * self.gravityScale
         self.body:applyForce(self.gravityX * force, self.gravityY * force)
     end
+    if self.tends ~= nil and self:tendCrops() then
+        return
+    end
     -- Only blocks next to air have physics bodies, so once inside terrain the tiles are checked on the map instead
     if self.inTerrain ~= nil and self:pierceTerrain() then
         return
@@ -93,6 +97,26 @@ function Bullet:update(dt)
     if self.lifetime <= 0 then
         self:expire()
     end
+end
+
+
+function Bullet:tendCrops()
+    -- The crops it flew over since the last step. Grow and Harvest are spent on the first that needs them, Pierce goes on
+    -- to more. Returns true when that was the end of it
+    local x, y = self.body:getWorldCenter()
+    local fromX, fromY = self.tends.x or x, self.tends.y or y      -- Where it was the last step
+    self.tends.x, self.tends.y = x, y
+    return Tending.sweep(self, fromX, fromY, x, y, function(crop, cx, cy)
+        local dx, dy = self:getDirection()
+        self:showImpact(cx, cy)
+        spells:trigger(self, "onHit", dx, dy, cx, cy)
+        if self.pierce > 0 then
+            self.pierce = self.pierce - 1
+            return false
+        end
+        spells:destroy(self)
+        return true
+    end)
 end
 
 

@@ -2,6 +2,7 @@ local Rune = require "runes.rune"
 local Elements = require "magic.elements"
 local SpellLook = require "magic.spellLook"
 local Crit = require "magic.crit"
+local Tending = require "magic.tending"
 local ManaNetwork = require "world_utils.manaNetwork"
 
 local Spell = {}
@@ -113,7 +114,7 @@ function Spell:elementsBefore(index)
     for i = 1, index - 1 do
         local name = self:readSlot(self.slots[i])
         local rune = name and RUNE_REGISTRY[name]
-        if rune ~= nil and rune.element ~= nil and not found[name] and count < MAX_CIRCLE_ELEMENTS
+        if rune and rune.element ~= nil and not found[name] and count < MAX_CIRCLE_ELEMENTS
             and not Spell.isBlocked(self.core, name) then
             found[name] = true
             count = count + 1
@@ -128,7 +129,7 @@ function Spell:isExtraElement(index)
     -- its MAX_CIRCLE_ELEMENTS. It stays drawn, inactive like a rune the form blocks
     local name = self:readSlot(self.slots[index])
     local rune = name and RUNE_REGISTRY[name]
-    if rune == nil or rune.element == nil then
+    if not rune or rune.element == nil then     -- An empty slot is false in the editor, not nil
         return false
     end
     local found, count = self:elementsBefore(index)
@@ -627,11 +628,13 @@ function Spell:spawnVolley(caster, castParams, x, y, dirX, dirY)
             end
             instance.knockback = castParams.knockback   -- How hard its hits shove(see Form:hit)
             instance.digCap = caster.combatStats and caster.combatStats.digCap    -- Hardest block it can damage(see Form:digReach)
+            instance.digs = castParams.digs
             -- The caster crit chance, every hit rolls(see magic/crit)
             instance.critChance, instance.critMultiplier = Crit.from(caster)
             -- Elements it carries to its hits and shows while it flies(see magic/elements)
             instance.elements = Elements.of(castParams)
             instance.elementParams = instance.elements and Elements.pick(castParams)
+            instance.tends = Tending.of(castParams, caster, instance.elements)      -- What it does to crops
             instance.look, instance.lookSeed = castParams.look, love.math.random() * 100     -- See magic/spellLook
             instance.lookKind, instance.prism = self.lookKind, self.prism      -- A boss's own looks
             instance.color = self.lookColor or instance.color

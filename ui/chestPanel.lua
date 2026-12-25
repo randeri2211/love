@@ -2,6 +2,7 @@ local Slab = require "libraries.Slab"
 local utf8 = require "utf8"
 local Items = require "items.items"
 local Inventories = require "items.inventories"
+local Theme = require "ui.theme"
 
 -- The open chest, in the place of the character next to the inventory(see CharacterScreen)
 -- Its slots work like the inventory ones(the screen does the clicks and the drawing), Shift+click sends a stack across
@@ -9,8 +10,8 @@ local Inventories = require "items.inventories"
 -- Store all and Store matching leave the hotbar and locked slots where they are
 local ChestPanel = {}
 
-local HINT_COLOR = {0.6, 0.62, 0.7, 1}
-local GOOD_COLOR = {0.6, 1, 0.6, 1}
+local HINT_COLOR = Theme.COLORS.textDim
+local GOOD_COLOR = Theme.COLORS.good
 ChestPanel.EXTRA_H = 154        -- Window height over the grid: title, the name, the buttons and the hint lines
 
 

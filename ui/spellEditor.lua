@@ -1,10 +1,11 @@
 local Slab = require "libraries.Slab"
+local Theme = require "ui.theme"
 local Players = require "entities.players"
 local Knowledge = require "magic.knowledge"
 local Spell = require "magic.spell"
 
 -- What the "With your gear" lines call the params gear can change, and how they show(see SpellEditor stats)
-local GEAR_COLOR = {0.6, 1, 0.6, 1}
+local GEAR_COLOR = Theme.COLORS.good
 local GEAR_LABELS = {
     damage = "Damage", areaRadius = "Area radius", expandTime = "Grow time", width = "Beam width", speed = "Speed",
     count = "Count", burnDps = "Burn", burnSpread = "Burn spreads", burnTime = "Burn time", frostSlow = "Frost slow",
@@ -23,27 +24,30 @@ local Spellbooks = require "magic.spellbooks"
 local Strokes = require "magic.strokes"
 local Inventories = require "items.inventories"
 local Items = require "items.items"
+local Sheet = require "ui.sheet"
 
 local SpellEditor = {}
 
--- Window sizes
-local SPELLS_W = 240
-local DRAW_W = 260
-local CANVAS_W = 640
-local INFO_W = 300
-local EDITOR_H = 745
-local GAP = 10
+-- The window, and where its columns start: spells, drawing pad, circle, what it does
+local WINDOW_W, WINDOW_H = 1500, 745
+local SPELLS_W = 230
+local PAD_X = 250
+local STAGE_X, STAGE_W = 510, 640
+local INFO_X = 1170
+local LIST_ROWS, LIST_ROW = 9, 28   -- Spells shown at once, and the height of each
+local NAME_X = 60                   -- Where the name box starts in the spells column
+local KEYS_X = 80                   -- And the key buttons
 
 -- Colors(circle colors live in MagicCircle)
 local HOVER_COLOR = {1, 1, 0.3, 1}
-local SELECTED_COLOR = {0.45, 0.32, 0.75, 1}    -- The picked option of a choice(how a spell aims)
 local INSPECT_COLOR = {0.8, 0.85, 1, 0.6}     -- Ring around the circle the stats panel shows
-local HINT_COLOR = {0.6, 0.6, 0.6, 1}
-local STAGE_COLOR = {0.07, 0.08, 0.12, 1}
+local HINT_COLOR = Theme.COLORS.textDim
+local STAGE_COLOR = Theme.COLORS.stage
+local STAGE_HINT_COLOR = {0.62, 0.62, 0.74, 0.8}      -- Hints on the stage, dark in every look
 
 local TARGET_COLOR = {0.4, 0.9, 1, 1}         -- Ring around the slot the drawing pad draws into
 local MARK_STROKE_COLOR = {0.55, 0.75, 1, 1}  -- Strokes in the mark ring
-local ERROR_COLOR = {1, 0.4, 0.4, 1}
+local ERROR_COLOR = Theme.COLORS.bad
 
 local EDITOR_DRAW_IN_TIME = 1.2    -- Seconds for the circle to draw itself when the editor opens
 
@@ -54,29 +58,11 @@ local PAD_EDGE_RADIUS = 116         -- Pixels, outer edge of the mark ring
 local PAD_POINT_SPACING = 2         -- Pixels the mouse has to move before a new point is added to a stroke
 
 -- Rune reference under the pad
-local REF_COLUMNS = 4
-local REF_CELL = 54                 -- Pixels per icon cell
-local REF_ICON_RADIUS = 20
+local REF_COLUMNS = 5               -- More when the runes dont fit
 local GUIDE_ALPHA = 0.22            -- How faint the traced rune shows on the pad
 
 -- Runes the pad can recognize, by where they go(the center takes forms, ring slots the rest)
 local candidates = {}
-
-
-local function windowOptions(title, x, y, w, h)
-    -- Fixed editor windows that cant be moved or resized
-    return {
-        Title = title,
-        X = x,
-        Y = y,
-        W = w,
-        H = h,
-        AllowMove = false,
-        AllowResize = false,
-        AutoSizeWindow = false,
-        NoSavedSettings = true,
-    }
-end
 
 
 function SpellEditor:new(book)
@@ -92,7 +78,9 @@ function SpellEditor:new(book)
     editor.bindingQuick = false     -- True while waiting for a quick-cast key for the spell
     editor.quickHint = nil          -- Why the last quick-cast key was refused
     editor.closed = false
-    editor.circleCanvas = nil       -- Created on first draw with the window size
+    editor.sheet = Sheet:new("SpellEditorSheet")
+    editor.spellScroll = 0          -- Spells scrolled past in the list
+    editor.infoScroll = 0           -- Pixels the numbers are scrolled down
     editor:openSpell(Spellbooks.selectedEntry(book))
 
     return editor
@@ -106,11 +94,13 @@ function SpellEditor:openSpell(entry)
     self.entry = entry
     self.spell = Spell.fromData(entry.spell:toData())      -- Root spell being edited, the draft
     self.changed = false            -- True once the draft differs from the spell in the spellbook
-    self.inspected = self.spell     -- Circle the stats panel shows, picked by clicking inside a circle
+    self.inspected = self.spell     -- Circle whose numbers show, picked by clicking inside a circle
+    self.infoScroll = 0
     self.bindingKey = false
     self.bindingQuick = false
     self.quickHint = nil
     self.openTime = love.timer.getTime()    -- The circle draws itself in from this moment
+    self.reveal = true              -- The list scrolls to it
     Spellbooks.select(self.book, entry.id)
     self:fillSlots(self.spell)
     self.target = nil               -- Slot the drawing pad draws into, {spell, slot, depth}, picked by clicking a slot
@@ -162,191 +152,242 @@ end
 
 
 function SpellEditor:update()
-    -- Draws all 4 editor windows centered on the screen
+    -- The whole editor is one window: the spells, the drawing pad, the circle and what it does
     local w, h = love.graphics.getDimensions()
-    local x = w / 2 - (SPELLS_W + DRAW_W + CANVAS_W + INFO_W + GAP * 3) / 2
-    local y = h / 2 - EDITOR_H / 2
+    self.hoveredList = nil
+    -- The spell's own numbers follow what is in the circle(compiling the root also compiles every child)
+    self.spell:getParams()
+    -- The picked slot and the shown circle can disappear(their trigger cleared)
+    if self.target ~= nil and self:circlePath(self.spell, self.target.spell, "") == nil then
+        self.target = nil
+    end
+    if self:circlePath(self.spell, self.inspected, "") == nil then
+        self.inspected = self.spell
+    end
 
-    self:spellList(x, y)
-    x = x + SPELLS_W + GAP
-    self:drawPad(x, y)
-    self:canvas(x + DRAW_W + GAP, y)
-    self:info(x + DRAW_W + CANVAS_W + GAP * 2, y)
-end
+    Slab.BeginWindow("SpellEditor", {
+        Title = "Spell editor", X = math.floor(w / 2 - WINDOW_W / 2), Y = math.floor(h / 2 - WINDOW_H / 2), W = WINDOW_W, H = WINDOW_H,
+        AllowMove = false, AllowResize = false, AutoSizeWindow = false, ShowMinimize = false, NoSavedSettings = true,
+    })
+        local sheet = self.sheet
+        local pageW, pageH = Sheet.inner(WINDOW_W, WINDOW_H)
+        sheet:begin(pageW, pageH)
+        local nameY = self:spellList(sheet, 0, SPELLS_W, pageH)
+        self:drawPad(sheet, PAD_X, pageH)
+        self:canvas(sheet, STAGE_X, STAGE_W, pageH)
+        self:info(sheet, INFO_X, pageW - INFO_X, pageH)
+        sheet:finish()
 
-
--- Spell List Window
-function SpellEditor:spellList(x, y)
-    -- Every spell in the spellbook with its key, and buttons to manage them
-    Slab.BeginWindow("SpellList", windowOptions("Spells", x, y, SPELLS_W, EDITOR_H))
-        for i, entry in ipairs(self.book.spells) do
-            local key = Spellbooks.keyFor(self.book, entry.id)
-            local label = "[" .. (key or " ") .. "]  " .. entry.name
-            Slab.Text(label, {IsSelectable = true, IsSelected = entry == self.entry})
-            if Slab.IsControlClicked() and entry ~= self.entry then
-                self:openSpell(entry)
-            end
-        end
-        Slab.NewLine()
-        Slab.Separator()
-
-        -- Name of the open spell(Id per spell so switching spells shows the right name)
-        Slab.Text("Name")
-        if Slab.Input("SpellName" .. self.entry.id, {Text = self.entry.name, ReturnOnText = true, W = SPELLS_W - 20}) then
+        -- The name box is Slab's, on top of the page(Id per spell so switching spells shows the right name)
+        Slab.SetCursorPos(sheet.x + NAME_X, sheet.y + nameY, {Absolute = true})
+        if Slab.Input("SpellName" .. self.entry.id, {Text = self.entry.name, ReturnOnText = true, W = SPELLS_W - NAME_X}) then
             self.entry.name = Slab.GetInputText()
         end
-        Slab.NewLine()
-
-        -- Three buttons in a row fit the list window
-        local buttonW = (SPELLS_W - 30) / 3
-        if Slab.Button("New", {W = buttonW}) then
-            self:openSpell(Spellbooks.add(self.book, "Spell " .. self.book.nextId, Spell:new("Bullet", {})))
-        end
-        Slab.SameLine()
-        if Slab.Button("Copy", {W = buttonW}) then
-            self:openSpell(Spellbooks.duplicate(self.book, self.entry.id))
-        end
-        Slab.SameLine()
-        -- The last spell cant be deleted
-        if Slab.Button("Delete", {W = buttonW, Disabled = #self.book.spells <= 1}) then
-            if Spellbooks.remove(self.book, self.entry.id) then
-                self:openSpell(Spellbooks.selectedEntry(self.book))
-            end
-        end
-
-        Slab.NewLine()
-        if self.bindingKey then
-            Slab.Text("Press 0-9 to bind", {Color = HOVER_COLOR})
-            Slab.Text("Esc to cancel", {Color = HINT_COLOR})
-        elseif Slab.Button("Bind number") then     -- The number key that picks the spell for the cast button
-            self.bindingKey = true
-        end
-
-        -- Quick-cast: a key that casts this spell while held, besides picking it and the cast button
-        local quick = Spellbooks.quickKeyFor(self.book, self.entry.id)
-        Slab.NewLine()
-        Slab.Text("Quick-cast: " .. (quick and quick:upper() or "none"))
-        if self.bindingQuick then
-            Slab.Text("Press a key, Esc to cancel", {Color = HOVER_COLOR})
-            if self.quickHint ~= nil then
-                Slab.Text(self.quickHint, {Color = HINT_COLOR})
-            end
-        else
-            if Slab.Button(quick and "Change key" or "Set key", {W = (SPELLS_W - 30) / 2}) then
-                self.bindingQuick, self.quickHint = true, nil
-            end
-            Slab.SameLine()
-            if Slab.Button("Clear key", {W = (SPELLS_W - 30) / 2, Disabled = quick == nil}) then
-                Spellbooks.setQuickKey(self.book, self.entry.id, nil)
-            end
-        end
-        -- How it aims, the mouse or the movement keys(W, A, S, D, the way the player faces when none is held)
-        Slab.Text("Aim")
-        local aim = self.entry.aim or "mouse"
-        for i, option in ipairs({{"mouse", "Mouse"}, {"keys", "WASD"}}) do
-            if i > 1 then
-                Slab.SameLine()
-            end
-            if Slab.Button(option[2], {W = (SPELLS_W - 30) / 2, Color = aim == option[1] and SELECTED_COLOR or nil}) then
-                self.entry.aim = option[1]
-            end
-        end
-
-        -- Writing the draft into the spellbook, one ink item, the ink sets how strong its runes are
-        Slab.NewLine()
-        Slab.Separator()
-        if self.changed then
-            Slab.Text("Changes not written yet", {Color = HOVER_COLOR})
-            local inks = self:inks()
-            if not self.spell:hasPending() then
-                -- Only runes taken out, nothing to ink
-                inks = {}
-                if Slab.Button("Write changes", {W = SPELLS_W - 20}) then
-                    self:scribe(nil)
-                end
-            else
-                Slab.Text("New runes get the ink you write with", {Color = HINT_COLOR})
-            end
-            for i, ink in ipairs(inks) do
-                Slab.PushID("Scribe" .. ink.name)
-                if Slab.Button(string.format("Write with %s (%d)", Items.displayName(ink.name), ink.count), {W = SPELLS_W - 20}) then
-                    self:scribe(ink.name)
-                end
-                Slab.PopID()
-            end
-            if #inks == 0 and self.spell:hasPending() then
-                Slab.Text("Needs ink to write it", {Color = HINT_COLOR})
-                Slab.Text("(2 slime gel make Slime Ink)", {Color = HINT_COLOR})
-            end
-        end
     Slab.EndWindow()
 end
 
 
--- Drawing Pad Window
-function SpellEditor:drawPad(x, y)
+function SpellEditor:wheel(dy)
+    -- Mouse wheel over the spells or the numbers scrolls them
+    if self.hoveredList == "spells" then
+        self.spellScroll = self.spellScroll - dy
+    elseif self.hoveredList == "info" then
+        self.infoScroll = self.infoScroll - dy * Sheet.LINE * 2
+    end
+end
+
+
+-- Spells
+function SpellEditor:spellList(sheet, x, w, bottom)
+    -- Every spell in the spellbook with its keys, buttons to manage them, the open one's name, keys and aim, and writing it
+    -- Returns the y of the name box
+    local spells = self.book.spells
+    local y = sheet:heading("Spells", x, 0, w)
+    local listH = LIST_ROWS * LIST_ROW
+    if sheet:over(x, y, w, listH) then
+        self.hoveredList = "spells"
+    end
+    if self.reveal then
+        self.reveal = false
+        for i, entry in ipairs(spells) do
+            if entry == self.entry then
+                self.spellScroll = math.max(i - LIST_ROWS, math.min(self.spellScroll, i - 1))
+            end
+        end
+    end
+    self.spellScroll = math.max(0, math.min(self.spellScroll, #spells - LIST_ROWS))
+    local rowW = #spells > LIST_ROWS and w - 10 or w
+    for row = 1, LIST_ROWS do
+        local entry = spells[row + self.spellScroll]
+        if entry ~= nil then
+            local top = y + (row - 1) * LIST_ROW
+            local quick = Spellbooks.quickKeyFor(self.book, entry.id)
+            local keys = (Spellbooks.keyFor(self.book, entry.id) or "") .. (quick and " " .. quick:upper() or "")
+            local keysW = sheet.font:getWidth(keys)
+            if sheet:button(sheet:fit(entry.name, rowW - keysW - 30), x, top, rowW, LIST_ROW - 2, {align = "left", selected = entry == self.entry})
+                and entry ~= self.entry then
+                self:openSpell(entry)
+            end
+            sheet:text(keys, x, top + math.floor((LIST_ROW - 2 - sheet.font:getHeight()) / 2), Theme.COLORS.buttonText, "right", rowW - 10, true)
+        end
+    end
+    sheet:scrollbar(self.spellScroll * LIST_ROW, #spells * LIST_ROW, x + w - 6, y, listH - 2)
+    y = y + listH + 6
+
+    -- Three buttons in a row, the last spell cant be deleted
+    local third = math.floor((w - 12) / 3)
+    if sheet:button("New", x, y, third, 28) then
+        self:openSpell(Spellbooks.add(self.book, "Spell " .. self.book.nextId, Spell:new("Bullet", {})))
+    end
+    if sheet:button("Copy", x + third + 6, y, third, 28) then
+        self:openSpell(Spellbooks.duplicate(self.book, self.entry.id))
+    end
+    if sheet:button("Delete", x + (third + 6) * 2, y, third, 28, {disabled = #spells <= 1}) then
+        if Spellbooks.remove(self.book, self.entry.id) then
+            self:openSpell(Spellbooks.selectedEntry(self.book))
+        end
+    end
+    y = y + 38
+
+    sheet:text("Name", x, y + 3)
+    local nameY = y
+    y = y + 32
+    y = self:keyRows(sheet, x, y, w)
+    self:writing(sheet, x, y + 8, w, bottom)
+    return nameY
+end
+
+
+function SpellEditor:keyRows(sheet, x, y, w)
+    -- The keys and the aim of the open spell, returns the y under them
+    local at, buttonW = x + KEYS_X, w - KEYS_X
+    -- The number key that picks the spell for the cast button
+    sheet:text("Number", x, y + 4)
+    if sheet:button(self.bindingKey and "Press 0-9" or Spellbooks.keyFor(self.book, self.entry.id) or "none", at, y, buttonW, 26, {selected = self.bindingKey}) then
+        self.bindingKey, self.bindingQuick = not self.bindingKey, false
+    end
+    y = y + 30
+
+    -- Quick-cast: a key that casts this spell while held, besides picking it and the cast button
+    local quick = Spellbooks.quickKeyFor(self.book, self.entry.id)
+    sheet:text("Quick", x, y + 4)
+    if sheet:button(self.bindingQuick and "Press a key" or quick and quick:upper() or "none", at, y, buttonW - (quick and 30 or 0), 26, {selected = self.bindingQuick}) then
+        self.bindingQuick, self.bindingKey, self.quickHint = not self.bindingQuick, false, nil
+    end
+    if quick ~= nil and sheet:button("x", at + buttonW - 26, y, 26, 26) then
+        Spellbooks.setQuickKey(self.book, self.entry.id, nil)
+    end
+    y = y + 30
+
+    -- How it aims, the mouse or the movement keys(W, A, S, D, the way the player faces when none is held)
+    sheet:text("Aim", x, y + 4)
+    local aim = self.entry.aim or "mouse"
+    local half = math.floor((buttonW - 6) / 2)
+    for i, option in ipairs({{"mouse", "Mouse"}, {"keys", "WASD"}}) do
+        if sheet:button(option[2], at + (i - 1) * (half + 6), y, half, 26, {selected = aim == option[1]}) then
+            self.entry.aim = option[1]
+        end
+    end
+    y = y + 30
+
+    local hint = nil
+    if self.bindingQuick then
+        hint = self.quickHint or "Held, it casts. Esc cancels"
+    elseif self.bindingKey then
+        hint = "Esc cancels"
+    end
+    if hint ~= nil then
+        sheet:text(sheet:fit(hint, w), x, y, self.quickHint and self.bindingQuick and ERROR_COLOR or HINT_COLOR)
+    end
+    return y + Sheet.LINE
+end
+
+
+function SpellEditor:writing(sheet, x, y, w, bottom)
+    -- Writing the draft into the spellbook, one ink item, the ink sets how strong its runes are
+    if not self.changed then
+        return
+    end
+    y = sheet:heading("Not written yet", x, y, w)
+    if not self.spell:hasPending() then
+        -- Only runes taken out, nothing to ink
+        if sheet:button("Write changes", x, y, w, 30) then
+            self:scribe(nil)
+        end
+        return
+    end
+    local inks = self:inks()
+    if #inks == 0 then
+        sheet:wrapped("Needs ink to write it, 2 slime gel make Slime Ink", x, y, w, HINT_COLOR)
+        return
+    end
+    -- Best ink first, the ones that fit
+    sheet:text("Write it with", x, y, HINT_COLOR)
+    y = y + Sheet.LINE + 4
+    for i, ink in ipairs(inks) do
+        if y + 28 <= bottom then
+            if sheet:button(sheet:fit(Items.displayName(ink.name) .. " x" .. ink.count, w - 16), x, y, w, 28) then
+                self:scribe(ink.name)
+                return
+            end
+            y = y + 32
+        end
+    end
+end
+
+
+-- Drawing Pad
+function SpellEditor:drawPad(sheet, x, bottom)
     -- Draw a rune in the middle and its marks around it, then place it into the picked slot of the draft(written
     -- into the spellbook with an ink, see scribe)
-    Slab.BeginWindow("SpellDraw", windowOptions("Draw a rune", x, y, DRAW_W, EDITOR_H))
-        -- The picked slot can disappear(its trigger cleared), then there is nothing to draw into
-        if self.target ~= nil and self:circlePath(self.spell, self.target.spell, "") == nil then
-            self.target = nil
-        end
-        -- Wraps, a slot deep in trigger circles has a long name
-        Slab.Textf(self:targetLabel(), {Color = self.target and TARGET_COLOR or HINT_COLOR, W = DRAW_W - 20})
+    local y = sheet:heading("Draw a rune", x, 0, PAD_SIZE)
+    self:handlePadMouse(sheet, x + PAD_SIZE / 2, y + PAD_SIZE / 2)
+    self:drawPadPage(sheet, x, y)
+    y = y + PAD_SIZE + 6
 
-        local ox, oy = Slab.GetCursorPos({Absolute = true})
-        self:handlePadMouse(ox + PAD_SIZE / 2, oy + PAD_SIZE / 2)
-        self:drawPadCanvas()
-        Slab.Image("SpellDrawPad", {Image = self.padCanvas})
-
-        -- What the drawing is recognized as
-        local result = self.result
-        if result ~= nil then
-            if result.name ~= nil then
-                Slab.Text(string.format("%s   %.0f%%", result.name, result.quality * 100), {Color = RUNE_REGISTRY[result.name].color})
-            else
-                Slab.Text("Not recognized", {Color = ERROR_COLOR})
-            end
-            if result.reading ~= nil then
-                local rune = RUNE_REGISTRY[result.name]
-                Slab.Text(rune.describeMarks and rune:describeMarks(result.reading) or "Marks read")
-            elseif #result.marks > 0 then
-                Slab.Text(#result.marks .. " marks, " .. (result.name or "this rune") .. " doesnt use them", {Color = HINT_COLOR})
-            end
-            if result.problem ~= nil then
-                Slab.Text(result.problem, {Color = ERROR_COLOR})
-            end
+    -- What the drawing is recognized as
+    local result = self.result
+    local top = y
+    if result ~= nil then
+        if result.name ~= nil then
+            sheet:row(result.name, string.format("%.0f%%", result.quality * 100), x, y, PAD_SIZE)
         else
-            Slab.Text("Rune inside the dotted line,", {Color = HINT_COLOR})
-            Slab.Text("marks around it", {Color = HINT_COLOR})
+            sheet:text("Not recognized", x, y, ERROR_COLOR)
         end
-        Slab.NewLine()
+        y = y + Sheet.LINE
+        if result.problem ~= nil then
+            sheet:wrapped(result.problem, x, y, PAD_SIZE, ERROR_COLOR)
+        elseif result.reading ~= nil then
+            local rune = RUNE_REGISTRY[result.name]
+            sheet:wrapped(rune.describeMarks and rune:describeMarks(result.reading) or "Marks read", x, y, PAD_SIZE)
+        elseif #result.marks > 0 then
+            sheet:wrapped(#result.marks .. " marks, " .. (result.name or "this rune") .. " doesnt use them", x, y, PAD_SIZE, HINT_COLOR)
+        end
+    elseif self.target == nil then
+        sheet:wrapped("Pick a slot in the circle first", x, y, PAD_SIZE, HINT_COLOR)
+    else
+        sheet:wrapped("Rune inside the dotted line, marks around it", x, y, PAD_SIZE, HINT_COLOR)
+    end
+    y = top + Sheet.LINE * 4 + 2
 
-        local buttonW = (DRAW_W - 30) / 3
-        local canPlace = self.target ~= nil and result ~= nil and result.name ~= nil and result.problem == nil
-        if Slab.Button("Place", {W = buttonW, Disabled = not canPlace}) then
-            self:place(self.target, result.name, {quality = result.quality, marks = result.reading, strokes = self.strokes})
-            self:clearDrawing()
-        end
-        Slab.SameLine()
-        if Slab.Button("Undo", {W = buttonW, Disabled = #self.strokes == 0}) then
-            table.remove(self.strokes)
-            self:recognizeDrawing()
-        end
-        Slab.SameLine()
-        if Slab.Button("Clear", {W = buttonW, Disabled = #self.strokes == 0}) then
-            self:clearDrawing()
-        end
-
-        Slab.NewLine()
-        Slab.Separator()
-        self:runeReference()
-    Slab.EndWindow()
+    local third = math.floor((PAD_SIZE - 12) / 3)
+    local canPlace = self.target ~= nil and result ~= nil and result.name ~= nil and result.problem == nil
+    if sheet:button("Place", x, y, third, 28, {disabled = not canPlace, selected = canPlace}) then
+        self:place(self.target, result.name, {quality = result.quality, marks = result.reading, strokes = self.strokes})
+        self:clearDrawing()
+    end
+    if sheet:button("Undo", x + third + 6, y, third, 28, {disabled = #self.strokes == 0}) then
+        table.remove(self.strokes)
+        self:recognizeDrawing()
+    end
+    if sheet:button("Clear", x + (third + 6) * 2, y, third, 28, {disabled = #self.strokes == 0}) then
+        self:clearDrawing()
+    end
+    self:runeReference(sheet, x, y + 36, bottom - Sheet.LINE * 2)
 end
 
 
-function SpellEditor:runeReference()
+function SpellEditor:runeReference(sheet, x, y, bottom)
     -- Icons of the runes that fit the picked slot, hover for details, click one to trace it on the pad
     local runes = {}
     local target = self.target or {slot = 1}
@@ -358,66 +399,52 @@ function SpellEditor:runeReference()
         self.guide = nil
     end
 
-    local rows = math.ceil(#runes / REF_COLUMNS)
-    local w, h = REF_COLUMNS * REF_CELL, rows * REF_CELL
-    if self.refCanvas == nil or self.refCanvas:getHeight() ~= h then
-        self.refCanvas = love.graphics.newCanvas(w, h)
+    -- As many columns as it takes for every rune to fit
+    local columns = REF_COLUMNS
+    while math.ceil(#runes / columns) * math.floor(PAD_SIZE / columns) > bottom - y do
+        columns = columns + 1
     end
-
-    -- Icon under the mouse
-    local ox, oy = Slab.GetCursorPos({Absolute = true})
-    local mx, my = Slab.GetMousePosition()
+    local cell = math.floor(PAD_SIZE / columns)
+    local radius = cell * 0.4
+    local knowledge = Players.localPlayer.knowledge
     local hovered = nil
-    local column, row = math.floor((mx - ox) / REF_CELL), math.floor((my - oy) / REF_CELL)
-    if mx >= ox and my >= oy and column < REF_COLUMNS and row < rows then
-        hovered = runes[row * REF_COLUMNS + column + 1]
-    end
-    -- Only runes with their template can be traced, the others are drawn from memory
-    if hovered ~= nil and Slab.IsMouseClicked(1) then
-        if self.guide == hovered.name then
-            self.guide = nil
-        elseif Knowledge.isTemplated(Players.localPlayer.knowledge, hovered.name) then
-            self.guide = hovered.name
-        else
-            self.guide = nil
-        end
-    end
-
-    love.graphics.push("all")
-    love.graphics.setCanvas(self.refCanvas)
-    love.graphics.origin()
-    love.graphics.clear(STAGE_COLOR)
+    love.graphics.setColor(STAGE_COLOR)
+    love.graphics.rectangle("fill", x, y, PAD_SIZE, math.ceil(#runes / columns) * cell)
     for i, rune in ipairs(runes) do
-        local cx = ((i - 1) % REF_COLUMNS + 0.5) * REF_CELL
-        local cy = (math.floor((i - 1) / REF_COLUMNS) + 0.5) * REF_CELL
+        local left, top = x + (i - 1) % columns * cell, y + math.floor((i - 1) / columns) * cell
+        local cx, cy = left + cell / 2, top + cell / 2
+        if sheet:over(left, top, cell, cell) then
+            hovered = rune
+        end
         -- Same look as a slot in the magic circle, brighter when hovered or traced
         local bright = rune == hovered or rune.name == self.guide
         love.graphics.setColor(MagicCircle.SLOT_BG_COLOR)
-        love.graphics.circle("fill", cx, cy, REF_ICON_RADIUS, 32)
+        love.graphics.circle("fill", cx, cy, radius, 32)
         love.graphics.setColor(rune.color[1], rune.color[2], rune.color[3], bright and 1 or 0.7)
         love.graphics.setLineWidth(bright and 3 or 1.5)
-        love.graphics.circle("line", cx, cy, REF_ICON_RADIUS, 32)
-        MagicCircle.drawGlyph(rune.glyph, cx, cy, REF_ICON_RADIUS * 0.6, 1.4)
+        love.graphics.circle("line", cx, cy, radius, 32)
+        MagicCircle.drawGlyph(rune.glyph, cx, cy, radius * 0.6, 1.4)
         -- Runes without their template get a small open ring, they cant be traced
-        if not Knowledge.isTemplated(Players.localPlayer.knowledge, rune.name) then
-            love.graphics.setColor(HINT_COLOR)
+        if not Knowledge.isTemplated(knowledge, rune.name) then
+            love.graphics.setColor(MagicCircle.RING_COLOR[1], MagicCircle.RING_COLOR[2], MagicCircle.RING_COLOR[3], 0.7)
             love.graphics.setLineWidth(1.5)
-            love.graphics.circle("line", cx + REF_ICON_RADIUS * 0.8, cy + REF_ICON_RADIUS * 0.8, 4, 12)
+            love.graphics.circle("line", cx + radius * 0.8, cy + radius * 0.8, 4, 12)
         end
     end
-    love.graphics.pop()
-    Slab.Image("SpellRuneReference", {Image = self.refCanvas})
+    -- Only runes with their template can be traced, the others are drawn from memory
+    if hovered ~= nil and Slab.IsMouseClicked(1) then
+        self.guide = self.guide ~= hovered.name and Knowledge.isTemplated(knowledge, hovered.name) and hovered.name or nil
+    end
 
+    y = bottom + 2
     if hovered ~= nil then
-        Slab.Text(string.format("%s  (%s, %s mana)", hovered.name, hovered.kind, tostring(hovered.manaCost)), {Color = hovered.color})
-        if not Knowledge.isTemplated(Players.localPlayer.knowledge, hovered.name) then
-            Slab.Text("No tracing guide, draw it from memory", {Color = HINT_COLOR})
-        end
+        sheet:row(hovered.name, tostring(hovered.manaCost) .. " mana", x, y, PAD_SIZE)
+        local traced = Knowledge.isTemplated(knowledge, hovered.name)
+        sheet:text(traced and "Click to trace it" or "No guide, from memory", x, y + Sheet.LINE, HINT_COLOR)
     elseif self.guide ~= nil then
-        Slab.Textf("Tracing " .. self.guide .. ", click it to hide", {Color = HINT_COLOR, W = DRAW_W - 20})
+        sheet:wrapped("Tracing " .. self.guide .. ", click it to hide", x, y, PAD_SIZE, HINT_COLOR)
     else
-        Slab.Text("Click a rune to trace it", {Color = HINT_COLOR})
-        Slab.Text("on the pad", {Color = HINT_COLOR})
+        sheet:wrapped("Click a rune to trace it on the pad", x, y, PAD_SIZE, HINT_COLOR)
     end
 end
 
@@ -430,9 +457,6 @@ end
 
 
 function SpellEditor:targetLabel()
-    if self.target == nil then
-        return "Click a slot in the circle to draw"
-    end
     local place = " slot " .. self.target.slot
     if self.target.slot == "core" then
         place = " center"
@@ -441,14 +465,14 @@ function SpellEditor:targetLabel()
 end
 
 
-function SpellEditor:handlePadMouse(cx, cy)
-    -- Records strokes while the left mouse button is held on the pad, cx, cy is the pad center on screen
-    local mx, my = Slab.GetMousePosition()
+function SpellEditor:handlePadMouse(sheet, cx, cy)
+    -- Records strokes while the left mouse button is held on the pad, cx, cy is the pad center on the page
+    local mx, my = sheet.mx, sheet.my
     local px, py = (mx - cx) / PAD_RUNE_RADIUS, (my - cy) / PAD_RUNE_RADIUS
     local onPad = distance(mx, my, cx, cy) <= PAD_EDGE_RADIUS
 
     if self.currentStroke == nil then
-        if Slab.IsMouseClicked(1) and onPad and self.target ~= nil then
+        if Slab.IsMouseClicked(1) and onPad and self.target ~= nil and not sheet.blocked then
             self.currentStroke = {{px, py}}
         end
     elseif Slab.IsMouseDown(1) then
@@ -527,16 +551,14 @@ function SpellEditor:allCandidates(target)
 end
 
 
-function SpellEditor:drawPadCanvas()
+function SpellEditor:drawPadPage(sheet, x, y)
     -- Pad background, the mark ring edge, the dotted divider and the strokes
-    if self.padCanvas == nil then
-        self.padCanvas = love.graphics.newCanvas(PAD_SIZE, PAD_SIZE)
-    end
-    local c = PAD_SIZE / 2
     love.graphics.push("all")
-    love.graphics.setCanvas(self.padCanvas)
-    love.graphics.origin()
-    love.graphics.clear(STAGE_COLOR)
+    sheet:clip(x, y, PAD_SIZE, PAD_SIZE)
+    love.graphics.translate(x, y)
+    local c = PAD_SIZE / 2
+    love.graphics.setColor(STAGE_COLOR)
+    love.graphics.rectangle("fill", 0, 0, PAD_SIZE, PAD_SIZE)
     love.graphics.setLineWidth(1)
 
     -- Faint outer edge of the mark ring
@@ -606,51 +628,60 @@ function SpellEditor:runesOfKind(kind)
 end
 
 
--- Circle Window
-function SpellEditor:canvas(x, y)
+-- The circle
+function SpellEditor:canvas(sheet, x, w, bottom)
+    -- The magic circle on its stage: a click picks the slot to draw into or the circle to show, a right click empties a slot
     -- The title says when the circle is a draft that isnt in the spellbook yet
-    local title = self.changed and "Magic Circle (draft, not written yet)" or "Magic Circle"
-    Slab.BeginWindow("SpellCircle", windowOptions(title, x, y, CANVAS_W, EDITOR_H))
-        -- Window content area in screen coordinates
-        local ox, oy = Slab.GetCursorPos({Absolute = true})
-        local cw, ch = Slab.GetWindowActiveSize()
-        cw, ch = math.floor(cw), math.floor(ch)
+    local y = sheet:heading(self.changed and "Magic circle (draft)" or "Magic circle", x, 0, w)
+    if self.target ~= nil then
+        sheet:text(self:targetLabel(), x, 0, TARGET_COLOR, "right", w)
+    end
+    local h = bottom - y
+    local cx, cy = x + w / 2, y + h / 2
 
-        -- Click targets in screen coordinates, the circle itself is drawn into a canvas
-        self.targets = {}
-        self.circleTargets = {}
-        self:collectTargets(ox + cw / 2, oy + ch / 2)
-        local target = self:targetAtMouse()
-        -- Space inside a circle but not on a rune picks that circle for the stats panel
-        local circle = nil
-        if target == nil then
-            circle = self:circleAtMouse()
+    -- Full size, smaller only when the circles its triggers cast dont fit
+    local far = 0
+    MagicCircle.layout(self.spell, 0, 0, 1, 1, {ring = function(rx, ry, radius, scale)
+        far = math.max(far, math.max(math.abs(rx) / w, math.abs(ry) / h) + (radius + MagicCircle.SLOT_RADIUS * scale + 12) / math.min(w, h))
+    end})
+    local scale = math.min(1, 0.5 / far)
+
+    self.targets, self.circleTargets = {}, {}
+    self:collectTargets(cx, cy, scale)
+    local target, circle = nil, nil
+    if sheet:over(x, y, w, h) then
+        target = self:targetAtMouse(sheet)
+        -- Space inside a circle but not on a rune picks that circle for the numbers
+        circle = target == nil and self:circleAtMouse(sheet) or nil
+    end
+
+    sheet:clip(x, y, w, h)
+    love.graphics.setColor(STAGE_COLOR)
+    love.graphics.rectangle("fill", x, y, w, h)
+    sheet:text("Click a slot to draw into it, right click empties it", x + 10, y + h - Sheet.LINE * 2 - 4, STAGE_HINT_COLOR, nil, nil, true)
+    sheet:text("Click inside a circle to see what it does", x + 10, y + h - Sheet.LINE - 4, STAGE_HINT_COLOR, nil, nil, true)
+    self:drawCircle(cx, cy, scale, target, circle)
+    sheet:unclip()
+
+    if target ~= nil then
+        if Slab.IsMouseClicked(1) then
+            -- Picks the slot the drawing pad draws into, the current drawing is read again for it
+            self.target = {spell = target.spell, slot = target.slot, depth = target.depth}
+            self:recognizeDrawing()
+        elseif Slab.IsMouseClicked(2) then
+            self:clear(target)
         end
-
-        self:drawCircle(cw, ch, target, circle, ox, oy)
-        Slab.SetCursorPos(ox, oy, {Absolute = true})
-        Slab.Image("SpellCircleImage", {Image = self.circleCanvas})
-
-        -- Clicks
-        if target ~= nil then
-            if Slab.IsMouseClicked(1) then
-                -- Picks the slot the drawing pad draws into, the current drawing is read again for it
-                self.target = {spell = target.spell, slot = target.slot, depth = target.depth}
-                self:recognizeDrawing()
-            elseif Slab.IsMouseClicked(2) then
-                self:clear(target)
-            end
-        elseif circle ~= nil and Slab.IsMouseClicked(1) then
-            self.inspected = circle.spell
-        end
-    Slab.EndWindow()
+    elseif circle ~= nil and Slab.IsMouseClicked(1) then
+        self.inspected = circle.spell
+        self.infoScroll = 0
+    end
 end
 
 
-function SpellEditor:collectTargets(cx, cy)
+function SpellEditor:collectTargets(cx, cy, scale)
     -- Same layout as the drawing, but only remembers where the slots and circles are
     local editor = self
-    MagicCircle.layout(self.spell, cx, cy, 1, 1, {
+    MagicCircle.layout(self.spell, cx, cy, scale, 1, {
         ring = function(x, y, radius, scale, depth, spell)
             -- The whole circle out to the edge of its slots
             local outer = radius + MagicCircle.SLOT_RADIUS * scale
@@ -666,33 +697,23 @@ function SpellEditor:collectTargets(cx, cy)
 end
 
 
-function SpellEditor:drawCircle(w, h, hovered, hoveredCircle, ox, oy)
-    -- Draws the circle with every layer into a canvas that Slab shows as an image
-    if self.circleCanvas == nil or self.circleCanvas:getWidth() ~= w or self.circleCanvas:getHeight() ~= h then
-        self.circleCanvas = love.graphics.newCanvas(w, h)
-    end
-
-    love.graphics.push("all")
-    love.graphics.setCanvas(self.circleCanvas)
-    love.graphics.origin()
-    -- Opaque background so the additive glow doesnt need premultiplied alpha
-    love.graphics.clear(STAGE_COLOR)
-
+function SpellEditor:drawCircle(cx, cy, scale, hovered, hoveredCircle)
+    -- The circle with every layer, and rings around what is picked and hovered
     local progress = (love.timer.getTime() - self.openTime) / EDITOR_DRAW_IN_TIME
-    MagicCircle.draw(self.spell, w / 2, h / 2, 1, {progress = progress})
+    MagicCircle.draw(self.spell, cx, cy, scale, {progress = progress})
 
-    -- Soft ring around the circle the stats panel shows, fainter one around the circle under the mouse
+    -- Soft ring around the circle whose numbers show, fainter one around the circle under the mouse
     for i, circle in ipairs(self.circleTargets) do
         if circle.spell == self.inspected then
             love.graphics.setColor(INSPECT_COLOR)
             love.graphics.setLineWidth(2)
-            love.graphics.circle("line", circle.x - ox, circle.y - oy, circle.radius + 6, 64)
+            love.graphics.circle("line", circle.x, circle.y, circle.radius + 6, 64)
         end
     end
     if hoveredCircle ~= nil and hoveredCircle.spell ~= self.inspected then
         love.graphics.setColor(INSPECT_COLOR[1], INSPECT_COLOR[2], INSPECT_COLOR[3], 0.25)
         love.graphics.setLineWidth(1)
-        love.graphics.circle("line", hoveredCircle.x - ox, hoveredCircle.y - oy, hoveredCircle.radius + 6, 64)
+        love.graphics.circle("line", hoveredCircle.x, hoveredCircle.y, hoveredCircle.radius + 6, 64)
     end
 
     -- Ring around the slot the drawing pad draws into
@@ -701,7 +722,7 @@ function SpellEditor:drawCircle(w, h, hovered, hoveredCircle, ox, oy)
             if target.spell == self.target.spell and target.slot == self.target.slot then
                 love.graphics.setColor(TARGET_COLOR)
                 love.graphics.setLineWidth(3)
-                love.graphics.circle("line", target.x - ox, target.y - oy, target.radius + 6, 48)
+                love.graphics.circle("line", target.x, target.y, target.radius + 6, 48)
             end
         end
     end
@@ -710,10 +731,8 @@ function SpellEditor:drawCircle(w, h, hovered, hoveredCircle, ox, oy)
     if hovered ~= nil then
         love.graphics.setColor(HOVER_COLOR)
         love.graphics.setLineWidth(2)
-        love.graphics.circle("line", hovered.x - ox, hovered.y - oy, hovered.radius + 4, 48)
+        love.graphics.circle("line", hovered.x, hovered.y, hovered.radius + 4, 48)
     end
-
-    love.graphics.pop()
 end
 
 
@@ -724,8 +743,8 @@ function SpellEditor:addTarget(x, y, radius, spell, slot, depth)
 end
 
 
-function SpellEditor:targetAtMouse()
-    local mx, my = Slab.GetMousePosition()
+function SpellEditor:targetAtMouse(sheet)
+    local mx, my = sheet.mx, sheet.my
     -- Going backwards so children drawn last are picked first
     for i = #self.targets, 1, -1 do
         local target = self.targets[i]
@@ -736,9 +755,9 @@ function SpellEditor:targetAtMouse()
 end
 
 
-function SpellEditor:circleAtMouse()
+function SpellEditor:circleAtMouse(sheet)
     -- Deepest circle under the mouse, so clicking a child circle picks the child and not its parent
-    local mx, my = Slab.GetMousePosition()
+    local mx, my = sheet.mx, sheet.my
     local found = nil
     for i, circle in ipairs(self.circleTargets) do
         if distance(mx, my, circle.x, circle.y) <= circle.radius then
@@ -876,183 +895,198 @@ function SpellEditor:clear(target)
 end
 
 
--- Info Window
-function SpellEditor:info(x, y)
-    -- Compiling the root also compiles every child, so child params are up to date too
-    self.spell:getParams()
-
-    -- The inspected circle may have been removed(its trigger slot cleared), then show the main circle
-    local path = self:circlePath(self.spell, self.inspected, "Main circle")
-    if path == nil then
-        self.inspected = self.spell
-        path = "Main circle"
-    end
+-- What it does
+function SpellEditor:info(sheet, x, w, bottom)
+    -- The numbers and the runes of the shown circle, scrolled with the wheel when they are more than fits
     local inspected = self.inspected
     local isMain = inspected == self.spell
-    local params = inspected:getParams()
-
-    Slab.BeginWindow("SpellInfo", windowOptions("Spell", x, y, INFO_W, EDITOR_H))
-        Slab.Text("Showing: " .. path)
-        Slab.Text("Click inside a circle to show it", {Color = HINT_COLOR})
-        Slab.Separator()
-
-        Slab.Text("Mana: " .. self:manaText(inspected))
-        if params.complexityScale < 1 then
-            Slab.Text(string.format("Complexity discount: -%.0f%%", (1 - params.complexityScale) * 100))
-        end
-
-        if isMain then
-            -- Complexity against the player limit, red when the spell is too complex to cast
-            local maxComplexity = self.spell:getMaxComplexity(Players.localPlayer)
-            local complexityOptions = nil
-            if params.complexity > maxComplexity then
-                complexityOptions = {Color = MagicCircle.BLOCKED_COLOR}
-            end
-            Slab.Text("Complexity: " .. params.complexity .. " / " .. maxComplexity, complexityOptions)
-            if complexityOptions ~= nil then
-                Slab.Text("Too complex to cast", complexityOptions)
-            end
-            Slab.Text(string.format("Cooldown: %.2fs", self.spell:getCooldown(Players.localPlayer)))
+    local title = isMain and self.entry.name or (self:circlePath(self.spell, inspected, "Main circle") or "Main circle"):match("([^>]+)$"):gsub("^ ", "") .. " circle"
+    local y = sheet:heading(sheet:fit(title, w), x, 0, w)
+    local lines = self:infoLines(inspected, isMain)
+    local h = bottom - 40 - y
+    local contentH = 0
+    for i, line in ipairs(lines) do
+        contentH = contentH + (line.heading and Sheet.HEADING_H + 8 or Sheet.LINE)
+    end
+    if sheet:over(x, y, w, h) then
+        self.hoveredList = "info"
+    end
+    self.infoScroll = math.max(0, math.min(self.infoScroll, contentH - h))
+    local rowW = contentH > h and w - 12 or w
+    sheet:clip(x, y, w, h)
+    local top = y - self.infoScroll
+    for i, line in ipairs(lines) do
+        if line.heading then
+            top = sheet:heading(line.heading, x, top + 8, rowW)
         else
-            -- Child circles count toward the main circle complexity and skip cooldowns
-            Slab.Text("Complexity: " .. params.complexity .. " (part of main)")
-            Slab.Text("Triggered, no cooldown")
-        end
-
-        -- Every rune of the circle: how well it was drawn and its ink(see Spell.inkPower), new ones until written
-        Slab.Separator()
-        local function inkLine(name, drawing)
-            local quality = drawing and string.format("%.0f%%", drawing.quality * 100) or "full"
-            local ink = drawing and drawing.pending and "not written" or Items.displayName(drawing and drawing.ink or DEFAULT_INK)
-            local rune = RUNE_REGISTRY[name]
-            Slab.Text(string.format("%s  %s, %s", name, quality, ink), {Color = rune and rune.color or HINT_COLOR})
-        end
-        inkLine(inspected.core, inspected.coreDrawing)
-        for i, slot in ipairs(inspected.slots) do
-            local runeName, child, drawing = inspected:readSlot(slot)
-            if runeName then
-                inkLine(runeName, drawing)
+            sheet:text(line[1], x, top, line.color)
+            if line.swatch then
+                sheet:bar(1, x + rowW - 100, top, 100, 16, line.swatch)
+            elseif line[2] then
+                local room = rowW - sheet.font:getWidth(line[1]) - 8
+                sheet:text(sheet:fit(line[2], room), x, top, line.valueColor or line.color or Theme.COLORS.gold, "right", rowW)
             end
+            top = top + Sheet.LINE
         end
-        Slab.NewLine()
+    end
+    sheet:unclip()
+    sheet:scrollbar(self.infoScroll, contentH, x + w - 6, y, h)
 
-        -- Stats every form has, unless the form hides them(a Block deals no damage) or shows them itself(a Self duration)
-        local formRune = RUNE_REGISTRY[inspected.core]
-        local hidden = {}
-        for key in pairs(formRune.hiddenStats or {}) do
-            hidden[key] = true
-        end
-        for i, stat in ipairs(formRune.stats or {}) do
-            hidden[stat[2]] = true
-        end
-        -- What a cast by the player deals, with its stats and wand or staff(see Spell:getDamage)
-        local damage = inspected:getDamage(Players.localPlayer)
-        if not hidden.damage then
-            Slab.Text(string.format("Damage: %.1f", damage))
-            Slab.Text(string.format("Terrain damage: %.1f (%.0f%%)", damage * params.terrainDamage, params.terrainDamage * 100))
-        end
-        if not hidden.count then
-            -- A decimal count fires its whole part and has a chance at one more
-            local whole = math.floor(params.count)
-            if params.count > whole + 0.005 then
-                Slab.Text(string.format("Count: %.2f (%d, %.0f%% chance of %d)", params.count, whole, (params.count - whole) * 100, whole + 1))
-            else
-                Slab.Text("Count: " .. whole)
-            end
-        end
-        if params.repeats > 1 then
-            Slab.Text("Repeats: " .. params.repeats)
-        end
-        if not hidden.lifetime then
-            Slab.Text(string.format("Lifetime: %.1fs", params.lifetime))
-        end
-        if params.recoil > 0 then
-            Slab.Text(string.format("Recoil: %.0f", params.recoil * RECOIL_SPEED * params.cooldownScale))
-        end
-
-        -- Stats the form rune lists for itself(label, param name, format string or a function giving the text)
-        for i, stat in ipairs(formRune.stats or {}) do
-            local value = params[stat[2]]
-            if value ~= nil then
-                local text = type(stat[3]) == "function" and stat[3](value) or string.format(stat[3], value)
-                Slab.Text(stat[1] .. ": " .. text)
-            end
-        end
-
-        -- Elements
-        if params.burnDps > 0 then
-            Slab.Text(string.format("Burn: %.1f/s for %.1fs", params.burnDps, params.burnTime))
-            if params.burnKindle > 0 then
-                Slab.Text(string.format("  kindles from %d%% to %d%%", math.floor((1 - KINDLE_STEP * params.burnKindle) * 100 + 0.5),
-                    math.floor((1 + KINDLE_STEP * params.burnKindle) * 100 + 0.5)))
-            end
-            if params.burnSpread > 0 then
-                Slab.Text(string.format("  spreads %d time%s when it kills", params.burnSpread, params.burnSpread > 1 and "s" or ""))
-            end
-        end
-        if params.frostSlow > 0 then
-            local slow = math.min(params.frostSlow, FROST_MAX_SLOW)
-            local frozen = slow >= 1 and "Frost: frozen" or string.format("Frost: %d%% slower", math.floor(slow * 100 + 0.5))
-            Slab.Text(string.format("%s for %.1fs", frozen, params.frostTime))
-            Slab.Text(string.format("  hits on it +%d%% damage", math.floor(params.frostShatter * 100 + 0.5)))
-        end
-        if params.poisonDps > 0 then
-            Slab.Text(string.format("Poison: %.1f/s for %.1fs", params.poisonDps, params.poisonTime))
-            Slab.Text(string.format("  stacks up to x%d", params.poisonMax))
-        end
-        if params.chainDamage > 0 then
-            Slab.Text(string.format("Lightning: %d%% to %d near", math.floor(params.chainDamage * 100 + 0.5), params.chainTargets))
-            Slab.Text(string.format("  within %.1f tiles", params.chainRange / TILE_SIZE))
-        end
-
-        -- What the trinkets, the focus and the set bonuses do to this spell when it is cast(see Spell.applyMods)
-        local base = setmetatable({damage = inspected:getDamage(Players.localPlayer)}, {__index = params})
-        local geared = setmetatable({damage = base.damage}, {__index = params})
-        Spell.applyMods(geared, inspected.core, Players.localPlayer)
-        local changes = {}
-        for key, value in pairs(geared) do
-            if type(value) == "number" and math.abs(value - base[key]) > 0.0001 then
-                table.insert(changes, key)
-            end
-        end
-        if #changes > 0 then
-            table.sort(changes)
-            Slab.Text("With your gear:", {Color = GEAR_COLOR})
-            for i, key in ipairs(changes) do
-                Slab.Text(string.format("  %s %s -> %s", GEAR_LABELS[key] or key, gearValue(key, base[key]), gearValue(key, geared[key])), {Color = GEAR_COLOR})
-            end
-        end
-
-        Slab.Rectangle({W = INFO_W - 20, H = 20, Color = params.color, Rounding = 4})
-        Slab.NewLine()
-
-        if Slab.Button("Clear") then
-            self.spell.core = "Bullet"
-            self.spell.coreDrawing = nil
-            self.spell.slots = {}
-            self:fillSlots(self.spell)
-            self.spell.dirty = true
-            self.changed = true
-            self.inspected = self.spell
-            self.target = nil
-        end
-        Slab.SameLine()
-        if Slab.Button("Done") then
-            self.closed = true
-        end
-    Slab.EndWindow()
+    local half = math.floor((w - 8) / 2)
+    if sheet:button("Clear circle", x, bottom - 30, half, 30) then
+        self.spell.core = "Bullet"
+        self.spell.coreDrawing = nil
+        self.spell.slots = {}
+        self:fillSlots(self.spell)
+        self.spell.dirty = true
+        self.changed = true
+        self.inspected = self.spell
+        self.target = nil
+    end
+    if sheet:button("Done", x + w - half, bottom - 30, half, 30) then
+        self.closed = true
+    end
 end
 
 
-function SpellEditor:manaText(spell)
-    -- Cast cost plus what each trigger costs when it happens, e.g. "9 (+15 onHit)", what the player pays with its wand or staff
-    local text = tostring(spell:getManaCost(Players.localPlayer))
-    for event, children in pairs(spell:getParams().triggers) do
-        for i, childSpell in ipairs(children) do
-            text = text .. " (+" .. childSpell:getManaCost(Players.localPlayer) .. " " .. event .. ")"
+function SpellEditor:infoLines(inspected, isMain)
+    -- What a circle costs and does, a list of {name, value, color, valueColor}, {name, swatch = color} and
+    -- {heading = title}
+    local me = Players.localPlayer
+    local params = inspected:getParams()
+    local lines = {}
+    local function add(name, value, color, valueColor)
+        table.insert(lines, {name, value, color = color, valueColor = valueColor})
+    end
+    local function heading(text)
+        table.insert(lines, {heading = text})
+    end
+
+    -- What the player pays with its wand or staff, and what each trigger costs when it happens
+    add("Mana", tostring(inspected:getManaCost(me)))
+    for event, children in pairs(params.triggers) do
+        for i, child in ipairs(children) do
+            add("  " .. event, "+" .. child:getManaCost(me))
         end
     end
-    return text
+    if isMain then
+        -- Complexity against the player limit, red when the spell is too complex to cast
+        local most = inspected:getMaxComplexity(me)
+        local over = params.complexity > most
+        add("Complexity", params.complexity .. " / " .. most, over and ERROR_COLOR or nil)
+        if over then
+            add("Too complex to cast", nil, ERROR_COLOR)
+        end
+    else
+        -- Child circles count toward the main circle complexity and skip cooldowns
+        add("Complexity", params.complexity .. ", in main")
+    end
+    if params.complexityScale < 1 then
+        add("Complexity discount", string.format("-%.0f%%", (1 - params.complexityScale) * 100))
+    end
+    add("Cooldown", isMain and string.format("%.2fs", inspected:getCooldown(me)) or "none")
+
+    -- Stats every form has, unless the form hides them(a Block deals no damage) or shows them itself(a Self duration)
+    local formRune = RUNE_REGISTRY[inspected.core]
+    local hidden = {}
+    for key in pairs(formRune.hiddenStats or {}) do
+        hidden[key] = true
+    end
+    for i, stat in ipairs(formRune.stats or {}) do
+        hidden[stat[2]] = true
+    end
+    -- What a cast by the player deals, with its stats and wand or staff(see Spell:getDamage)
+    local damage = inspected:getDamage(me)
+    if not hidden.damage then
+        add("Damage", string.format("%.1f", damage))
+        add("Terrain damage", string.format("%.1f (%.0f%%)", damage * params.terrainDamage, params.terrainDamage * 100))
+    end
+    if not hidden.count then
+        -- A decimal count fires its whole part and has a chance at one more
+        local whole = math.floor(params.count)
+        if params.count > whole + 0.005 then
+            add("Count", string.format("%d, %.0f%% for %d", whole, (params.count - whole) * 100, whole + 1))
+        else
+            add("Count", tostring(whole))
+        end
+    end
+    if params.repeats > 1 then
+        add("Repeats", tostring(params.repeats))
+    end
+    if not hidden.lifetime then
+        add("Lifetime", string.format("%.1fs", params.lifetime))
+    end
+    if params.recoil > 0 then
+        add("Recoil", string.format("%.0f", params.recoil * RECOIL_SPEED * params.cooldownScale))
+    end
+    -- Stats the form rune lists for itself(label, param name, format string or a function giving the text)
+    for i, stat in ipairs(formRune.stats or {}) do
+        local value = params[stat[2]]
+        if value ~= nil then
+            add(stat[1], type(stat[3]) == "function" and stat[3](value) or string.format(stat[3], value))
+        end
+    end
+
+    -- Elements
+    if params.burnDps > 0 then
+        add("Burn", string.format("%.1f/s for %.1fs", params.burnDps, params.burnTime))
+        if params.burnKindle > 0 then
+            add("  kindles", string.format("%d%% to %d%%", math.floor((1 - KINDLE_STEP * params.burnKindle) * 100 + 0.5),
+                math.floor((1 + KINDLE_STEP * params.burnKindle) * 100 + 0.5)))
+        end
+        if params.burnSpread > 0 then
+            add("  spreads on a kill", "x" .. params.burnSpread)
+        end
+    end
+    if params.frostSlow > 0 then
+        local slow = math.min(params.frostSlow, FROST_MAX_SLOW)
+        add("Frost", (slow >= 1 and "frozen" or string.format("%d%% slower", math.floor(slow * 100 + 0.5))) .. string.format(", %.1fs", params.frostTime))
+        add("  hits on it", string.format("+%d%% damage", math.floor(params.frostShatter * 100 + 0.5)))
+    end
+    if params.poisonDps > 0 then
+        add("Poison", string.format("%.1f/s for %.1fs", params.poisonDps, params.poisonTime))
+        add("  stacks up to", "x" .. params.poisonMax)
+    end
+    if params.chainDamage > 0 then
+        add("Lightning", string.format("%d%% to %d near", math.floor(params.chainDamage * 100 + 0.5), params.chainTargets))
+        add("  within", string.format("%.1f tiles", params.chainRange / TILE_SIZE))
+    end
+    table.insert(lines, {"Color", swatch = params.color})
+
+    -- What the trinkets, the focus and the set bonuses do to this spell when it is cast(see Spell.applyMods)
+    local base = setmetatable({damage = damage}, {__index = params})
+    local geared = setmetatable({damage = damage}, {__index = params})
+    Spell.applyMods(geared, inspected.core, me)
+    local changes = {}
+    for key, value in pairs(geared) do
+        if type(value) == "number" and math.abs(value - base[key]) > 0.0001 then
+            table.insert(changes, key)
+        end
+    end
+    if #changes > 0 then
+        table.sort(changes)
+        heading("With your gear")
+        for i, key in ipairs(changes) do
+            add(GEAR_LABELS[key] or key, gearValue(key, base[key]) .. " -> " .. gearValue(key, geared[key]), nil, GEAR_COLOR)
+        end
+    end
+
+    -- Every rune of the circle: how well it was drawn and its ink(see Spell.inkPower), new ones until written
+    heading("Runes")
+    local function inkLine(name, drawing)
+        local quality = drawing and string.format("%.0f%%", drawing.quality * 100) or "full"
+        local ink = drawing and drawing.pending and "not written" or Items.displayName(drawing and drawing.ink or DEFAULT_INK)
+        local rune = RUNE_REGISTRY[name]
+        add(name, quality .. " " .. ink, rune and rune.color or HINT_COLOR, HINT_COLOR)
+    end
+    inkLine(inspected.core, inspected.coreDrawing)
+    for i, slot in ipairs(inspected.slots) do
+        local runeName, child, drawing = inspected:readSlot(slot)
+        if runeName then
+            inkLine(runeName, drawing)
+        end
+    end
+    return lines
 end
 
 return SpellEditor

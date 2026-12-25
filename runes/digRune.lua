@@ -21,6 +21,7 @@ DigRune.effects = {
     default = function(params)
         params.damage = params.damage * 0.5
         params.terrainDamage = params.terrainDamage * 4
+        params.digs = true      -- Tells its caster when a block is too hard(see Block:tooHard)
     end,
 }
 

@@ -1,20 +1,18 @@
 local Slab = require "libraries.Slab"
 local Items = require "items.items"
 local Inventories = require "items.inventories"
+local Theme = require "ui.theme"
 
--- One item slot inside a Slab window, worked with the stack held in the character screen's hand(see CharacterScreen):
+-- One item slot on a page(see ui/sheet), worked with the stack held in the character screen's hand(see CharacterScreen):
 -- a click with nothing held takes the slot's stack, with a held stack the slot takes it if accepts says so(merging
--- the same item, swapping another). Used by stations with a single slot(the Scribe's Desk, a Spell Turret)
+-- the same item, swapping another). Used by blocks with a few slots(a Forge, a Spell Turret, a helper's gear)
 local SlotWidget = {}
 
 local CELL = 46
+SlotWidget.CELL = CELL
 local ICON = 32
-local SLOT_COLOR = {0.12, 0.11, 0.22, 1}
-local SLOT_EDGE = {0.32, 0.28, 0.5, 1}
-local HOVER_EDGE = {0.45, 0.9, 1, 1}
-local LABEL_COLOR = {1, 1, 1, 0.3}
-
-local canvases = {}     -- A canvas a slot id
+local HOVER_EDGE = Theme.COLORS.slotHover
+local LABEL_COLOR = Theme.COLORS.label
 
 
 function SlotWidget.fill(slot, stack, accepts)
@@ -35,22 +33,21 @@ function SlotWidget.fill(slot, stack, accepts)
 end
 
 
-local function draw(id, stack, hovered, label)
-    canvases[id] = canvases[id] or love.graphics.newCanvas(CELL, CELL)
+function SlotWidget.paint(stack, x, y, hovered, label)
+    -- The slot at x, y of what is being drawn into(a canvas, a page, see ui/sheet)
     love.graphics.push("all")
-    love.graphics.setCanvas(canvases[id])
-    love.graphics.origin()
-    love.graphics.clear(0, 0, 0, 0)
-    love.graphics.setColor(SLOT_COLOR)
-    love.graphics.rectangle("fill", 2, 2, CELL - 4, CELL - 4, 4)
-    love.graphics.setColor(hovered and HOVER_EDGE or SLOT_EDGE)
-    love.graphics.setLineWidth(hovered and 2 or 1)
-    love.graphics.rectangle("line", 2, 2, CELL - 4, CELL - 4, 4)
+    love.graphics.translate(x, y)
+    Theme.slot(2, 2, CELL - 4, CELL - 4, hovered and HOVER_EDGE or nil)
     if stack then
         love.graphics.setColor(1, 1, 1, 1)
         Items.drawIcon(stack.item, (CELL - ICON) / 2, (CELL - ICON) / 2, ICON, stack)
         if stack.count > 1 then
-            love.graphics.print(tostring(stack.count), CELL - 16, CELL - 18, 0, 0.5, 0.5)
+            local font = love.graphics.getFont()
+            local tx, ty = CELL - font:getWidth(tostring(stack.count)) - 4, CELL - font:getHeight() - 2
+            love.graphics.setColor(0, 0, 0, 0.8)
+            love.graphics.print(tostring(stack.count), tx + 1, ty + 1)
+            love.graphics.setColor(1, 1, 1, 1)
+            love.graphics.print(tostring(stack.count), tx, ty)
         end
     elseif label ~= nil then
         local font = love.graphics.getFont()
@@ -61,17 +58,21 @@ local function draw(id, stack, hovered, label)
 end
 
 
-function SlotWidget.update(id, stack, screen, accepts, label)
-    -- Draws the slot and handles a click on it, returns the slot's stack after the click(false when empty)
-    -- and the reason the held stack didnt go in(nil when it did, or nothing was tried)
-    local x, y = Slab.GetCursorPos({Absolute = true})
-    local mx, my = Slab.GetMousePosition()
-    local hovered = mx >= x and mx < x + CELL and my >= y and my < y + CELL
-    draw(id, stack, hovered, label)
-    Slab.Image(id, {Image = canvases[id]})
-    if not hovered or not Slab.IsMouseClicked(1) then
-        return stack, nil
+function SlotWidget.update(sheet, stack, x, y, screen, accepts, label)
+    -- Draws the slot at x, y of the page and handles a click on it, returns the slot's stack after the click(false when
+    -- empty), the reason the held stack didnt go in(nil when it did, or nothing was tried), and if the mouse is over it
+    local over = sheet:over(x, y, CELL, CELL)
+    local reason = nil
+    if over and Slab.IsMouseClicked(1) then
+        stack, reason = SlotWidget.click(stack, screen, accepts)
     end
+    SlotWidget.paint(stack, x, y, over, label)
+    return stack, reason, over
+end
+
+
+function SlotWidget.click(stack, screen, accepts)
+    -- What a click on a slot with that stack does, returns the stack in it after and the reason nothing went in
     local held = screen.held
     if held == nil and stack and love.keyboard.isDown("lshift", "rshift") then
         -- Shift+click sends the stack to the inventory, what doesnt fit stays

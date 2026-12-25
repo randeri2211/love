@@ -1,6 +1,8 @@
 local Spellbooks = require "magic.spellbooks"
 local Items = require "items.items"
 local Levels = require "components.stats.levels"
+local Meals = require "items.meals"
+local Theme = require "ui.theme"
 
 local Hud = {}
 
@@ -17,8 +19,8 @@ local OVERHEAD_GAP = 6              -- Pixels above the head
 local LEVEL_SCALE = 0.75            -- Of the level over an enemy, against the normal font
 
 -- Colors
-local BG_COLOR = {0.06, 0.07, 0.11, 0.85}
-local EDGE_COLOR = {0.6, 0.6, 0.75, 1}
+local BG_COLOR = Theme.COLORS.barBack
+local EDGE_COLOR = Theme.COLORS.barEdge
 local HP_COLOR = {0.85, 0.2, 0.25, 1}
 local MANA_COLOR = {0.25, 0.5, 1, 1}
 local SHIELD_COLOR = {0.55, 0.85, 1, 1}     -- A tome's mana shield(see Player:updateShield)
@@ -64,14 +66,14 @@ function Hud:drawBar(key, x, y, label, current, max, color, markerValue, w, h)
     self.trails[key] = trail
 
     love.graphics.setColor(BG_COLOR)
-    love.graphics.rectangle("fill", x, y, BAR_W, BAR_H, 3)
+    love.graphics.rectangle("fill", x, y, BAR_W, BAR_H)
     love.graphics.setColor(TRAIL_COLOR)
-    love.graphics.rectangle("fill", x, y, BAR_W * trail, BAR_H, 3)
+    love.graphics.rectangle("fill", x, y, BAR_W * trail, BAR_H)
     love.graphics.setColor(color)
-    love.graphics.rectangle("fill", x, y, BAR_W * ratio, BAR_H, 3)
+    love.graphics.rectangle("fill", x, y, BAR_W * ratio, BAR_H)
     love.graphics.setColor(EDGE_COLOR)
-    love.graphics.setLineWidth(1)
-    love.graphics.rectangle("line", x, y, BAR_W, BAR_H, 3)
+    love.graphics.setLineWidth(h ~= nil and h < 10 and 1 or 2)     -- Thin around the small bars over enemies
+    love.graphics.rectangle("line", x, y, BAR_W, BAR_H)
 
     -- Marker line, red when the bar is below it
     if markerValue ~= nil and markerValue > 0 then
@@ -168,22 +170,21 @@ function Hud:drawHotbar()
     for i = 1, HOTBAR_SIZE do
         local x = x0 + (i - 1) * (size + gap)
         local selected = i == entity.hotbarSlot
-        love.graphics.setColor(BG_COLOR)
-        love.graphics.rectangle("fill", x, y0, size, size, 4)
-        love.graphics.setColor(selected and MARKER_COLOR or EDGE_COLOR)
-        love.graphics.setLineWidth(selected and 2 or 1)
-        love.graphics.rectangle("line", x, y0, size, size, 4)
+        Theme.slot(x, y0, size, size, selected and Theme.COLORS.slotSelected or nil)
         local stack = entity.inventory.slots[i]
         if stack then
             love.graphics.setColor(1, 1, 1, 1)
             Items.drawIcon(stack.item, x + 6, y0 + 6, size - 12, stack)
             if stack.count > 1 then
-                love.graphics.setColor(TEXT_COLOR)
-                love.graphics.print(stack.count, x + size - font:getWidth(tostring(stack.count)) - 3, y0 + size - font:getHeight() - 1)
+                local tx, ty = x + size - font:getWidth(tostring(stack.count)) - 3, y0 + size - font:getHeight() - 1
+                love.graphics.setColor(0, 0, 0, 0.8)
+                love.graphics.print(stack.count, tx + 1, ty + 1)
+                love.graphics.setColor(1, 1, 1, 1)
+                love.graphics.print(stack.count, tx, ty)
             end
         end
         -- Key number in the corner
-        love.graphics.setColor(1, 1, 1, 0.45)
+        love.graphics.setColor(Theme.COLORS.label)
         love.graphics.print(i % 10, x + 3, y0 + 2, 0, 0.5, 0.5)
     end
     -- The name isnt shown under an open inventory(it would show through its windows, it names items on hover there)
@@ -193,6 +194,20 @@ function Hud:drawHotbar()
         love.graphics.setColor(TEXT_COLOR)
         love.graphics.print(name, math.floor(w / 2 - font:getWidth(name) / 2), y0 - font:getHeight() - 4)
     end
+end
+
+
+function Hud:drawMeal(x, y)
+    -- What it ate and how long that still lasts, beside the bars
+    local entity = self.entity
+    local meal, left = Meals.of(entity)
+    if meal == nil then
+        return
+    end
+    love.graphics.setColor(1, 1, 1, 1)
+    Items.drawIcon(entity.meal.item, x, y - 4, 24)
+    love.graphics.setColor(TEXT_COLOR)
+    love.graphics.print(string.format("%d:%02d", math.floor(left / 60), math.floor(left % 60)), x + 28, y)
 end
 
 
@@ -251,6 +266,8 @@ function Hud:draw(spellEntry)
         love.graphics.setColor(TEXT_COLOR)
         love.graphics.print(label, x, y + COOLDOWN_H + 4)
     end
+    self.bottom = y + COOLDOWN_H + 4 + love.graphics.getFont():getHeight()     -- The bag opens under it(see CharacterScreen)
+    self:drawMeal(x + BAR_W + GAP * 2, MARGIN)
 
     love.graphics.pop()
 end

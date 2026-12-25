@@ -59,6 +59,10 @@ for (const b of D.blocks) {
     if (b.drop && D.items[b.drop] && (plant || (b.hardness != null && !made.has(b.drop)))) add(sources, b.drop, {type: "dig", block: b.name});
     if (b.gives) add(sources, b.gives, {type: "take", block: b.name});
 }
+for (const g of list(D.grown)) {
+    add(sources, g.item, {type: "grown", grown: g});
+    if (g.from) add(uses, g.from, {output: g.item, count: 1, field: true});
+}
 for (const item of Object.keys(T.made)) add(sources, item, {type: "made"});     // Put together from parts, text.js says how
 const drops = Object.fromEntries(D.enemies.map(e => [e.name, e]));
 const chests = Object.fromEntries(D.structures.map(s => [s.name, list(s.loot)]));
@@ -76,6 +80,7 @@ for (let grew = true; grew;) {
             : s.type === "process" ? early.has(s.process.station) && early.has(s.process.input)
             : s.type === "drop" ? !D.creatures[s.creature].boss
             : s.type === "chest" ? !D.places[s.place].boss
+            : s.type === "grown" ? !s.grown.from || (early.has(s.grown.from) && (!s.grown.element || !D.runes[s.grown.element].boss))
             : s.type === "dig" ? (blocks[s.block].hardness ?? 0) < cap
             : true);
         if (ok) { early.add(item); grew = true; }
@@ -169,7 +174,7 @@ function head(thing, picture, kindText, extra) {
 // ---------------------------------------------------------------------------------------------------------------
 // Pages
 // ---------------------------------------------------------------------------------------------------------------
-const ITEM_KINDS = {block: "Block", item: "Material", part: "Wand part", armor: "Armor", trinket: "Trinket", focus: "Focus", tome: "Tome", shield: "Shield", ink: "Ink"};
+const ITEM_KINDS = {block: "Block", item: "Material", part: "Wand part", armor: "Armor", trinket: "Trinket", focus: "Focus", tome: "Tome", shield: "Shield", ink: "Ink", meal: "Meal", seeds: "Seeds"};
 const PART_KINDS = {rod: "Rod", largeRod: "Large rod", core: "Core", mote: "Mote"};
 const itemKind = i => stations.has(i.name) ? "Station" : PART_KINDS[i.part] || ITEM_KINDS[i.kind] || i.kind;
 // Kinds that share one category of the items page, each under its own title there
@@ -196,6 +201,10 @@ const pages = {
             [r.count, list(r.inputs).map(input).join("<br>"), r.station ? link("item", r.station) : "By hand", D.tiers[r.tier - 1] || ""])));
         html += section("Made over time", table(["Makes", "From", "In", "Takes"], of("process").map(({process: p}) =>
             [p.outputCount, p.inputCount + " " + link("item", p.input), link("item", p.station) + (p.needsMana ? " on a mana network" : ""), num(p.time) + " s"])));
+        html += section("Grown", table(["From", "Takes", "#Gives"], of("grown").filter(s => s.grown.from).map(({grown: g}) =>
+            [link("item", g.from) + (g.element ? ", touched by " + link("rune", g.element) + " while it grows" : ""), num(g.minutes) + " min", range(g.min, g.max)])));
+        html += section("Found in wild plants", table(["Plant", "#Chance"], of("grown").filter(s => s.grown.plant).map(({grown: g}) =>
+            [esc(g.plant.replace(/([a-z])([A-Z])/g, "$1 $2")), pct(g.chance)])));
         const digs = of("dig").concat(of("take"));
         html += section("In the world", table(["From", "Found in", "Needs"], digs.map(s => {
             const where = Object.values(D.biomes).filter(m => list(m.ores).some(o => o.block === s.block)
@@ -207,7 +216,7 @@ const pages = {
         html += section("Dropped by", table(["Creature", "#Amount", "#Chance"], of("drop").map(s => [link("creature", s.creature), range(s.min, s.max), pct(s.chance)])));
         html += section("In chests", table(["Place", "Chest level", "Only in", "#Amount", "#Chance"], of("chest").map(s =>
             [link("place", s.place), levels(s.levels), list(s.biomes).map(m => link("biome", m)).join(", ") || "Anywhere", range(s.min, s.max), pct(s.chance)])));
-        html += section("Used for", table(["Makes", "#Takes", "At"], (uses[name] || []).map(u => [link("item", u.output), u.count, u.station ? link("item", u.station) : "By hand"])));
+        html += section("Used for", table(["Makes", "#Takes", "At"], (uses[name] || []).map(u => [link("item", u.output), u.count, u.field ? "In a field" : u.station ? link("item", u.station) : "By hand"])));
         if (stations.has(name)) {
             const here = [...new Set([...D.recipes, ...D.processes].filter(r => r.station === name).map(r => r.output))].sort();
             if (here.length) html += section("Made here", `<div class="grid">${here.map(n => card("item", n)).join("")}</div>`);
