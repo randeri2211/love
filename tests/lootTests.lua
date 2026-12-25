@@ -4213,8 +4213,8 @@ function Tests.structureLooks()
     map:get(50, 50):breakApart()
     check("a crate falls with its floor", map:get(50, 51) == nil)
     check("roof edges drop roof slates, thatch its straw", map:newBlock("TowerRoofLeft", 1, 1):dropItem() == "TowerRoof"
-        and map:newBlock("CampThatch", 1, 1):dropItem() == "PlantFiber" and map:newBlock("CampPost", 1, 1):dropItem() == nil)
-    check("shelves make way for blocks", BLOCK_REGISTRY.TowerShelf.replaceable == true)
+        and map:newBlock("CampThatch", 1, 1):dropItem() == "PlantFiber" and map:newBlock("CampPost", 1, 1):dropItem() == "CampPost")
+    check("a decoration is in the way of a block", not BLOCK_REGISTRY.TowerShelf.replaceable)
     initVars()
 end
 
@@ -6879,6 +6879,89 @@ function Tests.spellScreens()
 end
 
 
+function Tests.digRule()
+    section = "dig rule"
+    -- Only a circle with a Dig rune hurts blocks, conjured walls take any spell, and decorations are blocks like any other
+    local Spell = require "magic.spell"
+    local Players = require "entities.players"
+    local Building = require "world_utils.building"
+    local Inventories = require "items.inventories"
+    local Popups = require "world_utils.popups"
+    initVars()
+    map:emptyMap()
+    local player = Players.localPlayer
+    local cx, cy = 50, 50
+    for x = cx - 8, cx + 12 do for y = cy - 8, cy + 8 do map:set(x, y, nil) end end
+    local tx, ty = map:mapToTile(cx, cy)
+    local wallX, wallY = (tx + 0.5) * TILE_SIZE, (ty + 0.5) * TILE_SIZE
+    player.body:setPosition(wallX - 5 * TILE_SIZE, wallY - 4 * TILE_SIZE)
+    player.combatStats = require("components.stats.combatStats")(player)
+    player.combatStats.digCap = 30
+    local function shoot(name, form, runes)
+        -- One cast at a fresh block of that name, how much of its health is gone(all of it when it broke)
+        map:set(cx, cy, map:newBlock(name, cx, cy))
+        manageHitbox()
+        local block = map:get(cx, cy)
+        local before = block.hpBar.currentHP
+        player.combatStats.mana = 1000
+        Spell:new(form, runes):shoot(player, wallX - 1.5 * TILE_SIZE, wallY, 1, 0, true)
+        for i = 1, 60 do
+            map:refreshHitbox(cx, cy)
+            p_world:update(1 / 60)
+            spells:update(1 / 60)
+        end
+        for i = #spells.spells, 1, -1 do
+            spells:destroy(spells.spells[i].instance)
+        end
+        return map:get(cx, cy) == nil and before or before - map:get(cx, cy).hpBar.currentHP
+    end
+    for i, form in ipairs({"Bullet", "Laser", "Area"}) do
+        local plain, dig = shoot("Dirt", form, {"Damage"}), shoot("Dirt", form, {"Dig"})
+        check(form .. " only digs with Dig", plain == 0 and dig > 0, plain .. " " .. dig)
+        plain, dig = shoot("TowerShelf", form, {"Damage"}), shoot("TowerShelf", form, {"Dig"})
+        check(form .. " only breaks a shelf with Dig", plain == 0 and dig > 0, plain .. " " .. dig)
+        check(form .. " hurts a conjured wall without it", shoot("ManaBlock", form, {"Damage"}) > 0)
+    end
+
+    -- Broken it drops itself, and is carried, placed and picked up like a station
+    map:emptyMap()
+    for x = cx - 3, cx + 3 do for y = cy - 3, cy + 3 do map:set(x, y, nil) end end
+    map:set(cx, cy - 1, map:newBlock("StoneBricks", cx, cy - 1))
+    map:set(cx, cy, map:newBlock("TowerShelf", cx, cy))
+    local dropped = nil
+    local spawn = map.drops.spawn
+    map.drops.spawn = function(self, item) dropped = item end
+    map:get(cx, cy):damage(100, 30)
+    map.drops.spawn = spawn
+    check("a broken shelf drops itself", dropped == "TowerShelf" and map:get(cx, cy) == nil, dropped)
+    player.body:setPosition(wallX - 2 * TILE_SIZE, wallY)
+    player.inventory.slots[player.hotbarSlot] = {item = "TowerShelf", count = 1}
+    check("a shelf can be placed", Building.place(player, wallX, wallY) and map:get(cx, cy).name == "TowerShelf")
+    player.inventory.slots[player.hotbarSlot] = {item = "Dirt", count = 1}
+    check("nothing goes over it", not Building.place(player, wallX, wallY) and map:get(cx, cy).name == "TowerShelf")
+    player:interactAt(cx, cy, true)
+    check("and picked up by hand", map:get(cx, cy) == nil and Inventories.count(player.inventory, "TowerShelf") == 1)
+    for name, class in pairs(BLOCK_REGISTRY) do
+        if class.decor then
+            check(name .. " is an item", ITEM_REGISTRY[name] ~= nil and ITEM_REGISTRY[name].block == name)
+        end
+    end
+
+    -- The hint comes for someone who keeps trying, not for a stray shot
+    local said, add = 0, Popups.add
+    Popups.add = function(text) said = said + (text == "Needs a Dig rune" and 1 or 0) end
+    local dirt = map:newBlock("Dirt", cx, cy)
+    player.noDig, player.tooHardAt = nil, nil
+    for i = 1, NEEDS_DIG_HITS - 1 do dirt:needsDig({player = player}) end
+    check("quiet for a stray shot", said == 0)
+    dirt:needsDig({player = player})
+    dirt:needsDig({player = player})
+    check("told once for keeping at it", said == 1, said)
+    Popups.add = add
+    initVars()
+end
+
+
 function Tests.closedWindowClicks()
     section = "closed window clicks"
     -- Closing a window while the mouse is over its text box gives the mouse back to the game
@@ -7417,7 +7500,7 @@ end
 
 
 function Tests.run()
-    for _, name in ipairs(os.getenv("ONLY_TEST") and {os.getenv("ONLY_TEST")} or {"registry", "chests", "drops", "sets", "accessories", "offHand", "rods", "events", "echo", "poses", "origins", "toolLook", "graph", "shiftClick", "enemyArmor", "enemyTools", "golem", "storm", "bossLoot", "castle", "phoenix", "marsh", "toad", "perks", "towerGlyphs", "guides", "reactions", "speedups", "players", "anchors", "foes", "credit", "actors", "sides", "networks", "commands", "smoothing", "multiplayerMenu", "network", "spellGhosts", "spellLook", "ownState", "screens", "windups", "chat", "session", "enemyLevels", "dayAndNight", "explored", "rootedFlora", "structuresAway", "structureLooks", "looks", "sounds", "portForward", "server", "saves", "wikiText", "backgroundBlocks", "unicorn", "bossPush", "bossFights", "pathfinder", "boundHelper", "guardHelper", "helperOrders", "farming", "trees", "meals", "farmHelper", "helperJobs", "helperPatrol", "bagScreen", "blockScreens", "blockCracks", "helperUpkeep", "liveBlocks", "spellScreens", "closedWindowClicks"}) do
+    for _, name in ipairs(os.getenv("ONLY_TEST") and {os.getenv("ONLY_TEST")} or {"registry", "chests", "drops", "sets", "accessories", "offHand", "rods", "events", "echo", "poses", "origins", "toolLook", "graph", "shiftClick", "enemyArmor", "enemyTools", "golem", "storm", "bossLoot", "castle", "phoenix", "marsh", "toad", "perks", "towerGlyphs", "guides", "reactions", "speedups", "players", "anchors", "foes", "credit", "actors", "sides", "networks", "commands", "smoothing", "multiplayerMenu", "network", "spellGhosts", "spellLook", "ownState", "screens", "windups", "chat", "session", "enemyLevels", "dayAndNight", "explored", "rootedFlora", "structuresAway", "structureLooks", "looks", "sounds", "portForward", "server", "saves", "wikiText", "backgroundBlocks", "unicorn", "bossPush", "bossFights", "pathfinder", "boundHelper", "guardHelper", "helperOrders", "farming", "trees", "meals", "farmHelper", "helperJobs", "helperPatrol", "bagScreen", "blockScreens", "blockCracks", "helperUpkeep", "liveBlocks", "spellScreens", "closedWindowClicks", "digRule"}) do
         local ok, err = pcall(Tests[name])
         if not ok then
             table.insert(failed, name .. ": crashed: " .. tostring(err))

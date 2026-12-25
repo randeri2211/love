@@ -11,6 +11,7 @@ local ManaNetwork = require "world_utils.manaNetwork"
 -- for it(see BlockForm:update), and damage it takes is paid in network mana instead of hp, unless the player dealt it
 local ManaBlock = Block:new()
 ManaBlock.sound = "Crystal"
+ManaBlock.anySpell = true   -- Spells without a Dig rune hurt it too(see Form:hit)
 ManaBlock.noItem = true     -- Made by a spell, not carried
 ManaBlock.drop = false
 

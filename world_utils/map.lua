@@ -374,17 +374,18 @@ local function rayBox(x1, y1, dx, dy, bx1, by1, bx2, by2)
 end
 
 
-function Map:castRay(x1, y1, x2, y2, skip)
+function Map:castRay(x1, y1, x2, y2, skip, decor)
     -- First block on the segment from x1, y1 to x2, y2(love coordinates), walking the tiles it crosses one by one
     -- Sees every block, buried ones have no hitbox so physics raycasts miss them
     -- Each tile block is checked against its real box, so a ray can pass over a block shorter than a tile
     -- skip(block) returning true lets the ray pass a block(blocks a laser already pierced)
+    -- decor makes it stop at decorations too, what a digging laser does(see Form:reaches)
     -- Returns {block, x, y, nx, ny, fraction} with the face normal it entered through, or nil
     local dx, dy = x2 - x1, y2 - y1
     local tx, ty = math.floor(x1 / TILE_SIZE), math.floor(y1 / TILE_SIZE)
     local function hitIn(cx, cy)
         local block = self:blockAt(cx * TILE_SIZE, cy * TILE_SIZE)
-        if block == nil or not block.solid or (skip and skip(block)) then
+        if block == nil or not (block.solid or decor and block.decor) or (skip and skip(block)) then
             return nil
         end
         local fraction, nx, ny = rayBox(x1, y1, dx, dy, block.x, block.y, block.x + block.width, block.y + block.height)

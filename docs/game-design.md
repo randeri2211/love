@@ -106,6 +106,10 @@ The shapes can reuse the spell editor's rune drawing code.
 
 ## Mining progression (Decided)
 
+**Done: only a circle with a Dig rune hurts blocks**(`Form:hit`), so fights leave the world, bases and structures alone. Every
+circle counts for itself: a blast set off by a digging bullet needs its own Dig. Conjured walls take damage from any spell
+(`ManaBlock.anySpell`). Someone who hits the same block 4 times without one reads "Needs a Dig rune"(`Block:needsDig`).
+
 **Done: only the casting tool decides what can be mined.** A block takes damage when its hardness(`damageThreshold`) is
 **below the dig cap** of the wand or staff the spell was cast with(`Block:damage`, `Form:digReach`), bare hands have 10.
 The spell itself, its damage and Dig runes, only decides how fast: the HP a hit takes from the block(`damage × terrainDamage`).
@@ -612,7 +616,9 @@ structures placed by world generation.
 - **Dressed-up early structures**: the camp has a thatched shelter open at the sides, a bedroll, crates and bones, and stands on
   its biome's own ground (`{filler = true}`). The slime pit has slime on the floor and ceiling, glowing mushrooms and an old mine's
   beams. The mage tower has a pointed slate roof, windows, bookshelves, desks and banners. The unicorn lair has pillars, moon
-  crystals, tapestries and a round window. The pieces are walk-through blocks in `blocks/structureBlock` (`decor = true`), drawn by
+  crystals, tapestries and a round window. The pieces are blocks like any other in `blocks/structureBlock` (`decor = true`), only
+  walk-through: Dig spells break them and other spells fly past(`Form:reaches`), they drop themselves, can be placed, and
+  Shift+interact picks them up. Nothing can be placed over them. Drawn by
   `tools/partart/structureArt.py`. A blueprint keeps its width when it changes, that decides where it stands in every world. New
   rows go on top.
 - **Shapes, not boxes**(worlds from structures version 8): a structure can have `layouts`, and each place picks one that fits its

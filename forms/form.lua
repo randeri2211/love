@@ -140,6 +140,11 @@ function Form:damageFor(entity)
     return self.damage
 end
 
+function Form:reaches(block)
+    -- Whether it can hit a block at all: solid ones, and with a Dig rune the decorations others fly past
+    return block ~= nil and (block.solid or block.decor == true and self.digs == true)
+end
+
 function Form:digReach()
     -- The hardest block it can damage: the dig cap of the wand or staff it was cast with(see items/tools)
     -- Only the tool decides what can be mined, the spell damage and Dig runes decide how fast(the HP a hit takes)
@@ -175,7 +180,12 @@ function Form:hit(entity, x, y, dirX, dirY, pushX, pushY)
             amount = Crit.roll(self, amount * Statuses.shatterFactor(entity), x, y)
         end
         if entity.type == "Block" then
-            entity:damage(amount, self:digReach(), self)    -- Blocks learn what hit them(a mana block fires back, see ManaBlock)
+            -- Only a circle with a Dig rune hurts blocks, any spell a conjured one
+            if self.digs or entity.anySpell then
+                entity:damage(amount, self:digReach(), self)    -- Blocks learn what hit them(a mana block fires back, see ManaBlock)
+            else
+                entity:needsDig(self)
+            end
         else
             -- The caster goes along as the source(the player's thorns hit back at it, see Player:damage)
             local wasDying = entity.dying ~= nil and entity.dying ~= false

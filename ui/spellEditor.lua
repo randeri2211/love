@@ -999,7 +999,7 @@ function SpellEditor:infoLines(inspected, isMain)
     local damage = inspected:getDamage(me)
     if not hidden.damage then
         add("Damage", string.format("%.1f", damage))
-        add("Terrain damage", string.format("%.1f (%.0f%%)", damage * params.terrainDamage, params.terrainDamage * 100))
+        add("Terrain damage", params.digs and string.format("%.1f (%.0f%%)", damage * params.terrainDamage, params.terrainDamage * 100) or "needs Dig")
     end
     if not hidden.count then
         -- A decimal count fires its whole part and has a chance at one more

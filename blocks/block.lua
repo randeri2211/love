@@ -92,7 +92,7 @@ end
 
 function Block:damage(dmg, power, source)
     -- power is checked against the hardness(a spell passes its dig cap, see Form:digReach), dmg is what the block loses
-    -- (spells only deal part of their damage to terrain, Dig runes raise it)
+    -- (only spells with a Dig rune get here, see Form:hit, with part of their damage)
     -- source is what hit it, a spell or a creature clawing at it, nil when unknown(only mana blocks use it)
     power = power or dmg
     -- Development: blocks break on any hit, the bottom of the world still holds
@@ -153,6 +153,26 @@ function Block:tooHard(source)
     who.tooHardAt = now + TOO_HARD_TIME
     Popups.add("Too hard", self.x + self.width / 2, self.y - TILE_SIZE * 0.4, TOO_HARD_COLOR)
     Sound.at("breakStone", self.x, self.y, {volume = 0.3, pitch = 2.4})      -- A clink
+end
+
+
+function Block:needsDig(source)
+    -- A spell without a Dig rune hit it, which does nothing. A player who keeps at it is told why, a stray shot isnt
+    local who = type(source) == "table" and source.player or nil
+    if who == nil or self.damageThreshold == math.huge or not require("entities.players").isPlayer(who) then
+        return
+    end
+    local now = love.timer.getTime()
+    local last = who.noDig
+    if last == nil or last.block ~= self or now - last.time > NEEDS_DIG_TIME then
+        last = {block = self, count = 0}
+        who.noDig = last
+    end
+    last.count, last.time = last.count + 1, now
+    if last.count >= NEEDS_DIG_HITS and now >= (who.tooHardAt or 0) then
+        who.tooHardAt = now + TOO_HARD_TIME
+        Popups.add("Needs a Dig rune", self.x + self.width / 2, self.y - TILE_SIZE * 0.4, TOO_HARD_COLOR)
+    end
 end
 
 

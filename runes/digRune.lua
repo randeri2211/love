@@ -21,7 +21,7 @@ DigRune.effects = {
     default = function(params)
         params.damage = params.damage * 0.5
         params.terrainDamage = params.terrainDamage * 4
-        params.digs = true      -- Tells its caster when a block is too hard(see Block:tooHard)
+        params.digs = true      -- Blocks only take damage from a circle with one(see Form:hit)
     end,
 }
 

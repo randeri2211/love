@@ -89,6 +89,9 @@ function Bullet:update(dt)
     if self.tends ~= nil and self:tendCrops() then
         return
     end
+    if self.digs and self:digDecor() then
+        return
+    end
     -- Only blocks next to air have physics bodies, so once inside terrain the tiles are checked on the map instead
     if self.inTerrain ~= nil and self:pierceTerrain() then
         return
@@ -117,6 +120,34 @@ function Bullet:tendCrops()
         spells:destroy(self)
         return true
     end)
+end
+
+
+function Bullet:digDecor()
+    -- The decorations it flew over since the last step: they have no hitbox, so a digging bullet looks for them on the map
+    -- It is spent on the first one unless it pierces or bounces. Returns true when that was the end of it
+    local x, y = self.body:getWorldCenter()
+    local fromX, fromY = self.decorX or x, self.decorY or y
+    self.decorX, self.decorY = x, y
+    local steps = math.max(1, math.ceil(distance(fromX, fromY, x, y) / (TILE_SIZE / 4)))
+    for i = 0, steps do
+        local px, py = fromX + (x - fromX) * i / steps, fromY + (y - fromY) * i / steps
+        local block = map:blockAt(px, py)
+        if block ~= nil and block.decor and not self.piercedBlocks[block] then
+            self.piercedBlocks[block] = true
+            local dx, dy = self:getDirection()
+            self:hit(block, px, py, dx, dy)
+            if self.pierce > 0 then
+                self.pierce = self.pierce - 1
+            elseif self.bounces > 0 then
+                self.bounces = self.bounces - 1
+            else
+                spells:destroy(self)
+                return true
+            end
+        end
+    end
+    return false
 end
 
 

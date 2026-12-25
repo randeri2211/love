@@ -27,6 +27,8 @@ A day lasts {{DAY_MINUTES}} minutes. [[Slime|Slimes]] and [[Beetle|beetles]] are
 Dying costs nothing for now: you come back after a short wait, where the world started.
 
 ## What you can dig
+Only spells with a [[rune:Dig]] rune break blocks. Other spells do nothing to them, except to conjured walls. Decorations in structures, such as bookshelves and banners, can be dug up or taken with Shift+E, and placed again.
+
 Your spell decides how fast you dig. Your wand's **core** decides what you can dig at all, by its dig cap. Bare hands have a dig cap of {{BARE_HANDS_DIG_CAP}}, enough for dirt and sand but not for stone.
 - The [[WoodenCore]] opens [[Stone]] and [[CopperOre]].
 - The [[CopperCore]] opens [[Deepstone]] and [[IronOre]].

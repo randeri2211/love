@@ -4,6 +4,6 @@
 -- A block's recipes(block.recipes, see addRecipes in registry) become its item's
 for name, block in pairs(BLOCK_REGISTRY) do
     if ITEM_REGISTRY[name] == nil and not block.noItem and not rawget(block, "abstract") then
-        registerItem(name, {block = name, recipes = rawget(block, "recipes")})     -- Its own, not a parent's
+        registerItem(name, {block = name, displayName = rawget(block, "displayName"), recipes = rawget(block, "recipes")})     -- Its own, not a parent's
     end
 end

@@ -67,7 +67,7 @@ function Laser:castSegment(x1, y1, x2, y2, passed)
         return fraction     -- Only look for closer hits from now on
     end)
 
-    local block = map:castRay(x1, y1, x2, y2, function(block) return passed[block] or self:isCaster(block) end)
+    local block = map:castRay(x1, y1, x2, y2, function(block) return passed[block] or self:isCaster(block) end, self.digs)
     if block ~= nil and (closest == nil or block.fraction < closest.fraction) then
         closest = {x = block.x, y = block.y, nx = block.nx, ny = block.ny, entity = block.block, fraction = block.fraction}
     end
