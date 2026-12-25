@@ -25,6 +25,7 @@ IcePhoenix.resistances = PHOENIX_RESIST
 IcePhoenix.contactElement = "Frost"
 IcePhoenix.arena, IcePhoenix.leash = PHOENIX_ARENA, PHOENIX_LEASH
 IcePhoenix.ringTime, IcePhoenix.runeTime = 0.35, 0.15
+IcePhoenix.pushed, IcePhoenix.flies = BOSS_PUSHED.phoenix, true
 IcePhoenix.leaveText = "The Ice Phoenix flies off into the snow"
 
 -- Frames from creatures/icePhoenix.png(tools/partart/creatureArt.py makes it), facing right
@@ -371,7 +372,8 @@ function IcePhoenix:update(dt)
     if v > speed then
         vx, vy = vx / v * speed, vy / v * speed
     end
-    self.body:setLinearVelocity(vx, vy)
+    local pushX, pushY = self:shove(dt)
+    self.body:setLinearVelocity(vx + pushX, vy + pushY)
 end
 
 

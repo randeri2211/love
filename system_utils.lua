@@ -94,6 +94,16 @@ function finishCollisionCallback(fixture1, fixture2, contact)
 end
 
 function preSolve(fixture1, fixture2, contact)
+    -- Platforms let bodies through unless they come down on them(see blocks/platformBlock)
+    local owner1, owner2 = fixture1:getUserData(), fixture2:getUserData()
+    if owner1 ~= nil and owner1.platform and not owner1:holds(owner2, fixture2) then
+        contact:setEnabled(false)
+        return
+    elseif owner2 ~= nil and owner2.platform and not owner2:holds(owner1, fixture1) then
+        contact:setEnabled(false)
+        return
+    end
+
     -- Spells can turn off contacts they pass through(see Bullet pierce)
     if fixture1:getCategory() == SPELLS_CATEGORY or fixture2:getCategory() == SPELLS_CATEGORY then
         if fixture2:getCategory() == SPELLS_CATEGORY then
@@ -134,8 +144,13 @@ function groundRay(p)
     -- of the round feet, and a ray that starts inside a block doesnt see it
     local function groundCallback(fixture, x, y, xn, yn, fraction)
         local category = fixture:getCategory()
-        if fixture:getBody() == p.body or category == SPELLS_CATEGORY or category == ITEM_CATEGORY or fixture:isSensor() then
-            return -1   -- Its own body, spells and dropped items arent ground, keep looking
+        if fixture:getBody() == p.body or category == SPELLS_CATEGORY or category == ITEM_CATEGORY or fixture:isSensor()
+            or category == HELPER_CATEGORY or (p.helper and category ~= BLOCKS_CATEGORY) then
+            return -1   -- Its own body, spells, dropped items and helpers arent ground, keep looking
+        end
+        local owner = fixture:getUserData()
+        if owner ~= nil and owner.platform and not owner:holds(p, fixture) then
+            return -1   -- A platform it is passing through
         end
         p.grounded = true
         return 0

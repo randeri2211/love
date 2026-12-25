@@ -26,6 +26,8 @@ Unicorn.xpReward = UNICORN_XP
 Unicorn.arena, Unicorn.leash = UNICORN_ARENA, UNICORN_LEASH
 Unicorn.ringTime, Unicorn.runeTime = UNICORN_RING_TIME, UNICORN_RUNE_TIME
 Unicorn.leaveText = "The Unicorn fades back into the ley lines"
+Unicorn.lowRest = UNICORN_LOW_REST
+Unicorn.runStates = {charge = true}         -- See Boss:passThrough
 
 -- Frames from its look's sheet(creatures/unicorn_<UNICORN_LOOK>.png), facing right
 local SHEET_CELL = {56, 56}         -- Cell size at the 16 pixel layout, the feet at the bottom middle(room above to rear)
@@ -47,13 +49,14 @@ local LANCE = {color = UNICORN_LIGHT, prism = true, lookSeed = 2, look = {0, 0, 
 
 local function beamSpell()
     -- The horn beam, held(see Laser:hold), its damage and hit rate are set when it fires(see fireBeam)
-    return Spell:new("Laser", {false, false, false, false, false, false})
+    -- Speed makes it reach across the arena, a plain Laser ends after 14 tiles
+    return Spell:new("Laser", {"Speed", "Speed", "Damage", false, false, false})
 end
 
 
 local function waveSpell()
     -- The stomp's ground wave: big, shoving and hard
-    return Spell:new("Bullet", {"Size", "Size", "Repel", "Damage", false, false})
+    return Spell:new("Bullet", {"Size", "Size", "Repel", "Damage", "Damage", "Damage"})
 end
 
 
@@ -106,6 +109,12 @@ end
 
 function Unicorn:stopAttacks()
     self:releaseBeam()
+end
+
+
+function Unicorn:rest(time)
+    -- Until its next attack
+    self.state, self.clock = "rest", self:restTime(time)
 end
 
 
@@ -185,10 +194,9 @@ function Unicorn:update(dt)
     self.flashTime = math.max(0, (self.flashTime or 0) - dt)
     self.clock = self.clock - dt
     local vx, vy = self.body:getLinearVelocity()
-    local push = self.movement.pushX or 0
+    local push = self:shove(dt)
     local toPlayer = px > x and 1 or -1
     local state = self.state
-    self.contactDamage = state == "charge" and UNICORN_CHARGE_DAMAGE or UNICORN_TOUCH
 
     if self.casting ~= nil then
         self.casting.clock = self.casting.clock + dt
@@ -225,11 +233,13 @@ function Unicorn:update(dt)
             self.state, self.clock = "charge", UNICORN_CHARGE_TIME
             self.chargeSide = self.side
             self.chargeStall = 0
+            self.rushed = {}
         end
     elseif state == "charge" then
         -- Horn first until a wall stops it(or it ran its whole time)
         local speed = UNICORN_CHARGE_SPEED * self.chargeSide
-        self.body:setLinearVelocity(speed, vy)
+        self.body:setLinearVelocity(self:runSpeed(speed), vy)
+        self:runThrough(UNICORN_CHARGE_DAMAGE, CONTACT_KNOCKBACK * 1.6)
         local frontX = x + self.chargeSide * (BODY_W / 2 + 4)
         local blocked = map:solidAt(frontX, y) or map:solidAt(frontX, y + BODY_H * 0.35) or not self:inArena(frontX)
         self.chargeStall = math.abs(vx) < UNICORN_CHARGE_SPEED * 0.3 and self.chargeStall + dt or 0
@@ -237,12 +247,12 @@ function Unicorn:update(dt)
             self.state, self.clock = "stunned", STUN_TIME
             self.body:setLinearVelocity(-self.chargeSide * TILE_SIZE * 3, -TILE_SIZE * 4)    -- Bounces off the wall
         elseif self.clock <= 0 then
-            self.state, self.clock = "rest", REST_TIME[1]
+            self:rest(REST_TIME[1])
         end
     elseif state == "stunned" then
         self.body:setLinearVelocity(push + vx * math.exp(-6 * dt), vy)
         if self.clock <= 0 then
-            self.state, self.clock = "rest", REST_TIME[1]
+            self:rest(REST_TIME[1])
         end
     elseif state == "beam" then
         self.body:setLinearVelocity(push, vy)
@@ -255,19 +265,20 @@ function Unicorn:update(dt)
         self.body:setLinearVelocity(push, vy)
         if self.clock <= 0 then
             self:releaseBeam()
-            self.state, self.clock = "rest", REST_TIME[1] + love.math.random() * (REST_TIME[2] - REST_TIME[1])
+            self:rest(REST_TIME[1] + love.math.random() * (REST_TIME[2] - REST_TIME[1]))
         end
     elseif state == "rear" then
         self.body:setLinearVelocity(push, vy)
         if self.clock <= 0 then
             self.casting = nil
             self:fireWave()
-            self.state, self.clock = "rest", REST_TIME[1] + love.math.random() * (REST_TIME[2] - REST_TIME[1])
+            self:rest(REST_TIME[1] + love.math.random() * (REST_TIME[2] - REST_TIME[1]))
         end
     end
     if self.walking then
         self.walkClock = self.walkClock + dt
     end
+    self:passThrough()
 end
 
 

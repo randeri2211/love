@@ -34,7 +34,7 @@ function BigBlock:placeParts()
         if i > 1 then
             local part = map:newBlock("BlockPart", cell[1], cell[2])
             part.dx, part.dy = self.mx - cell[1], self.my - cell[2]
-            part:setOpen(not self.solid)
+            part:setOpen(not self.solid, self.needsSupport)
             map:set(cell[1], cell[2], part)
         end
     end
@@ -137,11 +137,11 @@ function BlockPart:new(x, y, width, height)
 end
 
 
-function BlockPart:setOpen(open)
-    -- A part of a walk-through block(a Lightning Rod) is walk-through too, and comes down with it
-    self.open = open or nil
+function BlockPart:setOpen(open, held)
+    -- A part of a walk-through block(a Lightning Rod) is walk-through too. held: it comes down without a block next to it
+    self.open, self.held = open == true, held == true
     if open then
-        self.solid, self.needsSupport = false, true
+        self.solid, self.needsSupport = false, self.held
     end
 end
 
@@ -223,13 +223,18 @@ end
 
 
 function BlockPart:saveData()
-    return {name = self.name, x = self.x, y = self.y, width = self.width, height = self.height, dx = self.dx, dy = self.dy, open = self.open}
+    return {name = self.name, x = self.x, y = self.y, width = self.width, height = self.height, dx = self.dx, dy = self.dy, open = self.open, held = self.held}
 end
 
 
 function BlockPart:load(data)
     self.dx, self.dy = data.dx or 0, data.dy or 0
-    self:setOpen(data.open)
+    -- Older saves only marked the parts of a Lightning Rod. The other big blocks were solid, they are background blocks now
+    if data.held == nil then
+        self:setOpen(true, data.open)
+    else
+        self:setOpen(data.open, data.held)
+    end
 end
 
 

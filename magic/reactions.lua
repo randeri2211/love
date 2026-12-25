@@ -37,6 +37,11 @@ local function creaturesNear(ctx, range)
         end
     end
     for i, player in ipairs(Players.alive()) do add(player) end
+    for i, helper in ipairs(map.helpers ~= nil and map.helpers.list or {}) do
+        if helper:isGuard() then
+            add(helper)
+        end
+    end
     for i, enemy in ipairs(map.enemies.enemies) do add(enemy) end
     table.sort(list, function(a, b) return a.d < b.d end)
     return list

@@ -24,6 +24,9 @@ Boss.arena = 18.5
 Boss.leash = 45
 Boss.ringTime, Boss.runeTime = 0.5, 0.25
 Boss.deathTime = 1.2
+Boss.lowRest = 1            -- See restTime
+Boss.pushed = 1             -- Part of a knockback it takes, less for heavy ones(see push)
+Boss.flies = false          -- One in the air is shoved up and down too
 
 
 function Boss:setup(width, height, density)
@@ -39,11 +42,90 @@ function Boss:setup(width, height, density)
 
     self.body:setFixedRotation(true)
     self.body:setSleepingAllowed(false)
-    self.fixture = love.physics.newFixture(self.body, love.physics.newRectangleShape(width, height), density or 3)
+    -- The bottom corners are cut: a sharp one catches on the seams between the floor's hitboxes and holds it in place
+    local w, h, cut = width / 2, height / 2, TILE_SIZE / 5
+    local shape = love.physics.newPolygonShape(-w, -h, w, -h, w, h - cut, w - cut, h, -w + cut, h, -w, h - cut)
+    self.fixture = love.physics.newFixture(self.body, shape, density or 3)
     self.fixture:setCategory(ENEMY_CATEGORY)
     self.fixture:setGroupIndex(-ENEMY_CATEGORY)
     self.fixture:setFriction(0.2)
     self.fixture:setUserData(self)
+end
+
+
+function Boss:restTime(time)
+    -- A rest between attacks, shorter the lower its health is under half, down to lowRest of the time when it is almost dead
+    local health = self.hpBar.currentHP / self.hpBar.maxHP
+    return time * (self.lowRest + (1 - self.lowRest) * math.max(0, math.min(1, health / 0.5)))
+end
+
+
+function Boss:push(vx, vy)
+    -- Knockback by its weight, never faster than BOSS_PUSH_CAP
+    local function capped(speed)
+        return math.max(-BOSS_PUSH_CAP, math.min(BOSS_PUSH_CAP, speed))
+    end
+    self.movement.pushX = capped((self.movement.pushX or 0) + vx * self.pushed)
+    if self.flies then
+        self.pushY = capped((self.pushY or 0) + vy * self.pushed)
+    else
+        local x, y = self.body:getLinearVelocity()
+        self.body:setLinearVelocity(x, y + vy * self.pushed)
+    end
+end
+
+
+function Boss:shove(dt)
+    -- The speed a knockback gives it now, to add to its own. Not out of its arena
+    self.pushY = (self.pushY or 0) * math.exp(-PUSH_DECAY * dt)
+    local push = self.movement.pushX or 0
+    local x = self.body:getWorldCenter()
+    local out = self.altarX ~= nil and push * (x - self.altarX) > 0
+    if out and not self:inArena(x + (push > 0 and 1 or -1) * (self.width / 2 + 6)) then
+        push = 0
+    end
+    return push, self.pushY
+end
+
+
+function Boss:runSpeed(speed)
+    -- A run(a charge, a dash) at speed: hits from the front slow it down, to half at most, so it always arrives
+    local push = self.movement.pushX or 0
+    if push * speed >= 0 then
+        return speed
+    end
+    local slowed = math.min(math.abs(push), math.abs(speed) / 2)
+    return speed > 0 and speed - slowed or speed + slowed
+end
+
+
+function Boss:runThrough(damage, knockback, reaches)
+    -- Hits everyone its body runs through(or that reaches(self, player) says it reaches), once a run: a run starts with
+    -- self.rushed = {}
+    local x, y = self.body:getWorldCenter()
+    for i, player in ipairs(Players.alive()) do
+        local px, py = player.body:getWorldCenter()
+        local touched = math.abs(px - x) <= (self.width + player.width) / 2 + 4
+            and math.abs(py - y) <= (self.height + player.height) / 2
+        if not self.rushed[player] and (touched or (reaches ~= nil and reaches(self, player))) then
+            self.rushed[player] = player:meleeHit(self, damage, knockback)
+        end
+    end
+end
+
+
+function Boss:passThrough()
+    -- Players dont hold it up while it runs(runStates on its class), nor get carried along and hit again and again
+    -- By its state, so a joined computer's copy does it too
+    local passes = self.runStates ~= nil and self.runStates[self.state] == true and self.dying == nil
+    if passes ~= (self.passes or false) then
+        self.passes = passes
+        if passes then
+            self.fixture:setMask(PLAYER_CATEGORY)
+        else
+            self.fixture:setMask()
+        end
+    end
 end
 
 
@@ -74,6 +156,7 @@ function Boss:remoteUpdate(dt)
     if self.walking then
         self.walkClock = self.walkClock + dt
     end
+    self:passThrough()
 end
 
 

@@ -224,6 +224,10 @@ function Entity:selfHit()
     end
 end
 
+function Entity:isDead()
+    return self.dying ~= nil and self.dying ~= false or self.body == nil or self.body:isDestroyed()
+end
+
 function Entity:die()
     -- Entities with a death animation override this, by default they are just removed
     self:destroy()

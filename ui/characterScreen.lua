@@ -152,6 +152,13 @@ function CharacterScreen:blockPanel()
 end
 
 
+function CharacterScreen:typing()
+    -- True while the open block's panel has a text box open(a chest's name)
+    local panel = self:blockPanel()
+    return panel ~= nil and panel.typing ~= nil and panel:typing(self.block)
+end
+
+
 function CharacterScreen:blockInReach()
     -- True while the open block is still in the map and within interaction distance(a little more, so it doesnt flicker)
     local block = self.block

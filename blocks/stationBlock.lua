@@ -2,6 +2,7 @@ local Block = require "blocks.block"
 local BigBlock = require "blocks.bigBlock"
 local HPBar = require "components.hpBar"
 local GlyphAura = require "magic.glyphAura"
+local Items = require "items.items"
 
 -- Crafting stations: placed like any block, standing within interaction distance of one
 -- adds its recipes to the crafting list(see items/crafting)
@@ -9,6 +10,7 @@ local GlyphAura = require "magic.glyphAura"
 -- interact key, fed with fuel or powered by a mana network(see items/processing and ui/processPanel)
 local StationBlock = Block:new()
 StationBlock.station = true
+Block.asBackground(StationBlock)
 
 -- Stations by block name: their tile, how sturdy they are, whether they process, and whether they only work on mana
 -- (manaOnly: no fuel slot, see items/processing). An aura is glyphs circling over it, livelier while it works
@@ -51,6 +53,11 @@ function StationBlock:new(x, y, width, height)
 end
 
 
+function StationBlock:tooltip()
+    return Items.displayName(self.name) .. "\n" .. Block.pickUpHint()
+end
+
+
 -- What only processing stations do
 local Processing = {}
 Processing.netVolatile = {progress = true, burn = true}     -- It changes these itself, a screen never(see network/screenSync)
@@ -66,7 +73,7 @@ end
 
 
 function Processing:tooltip()
-    return (self.info.displayName or self.info.name) .. "\n" .. self.state .. "\n" .. INTERACT_KEY:upper() .. " to open"
+    return (self.info.displayName or self.info.name) .. "\n" .. self.state .. "\n" .. INTERACT_KEY:upper() .. " to open\n" .. Block.pickUpHint()
 end
 
 
@@ -76,6 +83,11 @@ function Processing:damage(dmg, power, source)
         return
     end
     Block.damage(self, dmg, power, source)
+end
+
+
+function Processing:hasContents()
+    return self.input ~= false or self.fuel ~= false or self.output ~= false
 end
 
 

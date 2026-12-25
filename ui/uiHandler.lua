@@ -53,6 +53,8 @@ function UIHandler:escape()
         self:toggleItemBrowser()
     elseif self.grimoire ~= nil then
         self:toggleGrimoire()
+    elseif self.characterScreen ~= nil and self.characterScreen:typing() then
+        self.characterScreen:blockPanel():stopTyping()
     elseif self.characterScreen ~= nil then
         self:toggleCharacterScreen()
     elseif self.spellEditor ~= nil then
@@ -297,7 +299,8 @@ function UIHandler:update()
     -- Safety net: a text box can only keep keyboard focus while a window that has one is open,
     -- a stale focus blocks every game key and crashes Slab when a key is typed into a box that isnt drawn
     if Slab.IsAnyInputFocused() and self.spellEditor == nil and self.itemBrowser == nil and not worldNameOpen()
-        and game_state ~= MULTIPLAYER_STATE and not Chat.open then
+        and game_state ~= MULTIPLAYER_STATE and not Chat.open
+        and not (self.characterScreen ~= nil and self.characterScreen:typing()) then
         Slab.SetInputFocus(nil)
     end
 

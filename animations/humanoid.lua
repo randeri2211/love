@@ -46,6 +46,7 @@ Humanoid.LIE_LIFT = 8       -- Pixels a body lying down is raised, about half th
 -- The main item is always in the right arm and the off hand item in the left, a right handed body: facing right
 -- the main item is behind the body and the off hand item in front
 Humanoid.HELD_ARMS = {main = "right_forearm", off = "left_forearm"}    -- Held at the hand, the end of the forearm
+Humanoid.HEAD_LEVEL = 0.6       -- How much of a lean the head turns back, to keep looking ahead(see bend)
 Humanoid.HELD_BOB_SPEED = 3     -- Radians a second a floating item(a focus, a tome) bobs at
 
 -- Armor: each material's pieces on one sheet(assets/art*/armor/<material>.png), a cell of ARMOR_SHEET for every part
@@ -115,6 +116,7 @@ local function buildSkinned(anim, skin)
     anim:addBone("right_forearm", "right_hand", 1, {elbow, 0}, nil, nil, nil, visual("right_forearm"))
     anim:addBone("left_forearm", "left_hand", 4, {elbow, 0}, nil, nil, nil, visual("left_forearm"))
 
+    anim.torsoLength, anim.shoulderDrop = torsoLength, shoulder     -- Neck to hips, neck to shoulders
     anim.feetDrop = torsoLength + (sheet.leg.h - sheet.leg.pivot[2]) * S    -- Neck to feet
     anim.mirrorable = true
     anim.forearmLength = (sheet.forearm.h - sheet.forearm.pivot[2]) * S     -- Elbow to hand tip
@@ -148,6 +150,7 @@ local function buildPlain(anim, width, height)
     anim:addBone("right_forearm", "right_hand", 1, {half, 0}, handWidth, half, rightHandData)
     anim:addBone("left_forearm", "left_hand", 4, {half, 0}, handWidth, half, leftHandData)
 
+    anim.torsoLength, anim.shoulderDrop = torsoHeight, 0
     anim.feetDrop = torsoHeight + legHeight
     anim.forearmLength = half
     return handHeight
@@ -584,6 +587,46 @@ function Humanoid.tilt(anim, feetX, feetY, angle)
 end
 
 
+function Humanoid.bend(anim, side, pose)
+    -- Leans a standing body(from the next place on) from its hips and spreads its legs, over the walk. pose is in radians, forward is
+    -- the side it faces(1 right, -1 left): lean, front and back(the legs, 0 hangs down), and ground: 1 keeps the feet on
+    -- the floor(the hips sink as the legs spread), 0 is in the air. nil stands up again
+    -- Returns how far the shoulders moved, and how much the arms turned with the back(take it off their own angles)
+    local transformer = anim.actor:GetTransformer()
+    if anim.bendPose == nil then
+        if pose == nil then
+            return 0, 0, 0
+        end
+        local bones = {"torso", "head", "right_leg", "left_leg"}
+        anim.bendPose = {}
+        for i, bone in ipairs(bones) do
+            anim.bendPose[bone] = {rotation = 0}
+        end
+        transformer:SetTransform("bend", anim.bendPose, bones)
+        transformer:SetPriority("bend", 1, bones)
+    end
+    transformer:SetPower("bend", pose ~= nil and 1 or 0)
+    anim.leanX, anim.leanY = 0, 0
+    if pose == nil then
+        return 0, 0, 0
+    end
+    local turned = side * pose.lean
+    anim.bendPose.torso.rotation = turned
+    anim.bendPose.head.rotation = -turned * Humanoid.HEAD_LEVEL
+    anim.bendPose.left_leg.rotation = -side * pose.front - turned
+    anim.bendPose.right_leg.rotation = -side * pose.back - turned
+    -- The rig hangs from the neck, so the neck goes around the hips
+    local leg = anim.feetDrop - anim.torsoLength
+    local sink = leg * (1 - math.max(math.cos(pose.front), math.cos(pose.back))) * pose.ground
+    local function moved(length)
+        return side * math.sin(pose.lean) * length, (1 - math.cos(pose.lean)) * length + sink
+    end
+    anim.leanX, anim.leanY = moved(anim.torsoLength)
+    local dx, dy = moved(anim.torsoLength - anim.shoulderDrop)
+    return dx, dy, turned
+end
+
+
 function Humanoid.rootY(anim, y, height)
     -- Height of the neck(where the rig hangs from and the hands are) for a body centered at y, feet at the bottom
     return y + height / 2 - anim.feetDrop
@@ -591,8 +634,8 @@ end
 
 
 function Humanoid.place(anim, x, y, height)
-    -- Hangs the rig so its feet are at the bottom of the body
-    anim.actor:GetTransformer():GetRoot().translation = {x, Humanoid.rootY(anim, y, height)}
+    -- Hangs the rig so its feet are at the bottom of the body, its neck moved by a lean(see bend)
+    anim.actor:GetTransformer():GetRoot().translation = {x + (anim.leanX or 0), Humanoid.rootY(anim, y, height) + (anim.leanY or 0)}
 end
 
 return Humanoid

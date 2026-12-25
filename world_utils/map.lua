@@ -1,4 +1,5 @@
 local Enemies = require "entities.enemies"
+local Helpers = require "entities.helpers"
 local Generator = require "world_utils.generator"
 local Drops = require "world_utils.drops"
 local Projectiles = require "world_utils.projectiles"
@@ -37,6 +38,9 @@ end
 function Map:emptyMap()
     -- Forgets every chunk, the map starts over from its seed
     self.enemies = Enemies:new()
+    self.helpers = Helpers.new()        -- Bound helpers(see entities/helpers)
+    self.watchers = {}          -- Told about every block placed or removed: watchers[owner] = fn(x, y)(see BindingStone:plan)
+    self.lifts = {}             -- Loaded lifts, their columns are drawn(see drawGlow)
     if self.drops ~= nil then
         self.drops:clear()
     end
@@ -242,6 +246,9 @@ function Map:trackNode(block, added)
     end
     if block.update ~= nil then
         self.tickers[block] = added or nil
+    end
+    if block.lift then
+        self.lifts[block] = added or nil
     end
     if not block.manaNode or (self.manaNodes[block] ~= nil) == added then
         return
@@ -494,6 +501,9 @@ function Map:set(x, y, block)
     self:refreshHitbox(x + 1, y)
     self:refreshHitbox(x, y - 1)
     self:refreshHitbox(x, y + 1)
+    for owner, watcher in pairs(self.watchers) do
+        watcher(x, y)
+    end
 end
 
 
@@ -552,7 +562,11 @@ function Map:refreshHitbox(x, y)
         return
     end
     -- Trees and plants never get hitboxes, and a block next to one touches air
-    if not block.solid then
+    -- A platform is open too, but its top holds bodies up
+    if block.platform then
+        block:generateHitbox(self:chunkBody(x, y))
+        return
+    elseif not block.solid then
         block:destroyHitbox()
         return
     end
@@ -814,6 +828,7 @@ function Map:draw()
     end
 
     self.drops:draw()
+    self.helpers:draw()
     map.enemies:draw()
     self.projectiles:draw()
 end
@@ -827,10 +842,73 @@ function Map:drawFront()
 end
 
 
+local bodyMask = nil    -- Only the drawn pixels of a body, not the empty ones around it
+
+
+local function inFront(block)
+    -- The players and enemies standing in front of a background block, by what draws them
+    local x, y, w, h = block.x, block.y, block.width, block.height
+    if block.box ~= nil then
+        x, y, w, h = block:box()
+    end
+    local found = {}
+    local function look(creature, draw)
+        local cx, cy = creature.body:getWorldCenter()
+        local reachX, reachY = (creature.width or TILE_SIZE) + TILE_SIZE, (creature.height or TILE_SIZE) + TILE_SIZE
+        if cx > x - reachX and cx < x + w + reachX and cy > y - reachY and cy < y + h + reachY then
+            table.insert(found, draw)
+        end
+    end
+    for i, player in ipairs(require("entities.players").alive()) do
+        look(player, function() player.anim.actor:Draw() end)
+    end
+    for i, enemy in ipairs(map.enemies.enemies) do
+        if not enemy.body:isDestroyed() then
+            look(enemy, function() enemy:draw() end)
+        end
+    end
+    for i, helper in ipairs(map.helpers.list) do
+        look(helper, function() helper:draw() end)
+    end
+    return found
+end
+
+
 function Map:drawGlow()
     -- The parts of blocks that shine through the dark(the mana in a battery), drawn over the world light
     for i, block in ipairs(self.glowing or {}) do
-        block:drawGlow()
+        local bodies = block.background and inFront(block) or {}
+        if #bodies > 0 then
+            -- The light is over the bodies already, so whoever stands in front is cut out of the glow
+            bodyMask = bodyMask or love.graphics.newShader([[
+                vec4 effect(vec4 color, Image tex, vec2 uv, vec2 screen) {
+                    if (Texel(tex, uv).a < 0.5) { discard; }
+                    return vec4(1.0);
+                }
+            ]])
+            love.graphics.push("all")
+            love.graphics.stencil(function()
+                love.graphics.setShader(bodyMask)
+                for j, draw in ipairs(bodies) do
+                    draw()
+                end
+            end, "replace", 1)
+            love.graphics.setShader()
+            love.graphics.setStencilTest("equal", 0)
+            block:drawGlow()
+            love.graphics.setStencilTest()
+            love.graphics.pop()
+        else
+            block:drawGlow()
+        end
+    end
+    -- The columns of lifts, from map.lifts as the lift itself can be far under the screen
+    local camX, camY = game_cam:position()
+    local w, h = love.graphics.getDimensions()
+    for lift in pairs(self.lifts) do
+        if math.abs(lift.x - camX) < w / 2 + TILE_SIZE and lift.y > camY - h / 2 and lift.y < camY + h / 2 + LIFT_HEIGHT * TILE_SIZE then
+            lift:drawBeam()
+        end
     end
 end
 

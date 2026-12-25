@@ -1,3 +1,4 @@
+local Block = require "blocks.block"
 local BigBlock = require "blocks.bigBlock"
 local HPBar = require "components.hpBar"
 local ManaShader = require "world_utils.manaShader"
@@ -9,6 +10,7 @@ local ManaShader = require "world_utils.manaShader"
 local ManaBattery = BigBlock:new()
 ManaBattery.panel = "ui.batteryPanel"      -- What interacting opens(see CharacterScreen:blockPanel)
 ManaBattery.footprint = {2, 2}
+Block.asBackground(ManaBattery)
 ManaBattery.manaNode = true     -- Part of a mana network(see world_utils/manaNetwork)
 ManaBattery.netVolatile = {mana = true}     -- It fills and empties itself, a screen never(see network/screenSync)
 ManaBattery.WINDOW = {6, 5, 20, 22}     -- The glass in its 32 x 32 picture at the 16 pixel layout: x, y, width, height
@@ -56,8 +58,8 @@ end
 
 
 function ManaBattery:tooltip()
-    return string.format("Mana Battery\n%d / %d mana\nFeeding you: %s", math.floor(self.mana), MANA_BATTERY_CAPACITY,
-        self.feedPlayer and "on" or "off (" .. INTERACT_KEY:upper() .. " to open)")
+    return string.format("Mana Battery\n%d / %d mana\nFeeding you: %s\n%s", math.floor(self.mana), MANA_BATTERY_CAPACITY,
+        self.feedPlayer and "on" or "off (" .. INTERACT_KEY:upper() .. " to open)", Block.pickUpHint())
 end
 
 

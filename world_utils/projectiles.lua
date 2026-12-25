@@ -23,13 +23,22 @@ end
 
 
 local function playerAt(x, y)
-    -- The living player whose body a point is inside, nil for none
+    -- The living player or guarding helper whose body a point is inside, nil for none
+    local function inside(each)
+        if each:isDead() then
+            return false
+        end
+        local px, py = each.body:getWorldCenter()
+        return math.abs(x - px) <= each.width / 2 and math.abs(y - py) <= each.height / 2
+    end
     for i, each in ipairs(Players.all) do
-        if not each:isDead() then
-            local px, py = each.body:getWorldCenter()
-            if math.abs(x - px) <= each.width / 2 and math.abs(y - py) <= each.height / 2 then
-                return each
-            end
+        if inside(each) then
+            return each
+        end
+    end
+    for i, helper in ipairs(map.helpers ~= nil and map.helpers.list or {}) do
+        if helper:isGuard() and inside(helper) then
+            return helper
         end
     end
     return nil

@@ -105,7 +105,7 @@ local function combatStats(entity)
     -- Constitution
     local constitutionMaxHPModifier = CONSTITUTION_HP
     entity.hpBar.maxHP = entity.hpBar.baseMaxHP + constitutionMaxHPModifier * stats.constitution + (bonus.hp or 0)
-    entity.hpBar.maxHP = entity.hpBar.maxHP * (1 + ENEMY_LEVEL_HP * past)
+    entity.hpBar.maxHP = entity.hpBar.maxHP * (1 + ENEMY_LEVEL_HP * past) * (entity.hpPart or 1)      -- hpPart: the Knight Lord's own knights
     entity.hpBar.regen = entity.hpBar.baseRegen + CONSTITUTION_HP_REGEN * stats.constitution + (bonus.hpRegen or 0)
 
     -- Shields(see items/offHands): a chance to block a whole hit, and a tome's mana shield(see Player:updateShield)

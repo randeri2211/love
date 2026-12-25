@@ -28,6 +28,8 @@ LOOT_GRAPH = false
 WIKI = false                    -- --wiki writes the wiki's data and pictures and quits(see tools/wiki/dump.lua)
 RUN_TESTS = false               -- --test runs tests/lootTests and quits
 BALANCE_REPORT = false          -- --balance prints tests/balanceReport and quits
+BOSS_FIGHT = nil                -- --boss <name> starts at that boss's lair, geared for it(see tools/bossFight)
+HELPER_TEST = false             -- --helper starts in a small base with a bound helper(see tools/helperTest)
 -- Multiplayer without the menu(see network/net.lua): --host <world> plays that world and listens for players,
 -- --join <address> connects to a host, --name <name> and --port <number> go with either
 LAUNCH_HOST, LAUNCH_JOIN, LAUNCH_NAME, LAUNCH_PORT = nil, nil, nil, nil
@@ -44,8 +46,11 @@ for i, a in ipairs(arg or {}) do
     WIKI = WIKI or a == "--wiki"
     RUN_TESTS = RUN_TESTS or a == "--test"
     BALANCE_REPORT = BALANCE_REPORT or a == "--balance"
+    HELPER_TEST = HELPER_TEST or a == "--helper"
     local value = (arg or {})[i + 1]
-    if a == "--host" then
+    if a == "--boss" then
+        BOSS_FIGHT = value or ""
+    elseif a == "--host" then
         LAUNCH_HOST = value
     elseif a == "--join" then
         LAUNCH_JOIN = value
@@ -79,6 +84,8 @@ if RELEASE then
     WIKI = false
     RUN_TESTS = false
     BALANCE_REPORT = false
+    BOSS_FIGHT = nil
+    HELPER_TEST = false
 end
 if not TESTING then
     DEBUG_GLYPH_WALL_KEY = nil
@@ -211,6 +218,8 @@ KNOCKBACK_VERTICAL = 0.35       -- Up and down pushes are weaker, sideways pushe
 
 REPEAT_DELAY = 0.1              -- Seconds between the casts of a Repeat
 RECOIL_SPEED = 6 * TILE_SIZE * math.sqrt(GRAVITY_MULTIPLIER)    -- Push speed of one Recoil rune on a normal cast(scaled so rocket jumps keep their height)
+BOSS_PUSH_CAP = 10 * TILE_SIZE  -- Fastest a boss is ever shoved, stacked Repel runes dont throw it through its hall
+BOSS_PUSHED = {lord = 0.6, golem = 0.5, toad = 0.5, storm = 0.7, phoenix = 0.8}     -- Part of a knockback they take, the others take all of it
 PUSH_DECAY = 6                  -- How fast horizontal knockback fades(per second)
 
 AREA_PULL_SPEED = 120           -- Pixels per second a gravity Area pulls enemies toward its center
@@ -356,19 +365,20 @@ SKELETON_ARMOR_MAX = 0.8
 SKELETON_ARMOR_DROP = 0.12          -- Chance each piece it wore drops when it dies
 -- Apprentice mages(see entities/apprenticeMage): keep their distance and cast a fire or frost bullet
 -- The Unicorn, the first boss(see entities/unicorn)
-UNICORN_HP = 450
+UNICORN_HP = 2000               -- For iron tools with all six slots full, it was 450 for two Damage runes
 UNICORN_XP = 400
 UNICORN_SPEED = BASE_MOVE_SPEED * 0.8
 UNICORN_RANGE = {6 * TILE_SIZE, 11 * TILE_SIZE}     -- It backs off closer than this and comes in further than that
-UNICORN_TOUCH = 10                  -- Its touch, and a charge hitting the player
-UNICORN_CHARGE_DAMAGE = 28
+UNICORN_TOUCH = 15                  -- Its touch, and a charge running through a player
+UNICORN_CHARGE_DAMAGE = 45
 UNICORN_CHARGE_SPEED = 15 * TILE_SIZE
 UNICORN_CHARGE_TIME = 3             -- Most seconds a charge runs without hitting a wall
-UNICORN_BEAM_DAMAGE = 7             -- Every hit of its horn beam
+UNICORN_BEAM_DAMAGE = 11            -- Every hit of its horn beam
 UNICORN_BEAM_INTERVAL = 0.2         -- Seconds between beam hits
+UNICORN_LOW_REST = 0.4              -- Part of its rest between attacks left when it is almost dead, all of it from half health up
 UNICORN_STOMP_RANGE = 16 * TILE_SIZE    -- It only stomps with the player this close
 UNICORN_RING_TIME = 0.5             -- Its cast circles, slower than a mage's so they read as a tell
-UNICORN_RUNE_TIME = 0.25
+UNICORN_RUNE_TIME = 0.17
 UNICORN_LEASH = 45                  -- Tiles from its altar the player can go before it leaves
 UNICORN_ARENA = 18.5                -- Tiles from its altar it stays within: the left wall, a tile short of the door
 UNICORN_CHARGE_ROOM = 5             -- Tiles ahead it needs to charge
@@ -405,35 +415,57 @@ LANCE_HOLD = 0.2
 LANCE_PULL = 0.4
 LANCE_REST = 1.5
 -- The Knight Lord(see entities/knightLord), the castle's optional boss
-LORD_HP = 650
+LORD_HP = 3000                      -- For spells with all six slots full of Damage, not two(see tests/balanceReport)
+LORD_KNIGHT_HP = 0.3                -- Part of a castle knight's health the two he calls have: a distraction, he is the fight
 LORD_XP = 600
 LORD_SPEED = BASE_MOVE_SPEED * 0.5
 LORD_SIZE = 1.5                     -- Times a player
-LORD_TOUCH = 10
-LORD_CLEAVE_DAMAGE = 24
+LORD_TOUCH = 25
+LORD_CLEAVE_DAMAGE = 55
 LORD_CLEAVE_RANGE = 4 * TILE_SIZE
-LORD_RUSH_DAMAGE = 26
+LORD_RUSH_DAMAGE = 70
 LORD_RUSH_SPEED = 12 * TILE_SIZE
+LORD_LEAP_DAMAGE = 70
+LORD_LEAP_RANGE = 2.5 * TILE_SIZE   -- To each side of where he lands
+LORD_LEAP_HEIGHT = 4.5 * TILE_SIZE
+LORD_FIRE_DAMAGE = 50
+LORD_FIRE_GAP = 4                   -- Tiles from one fire of his to the next, the second row comes up between the first
+LORD_FIRE_WIDTH = 1.6 * TILE_SIZE
+LORD_FIRE_HEIGHT = 5 * TILE_SIZE    -- Too high to jump
+LORD_LOW_REST = 0.5                 -- Part of his rest between attacks left when he is almost dead(see Boss:restTime)
 LORD_WALL_GAP = 4                   -- Tiles behind its player that the wall comes up
 LORD_WALL_HEIGHT = 4                -- Tiles
 LORD_WALL_TIME = 5                  -- Seconds it stands
+LORD_WALL_HP = 25                   -- Of each of its blocks, about 4 bullets with every slot full of Damage
 LORD_ARENA = 14
 LORD_LEASH = 40
 LORD_WAKE = 11                      -- Tiles from his throne a player can come before he stands up
 CASTLE_LEVEL = 7                    -- His knights are never weaker than this
+LORD_LIGHT = {1, 0.4, 0.28}          -- The oath light in his sword
 CASTLE_LIGHT = {1, 0.75, 0.45}
 
 -- The Magma Golem(see entities/magmaGolem), slow and heavy, its crust blocks most of a hit until it cracks
-GOLEM_HP = 1000
+GOLEM_HP = 3000                     -- For full spells, and two thirds of the damage gets through its crust
 GOLEM_XP = 900
 GOLEM_SPEED = BASE_MOVE_SPEED * 0.4
-GOLEM_TOUCH = 14
+GOLEM_TOUCH = 30
 GOLEM_CRUST = 0.4                   -- Part of a hit that gets through its crust
 GOLEM_CRACK_TIME = 2.6              -- Seconds the crust stays open after a slam or an eruption
 GOLEM_FROST_HOLD = 2                -- Most seconds Frost on it keeps the crust open longer
 GOLEM_RESIST = {Fire = 80, Frost = -50}
 GOLEM_NEAR = 4 * TILE_SIZE          -- It walks at the player until this close
 GOLEM_SLAM_RANGE = 14 * TILE_SIZE
+GOLEM_WAVE_DAMAGE = 60              -- Of its bullets, whatever their runes make of it
+GOLEM_THROW_DAMAGE = 50
+GOLEM_VENT_DAMAGE = 38
+GOLEM_LOW_REST = 0.5                -- Part of its rest between attacks left when it is almost dead(see Boss:restTime)
+GOLEM_BREATH_DAMAGE = 45            -- Of its fire breath, and it sets on fire
+GOLEM_BREATH_RANGE = 7 * TILE_SIZE  -- From its mouth
+GOLEM_BREATH_TELL = 1.1             -- Seconds it breathes in before
+GOLEM_ROCK_DAMAGE = 60              -- Of a rock from the roof
+GOLEM_ROCK_SIZE = 1.2 * TILE_SIZE   -- How far to each side of its middle one hits
+GOLEM_ROCK_TIME = 1                 -- Seconds the floor glows before one lands
+GOLEM_ROCKS = {6, 9}                -- How many come down after each other, and under half its health
 GOLEM_ERUPT_TELL = 1.2              -- Seconds the magma glows before it erupts
 GOLEM_ARENA = 18.5
 GOLEM_LEASH = 45
@@ -441,14 +473,23 @@ GOLEM_LIGHT = {1, 0.72, 0.5}
 MAGMA_LIGHT = {1, 0.6, 0.32}
 MAGMA_BURN = 2                      -- How strong the burn from standing on magma is, times a plain Fire hit
 -- The Storm Elemental(see entities/stormElemental), fast and in the air
-STORM_HP = 1800
+STORM_HP = 3400
 STORM_XP = 1400
 STORM_SPEED = 9 * TILE_SIZE
-STORM_TOUCH = 10
-STORM_STRIKE_DAMAGE = 24            -- Lightning coming down on a marked spot
-STORM_DASH_DAMAGE = 26
+STORM_TOUCH = 30
+STORM_LOW_REST = 0.5                -- Part of its rest between attacks left when it is almost dead(see Boss:restTime)
+STORM_STRIKE_DAMAGE = 62            -- Lightning coming down on a marked spot
+STORM_BOLT_DAMAGE = 52
+STORM_DASH_DAMAGE = 75
 STORM_DASH_SPEED = 26 * TILE_SIZE
-STORM_TRAIL_DAMAGE = 8              -- The sparks a dash leaves, twice a second
+STORM_TRAIL_DAMAGE = 34             -- The sparks a dash leaves, twice a second
+STORM_WEB_DAMAGE = 65               -- The crossed lines of lightning
+STORM_WEB_TELL = 1.15               -- Seconds they show before they light up
+STORM_CLAP_DAMAGE = 90              -- The thunderclap around it
+STORM_CLAP_TELL = 2.2               -- Seconds it gathers the wind before
+STORM_CLAP_RADIUS = 6.5             -- Tiles
+STORM_CLAP_PULL = 2                 -- Tiles a second the wind pulls at players meanwhile, they walk at 4
+STORM_SPENT_TIME = 2                -- Seconds it hangs low after a thunderclap
 STORM_STUN_TIME = 3                 -- Seconds a rod that draws a strike stuns it
 STORM_ROD_RANGE = 10                -- Tiles from a marked spot a rod draws its strike
 STORM_RANGE = 7                     -- Tiles beside and over its player it flies
@@ -568,6 +609,7 @@ BEDROCK_ROWS = 3        -- Unbreakable rows at the bottom of the world
 
 -- Items and inventory(see items/ and world_utils/drops)
 INVENTORY_SIZE = 40             -- Slots, 4 rows of 10
+CHEST_NAME_LENGTH = 24          -- Most letters in the name a player gives a chest
 CHEST_COLUMNS = 10              -- Chests have rows as wide as the inventory(see blocks/chestBlock)
 PLACE_REACH = 6 * TILE_SIZE     -- How far from the player blocks can be placed
 PLACE_INTERVAL = 0.12           -- Seconds between blocks while the place button is held
@@ -856,6 +898,49 @@ BLOCKS_CATEGORY = 3
 SPELLS_CATEGORY = 4
 ENEMY_CATEGORY = 5
 ITEM_CATEGORY = 6       -- Dropped items, they only collide with blocks
+HELPER_CATEGORY = 7     -- Bound helpers, they only collide with blocks too
+
+-- Lifts(see blocks/liftBlock)
+LIFT_HEIGHT = 12                -- Tiles over a lift its column goes
+LIFT_SPEED = 6 * TILE_SIZE
+LIFT_COLOR = {0.45, 0.85, 1}
+
+-- Bound helpers(see entities/helper and blocks/bindingStone)
+HELPER_HP = 100
+HELPER_BUILD = {intelligence = 3, constitution = 3, concentration = 2}     -- Where its level's stat points go
+HELPER_LEVEL_SHARE = 0.5        -- Its level is this part of its owner's
+HELPER_SPELLS = 3               -- Spells it can be taught
+HELPER_HEAL = 3                 -- Health a second it gets back after HELPER_HEAL_WAIT seconds without a hit
+HELPER_HEAL_WAIT = 5
+HELPER_MANA_REGEN = 3           -- Mana a second it gets on its own
+HELPER_MANA_FILL = 8            -- Mana a second its owner's network gives it, when a node is in reach of its stone
+HELPER_REFORM = 20              -- Seconds after it falls before its stone makes it again
+HELPER_LOOK = 0.25              -- Seconds between looks for enemies
+HELPER_KEEP = 5                 -- Tiles a guard likes to keep from an enemy
+HELPER_HURRY = 1.9              -- How much faster it walks away from an enemy than on its rounds
+HELPER_CAST_REST = 0.25         -- Seconds a guard waits between casts(enemies wait ENEMY_CAST_REST)
+HELPER_BEAM_PUSH = 0.2          -- Least knockback of a guard's held laser, it stands still and has to keep them off
+HELPER_ORDERS = 4               -- Things it can be told to make(see items/orders)
+HELPER_CARRY = 12               -- Stacks it can carry between chests and stations
+HELPER_BATCH = 10               -- Most times it makes something before it brings it away
+HELPER_CRAFT_TIME = 1.5         -- Seconds it takes to make something once
+HELPER_REACH = 2.2              -- Tiles from the middle of its body it reaches a chest or station
+HELPER_SPEED = 3.5 * TILE_SIZE
+HELPER_JUMP = 4.4               -- The highest jump in tiles, about the player's
+HELPER_DROP = 12                -- The deepest fall it takes on purpose
+HELPER_SKIN = "helper"          -- Placeholder: the player's skin in the colors of its stone
+HELPER_COLOR = {0.45, 0.85, 1}
+HELPER_WALK_CYCLE = 0.8
+HELPER_RADIUS = 14              -- Tiles from its stone it goes, set in the stone's screen
+HELPER_MIN_RADIUS = 4
+HELPER_MAX_RADIUS = 24
+HELPER_REST = {0.6, 2.5}        -- Seconds it waits somewhere before it goes on
+HELPER_LOST_TIME = 3            -- Seconds without a way home before its stone calls it back
+HELPER_LEARN_DELAY = 0.4        -- Seconds after the last change to its area before it is looked over again
+HELPER_SURVEY_NODES = 4         -- Places it looks over each step
+-- Its body for the route search, in tiles(see world_utils/pathfinder)
+HELPER_BODY = {width = PLAYER_WIDTH / TILE_SIZE, height = PLAYER_HEIGHT / TILE_SIZE, speed = HELPER_SPEED / TILE_SIZE,
+    gravity = GRAVITY / TILE_SIZE, rise = HELPER_JUMP, drop = HELPER_DROP, liftSpeed = LIFT_SPEED / TILE_SIZE, liftHeight = LIFT_HEIGHT}
 
 IN_WORLD_STATE = "IN_WORLD"
 PICK_WORKD_STATE = "PICK_WORLD"

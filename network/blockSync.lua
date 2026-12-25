@@ -1,5 +1,6 @@
 local Net = require "network.net"
 local Map = require "world_utils.map"
+local ChestBlock = require "blocks.chestBlock"
 
 -- Blocks changing on every computer(see docs/multiplayer-network.md, step 4)
 -- Only the host changes the world: a joined player's digging and building are their commands, acted on there
@@ -59,6 +60,26 @@ Net.on("blocks", function(message)
         if x ~= nil and y ~= nil and x == math.floor(x) and y == math.floor(y) then
             map:set(x, y, map:blockOfEntry(cell.block, x, y))
         end
+    end
+end)
+
+
+-- A chest's name goes to everyone at once: whoever isnt looking into the chest sees it too(a bound helper's screen)
+ChestBlock.onNamed = function(chest)
+    if Net.role == "host" then
+        Net.broadcast({type = "named", x = chest.mx, y = chest.my, name = chest.customName})
+    end
+end
+
+
+Net.on("named", function(message)
+    local x, y = tonumber(message.x), tonumber(message.y)
+    if Net.role ~= "client" or game_state ~= IN_WORLD_STATE or x == nil or y == nil then
+        return
+    end
+    local chest = map:peek(x, y)
+    if chest ~= nil and chest.chest then
+        chest:rename(message.name)
     end
 end)
 

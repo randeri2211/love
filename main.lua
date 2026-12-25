@@ -121,6 +121,17 @@ function love.load(args)
         end
         return
     end
+    if BOSS_FIGHT then
+        local ok, problem = require("tools.bossFight").start(BOSS_FIGHT)      -- Trying one boss(see tools/bossFight)
+        if not ok then
+            print(problem)
+        end
+        return
+    end
+    if HELPER_TEST then
+        require("tools.helperTest").start()     -- A small base with a bound helper(see tools/helperTest)
+        return
+    end
     launchMultiplayer()
 end
 
@@ -228,6 +239,7 @@ local function gameStep(dt)
     if Net.role ~= "client" then
         ManaNetwork.update(dt)      -- A full player's regen fills the batteries around them(see world_utils/manaNetwork)
         Simulation.update(dt)       -- Network chunks keep running while the player is away(see world_utils/simulation)
+        map.helpers:update()        -- Moved by their stones just now, the others freeze(see entities/helpers)
         map.enemies:update(dt)
         Spawner.update(dt)      -- New enemies around the player, far spawned ones go(see world_utils/spawner)
     else
@@ -378,6 +390,7 @@ function love.draw()
             end
             spells:draw()
             map.enemies:drawCasting()
+            map.helpers:drawCasting()
             map.enemies:drawEcho()     -- Only while the Echo Charm is worn(see Enemies:drawEcho)
             OreSight.draw()     -- Only while the Prospector's Loupe is worn(see world_utils/oreSight)
             for i, each in ipairs(Players.all) do
@@ -502,7 +515,7 @@ function love.keypressed(key)
             end
         elseif not paused then
             if key == INTERACT_KEY then
-                localPlayer:interact()
+                localPlayer:interact(love.keyboard.isDown("lshift", "rshift"))
             elseif key == DEBUG_SLOWER_KEY then
                 localPlayer:addStat("swiftness", -10)
             elseif key == DEBUG_FASTER_KEY then

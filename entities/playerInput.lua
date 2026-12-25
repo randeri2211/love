@@ -73,6 +73,8 @@ function PlayerInput.apply(who, command, dt)
     who.command = command or PlayerInput.EMPTY
     if command ~= nil then
         who:update(dt)
+    elseif who.body:getGravityScale() == 0 then
+        who.body:setLinearVelocity(0, 0)        -- In a lift with a menu open it hangs there, nothing else would stop it
     end
     -- Another player on a joined computer: its casts are shown as the host says(see network/playerSync)
     if who.castsFromHost then

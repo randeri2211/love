@@ -63,7 +63,14 @@ end
 function Players.spares(caster, entity)
     -- True when a hit from caster passes entity by because they are on the same side: a player's spells never hurt
     -- another player unless the world has friendly fire, and a turret's(alliedWithPlayer) never hurt any player
-    if caster == nil or entity == nil or not Players.isPlayer(entity) then
+    -- Bound helpers are on the players' side whatever the world allows(see entities/helper)
+    if caster == nil or entity == nil then
+        return false
+    end
+    if entity.helper then
+        return caster.alliedWithPlayer == true or Players.isPlayer(caster)
+    end
+    if not Players.isPlayer(entity) then
         return false
     end
     if caster.alliedWithPlayer == true then
@@ -79,6 +86,18 @@ function Players.alive()
     for i, player in ipairs(Players.all) do
         if not player:isDead() then
             table.insert(list, player)
+        end
+    end
+    return list
+end
+
+
+function Players.targets()
+    -- Everyone an enemy's own attacks can hit: the living players and the bound helpers that guard, a new list each call
+    local list = Players.alive()
+    for i, helper in ipairs(map ~= nil and map.helpers ~= nil and map.helpers.list or {}) do
+        if helper:isGuard() and not helper:isDead() then
+            table.insert(list, helper)
         end
     end
     return list

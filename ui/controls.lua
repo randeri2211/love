@@ -31,6 +31,8 @@ function Controls.sections()
         {title = "Moving", rows = {
             {move, "Walk"},
             {keyName(JUMP_KEY), "Jump"},
+            {keyName(AIM_DOWN_KEY), "Drop through a platform"},
+            {keyName(AIM_UP_KEY) .. " / " .. keyName(AIM_DOWN_KEY), "Up and down in a lift"},
         }},
         {title = "Magic", rows = {
             {MOUSE_NAMES[CAST_BUTTON], "Cast the selected spell"},
@@ -43,6 +45,7 @@ function Controls.sections()
             {"1-0 / wheel", "Pick a hotbar slot"},
             {MOUSE_NAMES[PLACE_BUTTON], "Place a block, or read a scroll"},
             {keyName(INTERACT_KEY), "Use chests, tables and stations"},
+            {"Shift + " .. keyName(INTERACT_KEY), "Pick up a station or battery"},
             {keyName(CHARACTER_KEY), "Character and inventory"},
             {"Shift + click", "Send a stack to a chest, station, gear or hotbar"},
             {"Ctrl + click", "Lock an inventory slot"},

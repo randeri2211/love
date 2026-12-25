@@ -35,7 +35,7 @@ Your spell decides how fast you dig. Your wand's **core** decides what you can d
 If a block does not crack at all, you need a better core, not a stronger spell.
 
 ## Copper
-With a wooden wand, dig 20 stone and make a [[Forge]] by hand. Look for copper about 20 tiles down, and smelt the ore into a [[CopperBar]] with wood as fuel. Make the Copper Core first, since it opens iron. Armor comes next.
+With a wooden wand, dig 20 stone and make a [[Forge]] by hand. You walk through stations, and Shift+E picks an empty one back up. Look for copper about 20 tiles down, and smelt the ore into a [[CopperBar]] with wood as fuel. Make the Copper Core first, since it opens iron. Armor comes next.
 
 ## Writing your own spells
 Open the spell editor with \`C\`. A spell has a **form** in the middle, which is its shape, and **modifiers** around it that change it. You draw each one by hand, and the closer your drawing is, the stronger it gets.
@@ -148,8 +148,8 @@ What every creature that is out to get you has in common. Its own page tells wha
 - **Rests** {{LANCE_REST}} seconds between thrusts.
 `,
         Unicorn: `
-Between attacks it keeps {{tiles UNICORN_RANGE.1}} to {{tiles UNICORN_RANGE.2}} tiles from you, for {{Unicorn.REST_TIME.1}} to {{Unicorn.REST_TIME.2}} seconds.
-- **Charge:** scrapes its hoof twice, then runs horn first at {{tiles UNICORN_CHARGE_SPEED}} tiles a second for {{UNICORN_CHARGE_DAMAGE}} damage. Jump over it. It stands dazed for {{Unicorn.STUN_TIME}} seconds after it hits a wall.
+Between attacks it keeps {{tiles UNICORN_RANGE.1}} to {{tiles UNICORN_RANGE.2}} tiles from you, for {{Unicorn.REST_TIME.1}} to {{Unicorn.REST_TIME.2}} seconds. Under half health it rests less and less.
+- **Charge:** scrapes its hoof twice, then runs horn first at {{tiles UNICORN_CHARGE_SPEED}} tiles a second for {{UNICORN_CHARGE_DAMAGE}} damage, straight through you. Jump over it. It stands dazed for {{Unicorn.STUN_TIME}} seconds after it hits a wall.
 - **Beam:** a circle builds at its horn, then a level beam crosses the hall for {{Unicorn.BEAM_TIME}} second, with {{UNICORN_BEAM_DAMAGE}} damage every {{UNICORN_BEAM_INTERVAL}} seconds. It does not follow you, so jump or stand behind a block.
 - **Stomp:** only when you are within {{tiles UNICORN_STOMP_RANGE}} tiles. It rears up, then lands and sends a wave along the floor both ways. Jump over the wave.
 
@@ -157,19 +157,24 @@ It leaves when you go more than {{UNICORN_LEASH}} tiles from its altar.
 `,
         KnightLord: `
 He sits on his throne until every guard is dead and you come within {{LORD_WAKE}} tiles of him. Then the gate shuts and he stands up.
-- **Cleave:** when you are within {{tiles LORD_CLEAVE_RANGE}} tiles. He raises his sword for {{KnightLord.RAISE_TIME}} seconds, then hits everyone in front of him for {{LORD_CLEAVE_DAMAGE}} damage. His back is safe.
-- **Wall and rush:** a wall of mana blocks {{LORD_WALL_HEIGHT}} high comes up {{LORD_WALL_GAP}} tiles behind you, and he rushes at you for {{LORD_RUSH_DAMAGE}} damage. Jump over him or break the wall. Whatever stops him leaves him dazed for {{KnightLord.DAZE_TIME}} seconds, the best time to hit him.
-- **Bolt:** when you are further away, a big bullet flies level along the hall.
-- **At half health** he calls one shield knight and one lance knight, once.
+- **Cleave:** when you are within {{tiles LORD_CLEAVE_RANGE}} tiles. He raises his sword for {{KnightLord.RAISE_TIME}} seconds, then hits everyone in front of him for {{LORD_CLEAVE_DAMAGE}} damage. If you are still near, he turns to you and cuts again, up to three times under half health. Get away from him.
+- **Leap:** when you are further away. He jumps at the spot you stand on and hits everyone within {{tiles LORD_LEAP_RANGE}} tiles of it for {{LORD_LEAP_DAMAGE}} damage. The floor glows where he lands: run out of it. His sword stays stuck for {{KnightLord.LAND_TIME}} seconds, a good time to hit him.
+- **Oath fires:** he drives his sword into the floor. It glows for {{KnightLord.FIRE_TELL.1}} seconds, then fires rise {{LORD_FIRE_GAP}} tiles apart for {{LORD_FIRE_DAMAGE}} damage, one of them under you, then a second row in the gaps. They are too high to jump, so step between them, twice.
+- **Wall:** a wall of mana blocks {{LORD_WALL_HEIGHT}} high comes up {{LORD_WALL_GAP}} tiles behind you, each with {{LORD_WALL_HP}} health. Then he sends a slash or rushes, by turns.
+- **Slash:** a fast cut of light flies level along the hall. Jump over it. He also uses it without a wall when you are further away.
+- **Rush:** he runs through you, blade first, for {{LORD_RUSH_DAMAGE}} damage, up to the wall. Jump over him. Whatever stops him leaves him dazed for {{KnightLord.DAZE_TIME}} seconds, the best time to hit him.
+- **At half health** he calls one shield knight and one lance knight, once. From then on he also rests less and less.
 
 He sits down again when you go more than {{LORD_LEASH}} tiles away, and his knights leave with him.
 `,
         MagmaGolem: `
 It walks at you slowly until it is {{tiles GOLEM_NEAR}} tiles away. Its crust lets only {{percent GOLEM_CRUST}} of a hit through while it is whole.
-- **Slam:** when you are within {{tiles GOLEM_SLAM_RANGE}} tiles. It raises its fists for at least {{MagmaGolem.RAISE_TIME}} seconds, then sends a burning wave along the floor both ways. Jump over it.
+- **Slam:** when you are within {{tiles GOLEM_SLAM_RANGE}} tiles. It raises its fists for at least {{MagmaGolem.RAISE_TIME}} seconds, then sends a burning wave along the floor both ways for {{GOLEM_WAVE_DAMAGE}} damage. Jump over it. Under half health it does this twice.
+- **Fire breath:** when you are close. It breathes in for {{GOLEM_BREATH_TELL}} seconds, then pours fire {{tiles GOLEM_BREATH_RANGE}} tiles over the side it faces for {{MagmaGolem.BREATH_TIME}} seconds. Each hit is {{GOLEM_BREATH_DAMAGE}} damage and burns. It does not turn, and hits land in full meanwhile, so climb over it (touching it does not hurt then) and attack its back, or back away.
+- **Cave-in:** it pounds the floor and {{GOLEM_ROCKS.1}} rocks come down one after the other, {{GOLEM_ROCKS.2}} under half health, each on the spot where you stood {{GOLEM_ROCK_TIME}} second before. They hit for {{GOLEM_ROCK_DAMAGE}}. Keep moving.
 - **Throw:** three molten rocks in arcs, one at you and one {{tiles MagmaGolem.ROCK_SPREAD}} tiles to each side. They burst into flame where they land. Its crust does not crack after this one.
 - **Eruption:** every magma pool glows for at least {{GOLEM_ERUPT_TELL}} seconds, then throws up fire that rains down around it. Get away from the pools.
-- **Cracked open:** after a slam or an eruption its crust stays open for {{GOLEM_CRACK_TIME}} seconds, and hits land in full. Frost on it keeps the crust open for up to {{GOLEM_FROST_HOLD}} seconds more.
+- **Cracked open:** after a slam, an eruption or a cave-in its crust stays open for {{GOLEM_CRACK_TIME}} seconds, and hits land in full. Frost on it keeps the crust open for up to {{GOLEM_FROST_HOLD}} seconds more.
 
 It leaves when you go more than {{GOLEM_LEASH}} tiles from its altar.
 `,
@@ -177,8 +182,12 @@ It leaves when you go more than {{GOLEM_LEASH}} tiles from its altar.
 It flies about {{STORM_RANGE}} tiles beside you and {{STORM_HEIGHT}} above you, and blocks do not stop it. The storm lasts as long as the fight.
 - **Strikes:** spots on the ground glow under you and to both sides for {{StormElemental.STRIKE_TELL}} seconds, then lightning hits them for {{STORM_STRIKE_DAMAGE}} damage. This happens {{StormElemental.STRIKE_WAVES}} times in a row, and the second time it aims where you are going. A roof keeps you safe.
 - **Your answer to the strikes:** a [[LightningRod]] under the open sky, within {{STORM_ROD_RANGE}} tiles of a glowing spot, draws the lightning. The rod melts, and the elemental sinks down stunned for {{STORM_STUN_TIME}} seconds.
-- **Bolts:** a cast circle, then a fan of three lightning bullets that can jump to other players close by.
-- **Dash:** pulls back for {{StormElemental.AIM_TIME}} seconds, then rushes along a line through where you were, for {{STORM_DASH_DAMAGE}} damage. The sparks it leaves last {{StormElemental.TRAIL_TIME}} seconds and deal {{STORM_TRAIL_DAMAGE}} damage every {{StormElemental.TRAIL_HIT_TIME}} seconds to whoever stands in them.
+- **Bolts:** a cast circle, then a fan of three lightning bullets for {{STORM_BOLT_DAMAGE}} damage each, that can jump to other players close by.
+- **Web:** three lines cross where you stand, and {{STORM_WEB_TELL}} seconds later lightning runs along them for {{STORM_WEB_DAMAGE}} damage. This happens {{StormElemental.STRIKE_WAVES}} times in a row. Step about two tiles aside and stand between the lines.
+- **Thunderclap:** it comes down beside you and the wind pulls you in for {{STORM_CLAP_TELL}} seconds. Then thunder hits everyone within {{STORM_CLAP_RADIUS}} tiles for {{STORM_CLAP_DAMAGE}} damage. Run against the wind. Afterwards it hangs low and spent for {{STORM_SPENT_TIME}} seconds, your chance to hit it.
+- **Dash:** pulls back for {{StormElemental.AIM_TIME}} seconds, then rushes along a line through where you were, for {{STORM_DASH_DAMAGE}} damage. The sparks it leaves last {{StormElemental.TRAIL_TIME}} seconds and deal {{STORM_TRAIL_DAMAGE}} damage every {{StormElemental.TRAIL_HIT_TIME}} seconds to whoever stands in them. Run away from it, not under it.
+
+Under half health it rests less, dashes twice in a row, and strikes and spins its web one more time.
 
 It leaves when you go more than {{STORM_LEASH}} tiles from its altar.
 `,

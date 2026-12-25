@@ -5,15 +5,21 @@ local Movement = require "components.movement"
 local Spell = require "magic.spell"
 local SpellLook = require "magic.spellLook"
 local Statuses = require "magic.statuses"
+local Elements = require "magic.elements"
+local Sound = require "world_utils.sound"
 local Structures = require "world_utils.structures"
 
 -- The Magma Golem, the second boss(see docs/game-design: Bosses): summoned with a Molten Heart in its lair far under the
--- ground(see structures/golemLair). It holds the Fire rune. Slow, it walks at the player and uses three attacks, each
--- with a tell:
---   slam: it raises its fists with a cast circle between them, and lands a burning wave running along the floor both ways
+-- ground(see structures/golemLair). It holds the Fire rune. Slow, it walks at the player, every attack has a tell and its
+-- own answer:
+--   slam: it raises its fists with a cast circle between them, and lands a burning wave running along the floor both ways,
+--     twice under half its health. Jump over it
 --   throw: a circle over its head, then three molten rocks in arcs around the player that burst into flame
 --   eruption: every magma pool in the lair glows, then throws up fire that rains down around it
--- Its crust lets only GOLEM_CRUST of a hit through. After a slam or an eruption it cracks open for GOLEM_CRACK_TIME, and
+--   breath: at a player close to it, it breathes in, then pours fire over the side it faces. Get behind it: its core is
+--     open as long as it breathes
+--   cave-in: it pounds the floor and rocks come down from the roof where the players are, one after the other. Keep moving
+-- Its crust lets only GOLEM_CRUST of a hit through. After a slam, an eruption or a cave-in it cracks open for GOLEM_CRACK_TIME, and
 -- Frost on it holds it open for longer. Beaten, every player in the fight gets a Magmatic Core
 local MagmaGolem = Boss:new()
 registerEntity("MagmaGolem", MagmaGolem)
@@ -27,11 +33,14 @@ MagmaGolem.resistances = GOLEM_RESIST
 MagmaGolem.contactElement = "Fire"
 MagmaGolem.arena, MagmaGolem.leash = GOLEM_ARENA, GOLEM_LEASH
 MagmaGolem.ringTime, MagmaGolem.runeTime = 0.35, 0.1      -- Quick circles, its spells have many runes
+MagmaGolem.lowRest = GOLEM_LOW_REST
+MagmaGolem.pushed = BOSS_PUSHED.golem
 MagmaGolem.leaveText = "The Magma Golem sinks back into the rock"
 
 -- Frames from creatures/magmaGolem.png(tools/partart/creatureArt.py makes it), facing right
 local SHEET_CELL = {64, 64}         -- Cell size at the 16 pixel layout, the feet at the bottom middle
-local FRAMES = {idle = 1, walkA = 2, walkB = 3, raise = 4, slam = 5, throw = 6, erupt = 7, cracked = 8}
+local FRAMES = {idle = 1, walkA = 2, walkB = 3, raise = 4, slam = 5, throw = 6, erupt = 7, cracked = 8,
+    inhale = 7, breath = 8, pound = 4}
 local sheet, quad = nil, nil
 
 local BODY_W, BODY_H = TILE_SIZE * 2.2, TILE_SIZE * 2.7
@@ -42,6 +51,16 @@ local ERUPT_TIME = 0.6              -- Seconds the pools throw fire
 local ERUPT_VOLLEY = 0.15           -- Between two volleys of it
 local ROCK_SPREAD = 3 * TILE_SIZE   -- How far beside the player the outer two rocks are aimed
 local REST_TIME = {0.9, 1.6}        -- Seconds between attacks
+local AGAIN_TIME = 0.6              -- Its fists up for a second slam
+local BREATH_TIME = 1.7             -- Seconds it breathes fire
+local BREATH_GROW = 0.35            -- Until the fire reaches all the way
+local BREATH_HALF = 1.5 * TILE_SIZE     -- Half its height at the far end(see SpellLook.breath)
+local BREATH_DROP = 0.75 * TILE_SIZE    -- How much lower its fire is at the far end, on the floor
+local MOUTH = {1.05, 1.75}          -- Tiles in front of its middle and over the floor, with its head down
+local POUND_TIME = 0.9              -- Fists up before the first rock breaks loose
+local ROCK_BEAT = 0.42              -- Between two rocks
+local ROCK_DROP = 10 * TILE_SIZE    -- How high over the floor they come from
+local BURN = Elements.valuesFor({Fire = 1})     -- Its breath sets on fire
 local THROW_GROW = 0.8              -- Seconds the rock over its head grows before it is thrown
 local MAGMA = {elements = {"Fire"}, color = {1, 0.45, 0.1}, lookSeed = 3}       -- What its fire looks like(see SpellLook)
 
@@ -69,14 +88,87 @@ function MagmaGolem:new(x, y)
     golem.wave = spell("Bullet", {"Size", "Size", "Fire", "Damage"})
     golem.rock = spell("Bullet", {"Fire", "Gravity", "Speed", {"OnHit", spell("Area", {"Fire", "Weaken"})}})
     golem.fountain = spell("Bullet", {"Fire", "Gravity"})
+    golem.wave.hits, golem.rock.hits, golem.fountain.hits = GOLEM_WAVE_DAMAGE, GOLEM_THROW_DAMAGE, GOLEM_VENT_DAMAGE
     golem.wave.lookKind, golem.rock.lookKind, golem.fountain.lookKind = "wave", "rock", "rock"        -- See SpellLook.projectile
+    golem.falling = {}      -- Rocks on their way down: x, and left the seconds until they land
     golem:setup(BODY_W, BODY_H, 6)
     return golem
 end
 
 
 function MagmaGolem:isCracked()
-    return self.state == "cracked"
+    -- Open to full damage: after its heavy attacks, and while it breathes fire
+    return self.state == "cracked" or self.state == "breath"
+end
+
+
+function MagmaGolem:mouth()
+    -- Love position its fire comes out of
+    local x = self.body:getWorldCenter()
+    return x + self.side * MOUTH[1] * TILE_SIZE, self:floorY() - MOUTH[2] * TILE_SIZE
+end
+
+
+function MagmaGolem:breathReach()
+    -- How far its fire goes now, 0 to 1 of GOLEM_BREATH_RANGE
+    return math.max(0, math.min(1, (BREATH_TIME - self.clock) / BREATH_GROW))
+end
+
+
+function MagmaGolem:breatheOn()
+    -- Everyone in the fire, again each time their moment of safety is over(see Player:meleeHit)
+    local mx, my = self:mouth()
+    for i, player in ipairs(Players.alive()) do
+        local px, py = player.body:getWorldCenter()
+        local along = (px - mx) * self.side
+        local part = along / GOLEM_BREATH_RANGE
+        -- A little smaller than it looks, it widens on the way(see BREATH in magic/spellLook)
+        if along > -TILE_SIZE / 2 and part < self:breathReach() * 0.95 then
+            local half = BREATH_HALF * SpellLook.breathWidth(math.max(0, part)) * 0.85
+            if math.abs(py - my - BREATH_DROP * part) < half + player.height / 2 and player:meleeHit(self, GOLEM_BREATH_DAMAGE, CONTACT_KNOCKBACK * 0.6) then
+                Statuses.apply(player, BURN)
+            end
+        end
+    end
+end
+
+
+function MagmaGolem:dropRocks()
+    -- One over every player in its hall
+    for i, player in ipairs(Players.alive()) do
+        local px = player.body:getWorldCenter()
+        if self:inArena(px) then
+            table.insert(self.falling, {x = px, left = GOLEM_ROCK_TIME})
+        end
+    end
+    Sound.at("slam", self.body:getWorldCenter(), self:floorY(), {pitch = 1.3, reach = 1.5})
+end
+
+
+function MagmaGolem:updateRocks(dt, hits)
+    -- hits is false on a joined computer, there they only fall
+    for i = #self.falling, 1, -1 do
+        local rock = self.falling[i]
+        rock.left = rock.left - dt
+        if rock.left <= 0 then
+            table.remove(self.falling, i)
+            if hits then
+                local floor = self:floorY()
+                SpellLook.impact(MAGMA.elements, MAGMA.color, rock.x, floor - 10, GOLEM_ROCK_SIZE * 1.3)
+                for j, player in ipairs(Players.alive()) do
+                    local px, py = player.body:getWorldCenter()
+                    if math.abs(px - rock.x) < GOLEM_ROCK_SIZE + player.width / 2 and py + player.height / 2 > floor - TILE_SIZE * 4.5 then
+                        player:meleeHit(self, GOLEM_ROCK_DAMAGE, CONTACT_KNOCKBACK)
+                    end
+                end
+            end
+        end
+    end
+end
+
+
+function MagmaGolem:stopAttacks()
+    self.falling = {}
 end
 
 
@@ -113,6 +205,10 @@ end
 function MagmaGolem:netState()
     local state = Boss.netState(self)
     state.lair = self.lairId        -- A copy lights up its lair's magma too
+    state.falling = {}
+    for i, rock in ipairs(self.falling) do
+        state.falling[i] = {rock.x, rock.left}
+    end
     return state
 end
 
@@ -122,13 +218,35 @@ function MagmaGolem:applyNetState(state)
     if type(state.lair) == "string" and state.lair ~= self.lairId then
         self.lairId, self.vents = state.lair, nil
     end
+    if type(state.falling) == "table" then
+        self.falling = {}
+        for i, rock in ipairs(state.falling) do
+            if type(rock) == "table" and tonumber(rock[1]) and tonumber(rock[2]) then
+                table.insert(self.falling, {x = tonumber(rock[1]), left = tonumber(rock[2])})
+            end
+        end
+    end
+end
+
+
+function MagmaGolem:remoteUpdate(dt)
+    Boss.remoteUpdate(self, dt)
+    self:updateRocks(dt, false)
+end
+
+
+function MagmaGolem:isLow()
+    return self.hpBar.currentHP < self.hpBar.maxHP / 2
 end
 
 
 function MagmaGolem:nextAttack(foe)
     local x = self.body:getWorldCenter()
     local px = foe.body:getWorldCenter()
-    local options = {"throw"}
+    local options = {"throw", "pound"}
+    if math.abs(px - x) < GOLEM_BREATH_RANGE then
+        table.insert(options, "breath")
+    end
     if math.abs(px - x) < GOLEM_SLAM_RANGE then
         table.insert(options, "slam")
     end
@@ -137,7 +255,15 @@ function MagmaGolem:nextAttack(foe)
     end
     local attack = self:pickAttack(options)
     if attack == "slam" then
+        self.slams = self:isLow() and 2 or 1
         self:startCast(self.wave, "raise", RAISE_TIME)
+    elseif attack == "breath" then
+        self.side = px > x and 1 or -1      -- It doesnt turn until it is out of breath
+        self.state, self.clock = "inhale", GOLEM_BREATH_TELL
+        Sound.at("bossCast", x, self:floorY(), {reach = 1.5, pitch = 0.7})
+    elseif attack == "pound" then
+        self.state, self.clock = "pound", POUND_TIME
+        Sound.at("bossCast", x, self:floorY(), {reach = 1.5, pitch = 0.85})
     elseif attack == "throw" then
         self:startCast(self.rock, "throw")
     else
@@ -150,8 +276,12 @@ function MagmaGolem:fire(what, x, y, dx, dy)
     -- One bullet of an attack, however many it takes
     what.cooldownEnd = nil
     self.castBuilt = true
+    local before = #spells.spells
     what:shoot(self, x, y, dx, dy)
     self.castBuilt = nil
+    for i = before + 1, #spells.spells do
+        spells.spells[i].instance.damage = what.hits
+    end
 end
 
 
@@ -188,7 +318,7 @@ end
 
 
 function MagmaGolem:rest()
-    self.state, self.clock = "rest", REST_TIME[1] + love.math.random() * (REST_TIME[2] - REST_TIME[1])
+    self.state, self.clock = "rest", self:restTime(REST_TIME[1] + love.math.random() * (REST_TIME[2] - REST_TIME[1]))
 end
 
 
@@ -216,6 +346,9 @@ function MagmaGolem:update(dt)
     groundRay(self)
     self.flashTime = math.max(0, (self.flashTime or 0) - dt)
     self.clock = self.clock - dt
+    self:updateRocks(dt, true)
+    -- Climbing over it while it breathes doesnt hurt, behind it is where to be
+    self.contactDamage = (self.state == "inhale" or self.state == "breath") and 0 or GOLEM_TOUCH
     if self.casting ~= nil then
         self.casting.clock = self.casting.clock + dt
     end
@@ -239,8 +372,31 @@ function MagmaGolem:update(dt)
         self.casting = nil
         self:fireWave()
         self.state, self.clock = "slam", SLAM_TIME
+        self.slams = (self.slams or 1) - 1
     elseif state == "slam" and self.clock <= 0 then
-        self:crack()
+        if self.slams > 0 then
+            self.state, self.clock = "raise", AGAIN_TIME
+        else
+            self:crack()
+        end
+    elseif state == "inhale" and self.clock <= 0 then
+        self.state, self.clock = "breath", BREATH_TIME
+        Sound.at("castLaser", x, self:floorY(), {reach = 1.5, pitch = 0.6})
+    elseif state == "breath" then
+        self:breatheOn()
+        if self.clock <= 0 then
+            self:rest()
+        end
+    elseif state == "pound" and self.clock <= 0 then
+        self.state, self.beats = "quake", GOLEM_ROCKS[self:isLow() and 2 or 1]
+        self.clock = 0
+    elseif state == "quake" then
+        if self.clock <= 0 and self.beats > 0 then
+            self:dropRocks()
+            self.beats, self.clock = self.beats - 1, ROCK_BEAT
+        elseif self.beats == 0 and #self.falling == 0 then
+            self:crack()
+        end
     elseif state == "throw" and self.clock <= 0 then
         self.casting = nil
         self:throwRocks(foe)
@@ -271,8 +427,8 @@ function MagmaGolem:update(dt)
     if self.walking then
         self.walkClock = self.walkClock + dt
     end
-    -- Heavy: knockback barely moves it
-    self.body:setLinearVelocity(walk + (self.movement.pushX or 0) * 0.15, math.max(vy, 0))
+    -- Heavy: a knockback slides it back a little(see Boss:push), it never leaves the floor
+    self.body:setLinearVelocity(walk + self:shove(dt), math.max(vy, 0))
 end
 
 
@@ -286,10 +442,12 @@ function MagmaGolem:frame()
     local state = self.state
     if self.dying ~= nil or state == "cracked" then
         return FRAMES.cracked
+    elseif state == "quake" then
+        return self.clock > ROCK_BEAT / 2 and FRAMES.slam or FRAMES.raise       -- A fist down for every rock
     elseif state == "erupt" or state == "erupting" then
         return FRAMES.erupt
     elseif FRAMES[state] ~= nil then
-        return FRAMES[state]        -- raise, slam and throw
+        return FRAMES[state]        -- raise, slam, throw, inhale, breath and pound
     elseif self.walking then
         return (math.floor(self.walkClock / WALK_FRAME_TIME) % 2 == 0) and FRAMES.walkA or FRAMES.walkB
     end
@@ -332,7 +490,23 @@ function MagmaGolem:drawTells()
     if self.dying ~= nil then
         return
     end
-    if self.state == "erupt" or self.state == "erupting" then
+    for i, rock in ipairs(self.falling) do
+        -- The floor glows where it lands, and it falls faster and faster
+        local down = 1 - math.max(0, math.min(1, rock.left / GOLEM_ROCK_TIME))
+        local floor = self:floorY()
+        SpellLook.column(MAGMA, rock.x, floor, GOLEM_ROCK_SIZE * 2, TILE_SIZE * 1.3, 0.35 + 0.35 * down, 0.8)
+        SpellLook.rock(MAGMA, rock.x, floor - ROCK_DROP * (1 - down * down), 0, 1, GOLEM_ROCK_SIZE * 0.6, math.min(1, down * 5))
+    end
+    if self.state == "inhale" then
+        -- Fire gathers in its mouth
+        local x, y = self.body:getWorldCenter()
+        local full = 1 - math.max(0, math.min(1, self.clock / GOLEM_BREATH_TELL))
+        SpellLook.burst(MAGMA, x + self.side * TILE_SIZE, self:floorY() - TILE_SIZE * 2.3, 6 + 12 * full, 1)
+        SpellLook.breath(MAGMA, x + self.side * TILE_SIZE, self:floorY() - MOUTH[2] * TILE_SIZE, self.side, GOLEM_BREATH_RANGE, BREATH_HALF, BREATH_DROP, full, 0.16)
+    elseif self.state == "breath" then
+        local x, y = self:mouth()
+        SpellLook.breath(MAGMA, x, y, self.side, GOLEM_BREATH_RANGE, BREATH_HALF, BREATH_DROP, self:breathReach(), math.min(1, self.clock / 0.2))
+    elseif self.state == "erupt" or self.state == "erupting" then
         local erupting = self.state == "erupting"
         local rising = erupting and 1 or 1 - math.max(0, math.min(1, self.clock / GOLEM_ERUPT_TELL))
         local vents = self:findVents()
@@ -355,6 +529,18 @@ function MagmaGolem:light(add)
     -- The fire inside it, brighter while it is open
     local x, y = self.body:getWorldCenter()
     add(x, y, GOLEM_LIGHT, self:isCracked() and 1 or 0.7)
+    if self.dying ~= nil then
+        return
+    end
+    if self.state == "breath" then
+        local mx, my = self:mouth()
+        for i, part in ipairs({0.35, 0.8}) do
+            add(mx + self.side * GOLEM_BREATH_RANGE * part * self:breathReach(), my, GOLEM_LIGHT, 0.9)
+        end
+    end
+    for i, rock in ipairs(self.falling) do
+        add(rock.x, self:floorY() - TILE_SIZE, GOLEM_LIGHT, 0.6)
+    end
 end
 
 return MagmaGolem

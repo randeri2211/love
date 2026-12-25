@@ -308,7 +308,7 @@ function LanceKnight:strike()
     if wall ~= nil then
         reach = reach * wall.fraction
     end
-    for i, player in ipairs(Players.alive()) do
+    for i, player in ipairs(Players.targets()) do
         if not self.struck[player] then
             local px, py = player.body:getWorldCenter()
             for along = 0, reach, TILE_SIZE / 4 do

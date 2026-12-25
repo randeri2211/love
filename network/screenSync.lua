@@ -301,9 +301,9 @@ function ScreenSync.craft(recipe, times)
 end
 
 
-function ScreenSync.interact(x, y)
+function ScreenSync.interact(x, y, pick)
     -- Using a block that opens no screen is the host's to do, for the player there
-    Net.toHost({type = "interact", x = x, y = y})
+    Net.toHost({type = "interact", x = x, y = y, pick = pick == true})
 end
 
 
@@ -395,7 +395,7 @@ Net.on("interact", function(message, peer)
     if Net.role ~= "host" or who == nil or x == nil or y == nil or who:isDead() then
         return
     end
-    who:interactAt(x, y)
+    who:interactAt(x, y, message.pick == true)
 end)
 
 
@@ -428,11 +428,11 @@ require("items.crafting").askHost = function(recipe, times)
     ScreenSync.craft(recipe, times)
     return true
 end
-require("entities.player").askHost = function(x, y)
+require("entities.player").askHost = function(x, y, pick)
     if Net.role ~= "client" then
         return false
     end
-    ScreenSync.interact(x, y)
+    ScreenSync.interact(x, y, pick)
     return true
 end
 

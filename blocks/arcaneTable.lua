@@ -10,6 +10,7 @@ local ArcaneTable = BigBlock:new()
 ArcaneTable.panel = "ui.arcanePanel"      -- What interacting opens(see CharacterScreen:blockPanel)
 ArcaneTable.footprint = {2, 1}
 ArcaneTable.sound = "Wood"
+Block.asBackground(ArcaneTable)
 ArcaneTable.art = "arcaneTable"
 -- Made without stone(bare hands cant dig stone)
 ArcaneTable.recipes = {{station = "WoodworkingStation", tier = 1, category = "Stations", inputs = {{group = "Wood", count = 15}}}}
@@ -43,7 +44,12 @@ function ArcaneTable:tooltip()
     if not ArcaneTables.isEmpty(self.arcane) then
         text = text .. "Has parts on it\n"
     end
-    return text .. INTERACT_KEY:upper() .. " to open"
+    return text .. INTERACT_KEY:upper() .. " to open\n" .. Block.pickUpHint()
+end
+
+
+function ArcaneTable:hasContents()
+    return not ArcaneTables.isEmpty(self.arcane)
 end
 
 

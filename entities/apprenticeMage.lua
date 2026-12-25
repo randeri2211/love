@@ -170,6 +170,13 @@ function ApprenticeMage:updateAnimation(dt, walking)
     -- With a wand or staff it holds that the way the player does: at its side while it walks, the wand pointed at the
     -- circle or the staff raised while it builds, and both thrust at the player when the spell goes off
     Zombie.updateAnimation(self, dt, walking)
+    self:poseArms(dt, walking)
+end
+
+
+function ApprenticeMage:poseArms(dt, walking)
+    -- The arms for its circle, its cast and what it holds, true when there is anything to pose them for(bound helpers
+    -- hold and cast the same way, see entities/helper)
     if self.thrust ~= nil then
         self.thrust.time = self.thrust.time - dt
         if self.thrust.time <= 0 then
@@ -179,7 +186,7 @@ function ApprenticeMage:updateAnimation(dt, walking)
     local pose = self.armPose
     local kind = self.heldKinds and self.heldKinds.main
     local forward = self.facing == "left" and 1 or -1      -- Turning an arm this way points it forward
-    local stride = self.walkTime * 2 * math.pi / Zombie.WALK_CYCLE
+    local stride = self.walkTime * 2 * math.pi / self.WALK_CYCLE
     pose.right_forearm.rotation, pose.left_forearm.rotation = 0, 0
 
     local aim = nil
@@ -214,6 +221,7 @@ function ApprenticeMage:updateAnimation(dt, walking)
         Humanoid.setHeldPose(self.anim, "main", (aim ~= nil and HELD_POSES.cast or HELD_POSES.walk)[kind])
         self.anim.stride = walking and stride or nil     -- A staff steps with it
     end
+    return aim ~= nil or kind ~= nil
 end
 
 

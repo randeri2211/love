@@ -1,15 +1,17 @@
 local Slab = require "libraries.Slab"
+local utf8 = require "utf8"
 local Items = require "items.items"
 local Inventories = require "items.inventories"
 
 -- The open chest, in the place of the character next to the inventory(see CharacterScreen)
 -- Its slots work like the inventory ones(the screen does the clicks and the drawing), Shift+click sends a stack across
+-- Rename opens a box to type its name in: Enter or Save keeps it, Escape or Cancel doesnt, an empty one gives its own back
 -- Store all and Store matching leave the hotbar and locked slots where they are
 local ChestPanel = {}
 
 local HINT_COLOR = {0.6, 0.62, 0.7, 1}
 local GOOD_COLOR = {0.6, 1, 0.6, 1}
-ChestPanel.EXTRA_H = 128        -- Window height over the grid: title, the buttons and the hint lines
+ChestPanel.EXTRA_H = 154        -- Window height over the grid: title, the name, the buttons and the hint lines
 
 
 function ChestPanel:new(screen)
@@ -18,6 +20,8 @@ function ChestPanel:new(screen)
     self.__index = self
     panel.screen = screen
     panel.message = nil         -- What the last button did
+    panel.renaming = nil        -- The chest whose name is being typed, and the text so far
+    panel.text = ""
     return panel
 end
 
@@ -25,6 +29,50 @@ end
 function ChestPanel:size(block, grid)
     -- As wide as its grid, a row of slots for every row of the chest
     return grid.w + 20, math.ceil(block.inventory.size / grid.columns) * grid.cell
+end
+
+
+function ChestPanel:typing(block)
+    -- True while its text box has the keyboard(see UIHandler:update)
+    return self.renaming ~= nil and self.renaming == block
+end
+
+
+function ChestPanel:stopTyping()
+    self.renaming = nil
+    Slab.SetInputFocus(nil)
+end
+
+
+function ChestPanel:nameRow(chest, w)
+    if self.renaming ~= chest then
+        self.renaming = nil     -- Another chest was opened meanwhile
+        if Slab.Button("Rename", {W = w}) then
+            self.renaming, self.text = chest, chest.customName or ""
+            self.opening = true
+        end
+        return
+    end
+    if self.opening then
+        Slab.SetInputFocus("ChestName")
+        self.opening, self.toEnd = false, true
+    elseif self.toEnd then
+        Slab.SetInputCursorPos(utf8.len(self.text) or 0)     -- Behind the name it has
+        self.toEnd = false
+    end
+    if Slab.Input("ChestName", {Text = self.text, ReturnOnText = true, W = w - 150}) then
+        self.text = Slab.GetInputText()
+    end
+    Slab.SameLine()
+    local save = Slab.Button("Save", {W = 60})
+    Slab.SameLine()
+    local cancel = Slab.Button("Cancel", {W = 70})
+    if save or Slab.IsKeyPressed("return") or Slab.IsKeyPressed("kpenter") then
+        chest:rename(self.text)
+        self:stopTyping()
+    elseif cancel then
+        self:stopTyping()
+    end
 end
 
 
@@ -39,9 +87,10 @@ function ChestPanel:update(x, y, w, gridH, block)
     local gridW = w - 20
     local chest, inventory = block.inventory, screen.owner.inventory
     Slab.BeginWindow("ChestWindow", {
-        Title = Items.displayName(block.name), X = x, Y = y, W = w, H = gridH + ChestPanel.EXTRA_H,
+        Title = block:title(), X = x, Y = y, W = w, H = gridH + ChestPanel.EXTRA_H,
         AllowMove = false, AllowResize = false, AutoSizeWindow = false, ShowMinimize = false, NoSavedSettings = true,
     })
+        self:nameRow(block, w - 20)
         local buttonW = math.floor((w - 40) / 3)
         if Slab.Button("Store all", {W = buttonW}) then
             self:report(Inventories.storeAll(inventory, chest, false, screen:storeSkip()), "Stored")

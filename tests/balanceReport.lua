@@ -193,6 +193,8 @@ function Report.storm()
         {"Gold wand, Damage x2", {mainHand = wand("OakRod", "GoldCore")}, {"Damage", "Damage"}},
         {"Magmatic wand, Damage x2, Fire", {mainHand = wand("OakRod", "MagmaticCore")}, {"Damage", "Damage", "Fire"}},
         {"Magmatic staff, Damage x3", {mainHand = staff("LargeOakRod", "MagmaticCore")}, {"Damage", "Damage", "Damage"}},
+        {"Oath wand, Damage x6", {mainHand = wand("LancewoodRod", "OathCore", "BannerMote")}, {"Damage", "Damage", "Damage", "Damage", "Damage", "Damage"}},
+        {"Ember wand, Dmg x4, Speed, Fire", {mainHand = wand("ObsidianRod", "MagmaticCore", "EmberMote")}, {"Damage", "Damage", "Damage", "Damage", "Speed", "Fire"}},
     }) do
         local leveled = {stats = zeroStats()}
         Levels.setLevel(leveled, 14, {intelligence = 1, wisdom = 1})
@@ -311,6 +313,28 @@ function Report.guards()
 end
 
 
+function Report.unicorn()
+    title("The Unicorn: seconds to beat it, a level 5 player")
+    line("%-34s %6s %7s %9s %9s", "Setup", "Hit", "DPS", "Full mana", "Mana only")
+    local full = {"Damage", "Damage", "Damage", "Damage", "Damage", "Damage"}
+    for i, setup in ipairs({
+        {"Copper wand, Damage x2", {mainHand = wand("OakRod", "CopperCore")}, {"Damage", "Damage"}},
+        {"Iron wand, Damage x2", {mainHand = wand("OakRod", "IronCore", "CopperMote")}, {"Damage", "Damage"}},
+        {"Iron wand, Damage x6", {mainHand = wand("OakRod", "IronCore", "CopperMote")}, full},
+        {"Iron staff, Damage x6", {mainHand = staff("LargeOakRod", "IronCore", "CopperMote")}, full},
+    }) do
+        local leveled = {stats = zeroStats()}
+        Levels.setLevel(leveled, 5, {intelligence = 1, wisdom = 1})
+        local c = creature(BASE_HP, leveled.stats, equipment(setup[2]))
+        local n = castNumbers(Spell:new("Bullet", slots(setup[3])), c)
+        local kept = n.hit * math.min(1 / n.cycle, c.manaBar.manaRegen / n.mana)
+        line("%-34s %6.1f %7.1f %8.0fs %8.0fs", setup[1], n.hit, n.hit / n.cycle, UNICORN_HP * n.cycle / n.hit, UNICORN_HP / kept)
+    end
+    line("Every shot hitting, it is rarely so. Hits to kill 100 hp: charge %d, a beam's %d", math.ceil(100 / UNICORN_CHARGE_DAMAGE),
+        math.ceil(100 / UNICORN_BEAM_DAMAGE))
+end
+
+
 function Report.castle()
     title("The castle: seconds to beat a knight and the Knight Lord, a level 7 player")
     line("%-26s %6s %7s %8s %8s %8s %9s", "Setup", "Hit", "DPS", "Shield", "Lancer", "Lord", "Mana only")
@@ -333,6 +357,8 @@ function Report.castle()
         {"Iron wand, Damage", {mainHand = wand("OakRod", "IronCore")}, {"Damage"}},
         {"Gold wand, Damage x2", {mainHand = wand("OakRod", "GoldCore")}, {"Damage", "Damage"}},
         {"Gold staff, Damage x3", {mainHand = staff("LargeOakRod", "GoldCore")}, {"Damage", "Damage", "Damage"}},
+        {"Gold wand, Damage x6", {mainHand = wand("OakRod", "GoldCore", "GoldMote")}, {"Damage", "Damage", "Damage", "Damage", "Damage", "Damage"}},
+        {"Gold staff, Damage x6", {mainHand = staff("LargeOakRod", "GoldCore", "GoldMote")}, {"Damage", "Damage", "Damage", "Damage", "Damage", "Damage"}},
     }) do
         local leveled = {stats = zeroStats()}
         Levels.setLevel(leveled, 7, {intelligence = 1, wisdom = 1})
@@ -351,13 +377,13 @@ end
 function Report.golem()
     title("The Magma Golem: seconds to beat it, a level 10 player")
     line("%-34s %6s %7s %9s %9s", "Setup", "Hit", "DPS", "Full mana", "Mana only")
-    -- How much of the fight its crust is open: after two attacks out of three, against its tells and rests
-    local open = GOLEM_CRACK_TIME * 2 / (GOLEM_CRACK_TIME * 2 + 3 * 1.25 + 0.9 + 0.3 + 1.3 + GOLEM_ERUPT_TELL + 0.6)
+    local open = 0.36       -- Part of the fight its crust is open, measured over a minute of its attacks
     local through = open + (1 - open) * GOLEM_CRUST
     for i, setup in ipairs({
         {"Gold wand, Damage x2", {mainHand = wand("OakRod", "GoldCore")}, {"Damage", "Damage"}},
         {"Gold staff, Damage x2", {mainHand = staff("LargeOakRod", "GoldCore")}, {"Damage", "Damage"}},
         {"Gold staff, Damage x2, Frost", {mainHand = staff("LargeOakRod", "GoldCore")}, {"Damage", "Damage", "Frost"}},
+        {"Oath wand, Damage x6", {mainHand = wand("LancewoodRod", "OathCore", "BannerMote")}, {"Damage", "Damage", "Damage", "Damage", "Damage", "Damage"}},
     }) do
         local leveled = {stats = zeroStats()}
         Levels.setLevel(leveled, 10, {intelligence = 1, wisdom = 1})
@@ -554,7 +580,7 @@ end
 
 
 function Report.run()
-    for i, part in ipairs({"setups", "enemies", "mages", "guards", "castle", "golem", "storm", "bossParts", "phoenix", "toad", "levels", "kills", "sustain"}) do
+    for i, part in ipairs({"setups", "enemies", "mages", "guards", "unicorn", "castle", "golem", "storm", "bossParts", "phoenix", "toad", "levels", "kills", "sustain"}) do
         local ok, err = pcall(Report[part])
         if not ok then
             print("Balance report: " .. part .. " failed: " .. tostring(err))

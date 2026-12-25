@@ -236,6 +236,16 @@ function Player:move()
         self.body:setGravityScale(self:gravityScale())
     end
 
+    -- In a lift nothing pulls it down, jump and the aim keys move it(see blocks/liftBlock). Standing on the ground it
+    -- only starts with a key, so walking through one changes nothing
+    local rise = command.jump or command.aimUp
+    local lift = (rise or not self.grounded) and BLOCK_REGISTRY.Lift.carry(self, rise, command.aimDown) or nil
+    if lift ~= nil then
+        self.jumping = false
+        self.body:setGravityScale(0)
+        self.body:setLinearVelocity(self.body:getLinearVelocity(), lift)
+    end
+
     self:moveControl(moved)
 
     -- Knockback(like spell recoil) on top of walking
@@ -249,23 +259,32 @@ function Player:move()
     self:resetSmallVel()
 end
 
-Player.askHost = nil        -- fn(x, y) true when another computer uses the block(a joined player, see network/screenSync)
+Player.askHost = nil        -- fn(x, y, pick) true when another computer uses the block(a joined player, see network/screenSync)
 
 
-function Player:interact()
-    -- The block under the mouse
+function Player:interact(pick)
+    -- The block under the mouse. pick: take it up instead of using it(see Block:pickUp)
     local mx, my = mouseToMap()
-    self:interactAt(mx, my)
+    self:interactAt(mx, my, pick)
 end
 
 
-function Player:interactAt(mx, my)
+function Player:interactAt(mx, my, pick)
     -- Uses the block in a map cell when it is in reach
     -- A block that opens a screen opens it here, any other use(an altar, picking up a torch) is the host's when joined
     local px, py = self:mapCenter()
     py = py + 1
     if distance(px, py, mx, my) < INTERACT_DISTANCE then
         local block = map:get(mx, my)
+        if pick and block ~= nil then
+            local main = type(block.owner) == "function" and block:owner() or block
+            if main.background then
+                if Player.askHost == nil or not Player.askHost(mx, my, true) then
+                    main:pickUp(self)
+                end
+                return
+            end
+        end
         -- Check if the block implements the interact function
         if block ~= nil and type(block.interact) == "function" then
             local main = type(block.owner) == "function" and block:owner() or block

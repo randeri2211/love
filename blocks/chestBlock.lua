@@ -2,9 +2,11 @@ local Block = require "blocks.block"
 local HPBar = require "components.hpBar"
 local Inventory = require "components.inventory"
 local Inventories = require "items.inventories"
+local utf8 = require "utf8"
 
 -- Chests: blocks with an inventory of their own, opened with the interact key next to the player inventory(see ui/chestPanel)
 -- What is in them stays in them, crafting takes from every chest in reach(see Crafting.sources)
+-- A player can name it(customName, false for none), a bound helper's screen shows its chests by name
 -- A chest only breaks once it is empty, so a stray spell never scatters what it holds
 local ChestBlock = Block:new()
 ChestBlock.sound = "Wood"
@@ -38,8 +40,44 @@ function ChestBlock:new(x, y, width, height)
     block.damageThreshold = 1
     block.hpBar = HPBar(self.info.hp, self.info.hp, 0)
     block.inventory = Inventory(self.info.rows * CHEST_COLUMNS)
+    block.customName = false
 
     return block
+end
+
+
+function ChestBlock.cleanName(name)
+    -- What a name may hold: one line of text no longer than CHEST_NAME_LENGTH, false when nothing is left
+    if type(name) ~= "string" or utf8.len(name) == nil then
+        return false
+    end
+    name = name:gsub("%c", " "):gsub("^%s+", "")
+    if utf8.len(name) > CHEST_NAME_LENGTH then
+        name = name:sub(1, utf8.offset(name, CHEST_NAME_LENGTH + 1) - 1)
+    end
+    name = name:gsub("%s+$", "")
+    return name ~= "" and name or false
+end
+
+
+ChestBlock.onNamed = nil    -- fn(chest) when a chest in the world got another name(told to joined players, see network/blockSync)
+
+
+function ChestBlock:rename(name)
+    -- An empty name gives it its own back
+    name = ChestBlock.cleanName(name)
+    if name == self.customName then
+        return
+    end
+    self.customName = name
+    if ChestBlock.onNamed ~= nil and map ~= nil and map:peek(self.mx, self.my) == self then
+        ChestBlock.onNamed(self)
+    end
+end
+
+
+function ChestBlock:title()
+    return self.customName or require("items.items").displayName(self.name)
 end
 
 
@@ -50,7 +88,7 @@ end
 
 function ChestBlock:tooltip()
     -- Like a station's(see blocks/stationBlock): its name, whether anything is in it, the key to open it
-    local name = require("items.items").displayName(self.name)
+    local name = self:title()
     local filled = Inventories.isEmpty(self.inventory) and "Empty" or "Has items in it"
     return name .. "\n" .. filled .. "\n" .. INTERACT_KEY:upper() .. " to open"
 end
@@ -66,8 +104,8 @@ end
 
 
 function ChestBlock:hasOwnState()
-    -- Saved whole while it holds items
-    return Block.hasOwnState(self) or not Inventories.isEmpty(self.inventory)
+    -- Saved whole while it holds items or has a name
+    return Block.hasOwnState(self) or self.customName ~= false or not Inventories.isEmpty(self.inventory)
 end
 
 
@@ -76,7 +114,7 @@ function ChestBlock:saveData()
     return {
         name = self.name, x = self.x, y = self.y, width = self.width, height = self.height,
         hpBar = {currentHP = self.hpBar.currentHP, maxHP = self.hpBar.maxHP, regen = 0},
-        inventory = Inventories.toData(self.inventory),
+        inventory = Inventories.toData(self.inventory), customName = self.customName,
     }
 end
 
@@ -84,6 +122,7 @@ end
 function ChestBlock:load(data)
     Block.load(self, data)
     self.inventory = Inventories.fromData(data.inventory, self.info.rows * CHEST_COLUMNS)
+    self:rename(data.customName)
 end
 
 

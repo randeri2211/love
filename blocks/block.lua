@@ -135,6 +135,53 @@ function Block:breakApart()
 end
 
 
+function Block.asBackground(class)
+    -- Makes a block type stand in the background(crafting stations, a mana battery): creatures, light and spells go
+    -- through it, and a player takes it back up by hand(see pickUp), as spells cant dig it out
+    class.solid = false
+    class.background = true
+end
+
+
+function Block.pickUpHint()
+    return "Shift+" .. INTERACT_KEY:upper() .. " to pick up"
+end
+
+
+function Block:hasContents()
+    -- True while it holds something, then it cant be picked up. Blocks with slots answer for them
+    return false
+end
+
+
+function Block:pickUp(who)
+    -- Shift and the interact key on a background block(see Player:interactAt): back into the inventory, or onto the
+    -- ground when there is no room. True when it was taken
+    local x, y = self.x + self.width / 2, self.y
+    local refused = nil
+    if self:hasContents() then
+        refused = "Empty it first"
+    elseif self.manaNode and ((self.networkOwner or who.name) ~= who.name or not require("world_utils.manaNetwork").ownedBy(self, who)) then
+        refused = "Another player's mana network"
+    end
+    if refused ~= nil then
+        require("world_utils.popups").add(refused, x, y, BLOCK_COLOR)
+        return false
+    end
+    local item = self:dropItem()
+    if item ~= nil and require("items.inventories").add(who.inventory, item, 1) > 0 then
+        map.drops:spawn(item, 1, x, y)
+    end
+    Sound.at("break" .. self.sound, self.x, self.y)
+    local cells = self.cells ~= nil and self:cells() or {{self.mx, self.my}}
+    self:destroy()
+    for i, cell in ipairs(cells) do
+        Block.fallFrom(cell[1], cell[2])
+    end
+    return true
+end
+
+
 function Block.fallFrom(x, y)
     -- Map cell x, y was just emptied: whatever grew on it comes down, so do blocks it was holding up(torches)
     Flora.fell(map, x, y)

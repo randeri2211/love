@@ -1237,11 +1237,14 @@ function Tests.golem()
     -- A whole fight: it uses all three attacks, hurts the player and never leaves its arena
     golem.hpBar.currentHP = golem.hpBar.maxHP
     golem:rest()
+    -- Health to stand two rocks at once, it leaves when its player dies
+    local health = player.hpBar.maxHP
+    player.hpBar.maxHP, player.hpBar.currentHP = 2000, 2000
     player.body:setPosition(altarX - 8 * TILE_SIZE, floor - PLAYER_HEIGHT / 2 - 1)
     local seen, hurtBy, out, fell = {}, 0, false, false
     for step = 1, 60 * 120 do
         -- 40 seconds, longer when chance kept one of its attacks back
-        if step > 60 * 40 and seen.slam and seen.throw and seen.erupting then
+        if step > 60 * 40 and seen.slam and seen.throw and seen.erupting and seen.breath and seen.quake then
             break
         end
         player.hpBar.currentHP = math.max(player.hpBar.currentHP, 1)
@@ -1258,9 +1261,46 @@ function Tests.golem()
         out = out or math.abs(gx - altarX) > (GOLEM_ARENA + 1) * TILE_SIZE
         fell = fell or math.abs(golem:floorY() - floor) > TILE_SIZE and step > 60
     end
+    player.hpBar.maxHP, player.hpBar.currentHP = health, health
     check("it slams, throws and erupts", seen.slam and seen.throw and seen.erupting)
+    check("it breathes fire and brings the roof down", seen.breath and seen.quake)
     check("its attacks hurt", hurtBy > 0, hurtBy)
     check("it stays in its arena, on the floor", not out and not fell)
+
+    -- Its breath burns in front of it and not behind it, where its core is open to hit
+    golem.casting, golem.statuses, player.statuses = nil, nil, nil
+    golem.body:setPosition(altarX, floor - golem.height / 2)
+    golem.state, golem.clock, golem.side = "breath", 0.5, 1
+    local function breathed(across, up)
+        player.contactImmunity, player.movement.pushX, player.hpBar.currentHP = 0, 0, player.hpBar.maxHP
+        player.body:setPosition(altarX + across * TILE_SIZE, floor - player.height / 2 - 1 - (up or 0) * TILE_SIZE)
+        golem:breatheOn()
+        return player.hpBar.currentHP < player.hpBar.maxHP
+    end
+    check("its breath hits in front of it", breathed(4) and breathed(7) and Statuses.has(player, "burn"))
+    check("not behind it, over it or out of its reach", not breathed(-3) and not breathed(3, 4) and not breathed(10))
+    check("its core is open while it breathes", golem:isCracked() and math.abs(hit() - 100) < 1)
+    player.statuses = nil
+    -- A rock comes down where the player was, and only hits who is still there
+    local function rocked(away)
+        golem.falling = {}
+        player.contactImmunity, player.movement.pushX, player.hpBar.currentHP = 0, 0, player.hpBar.maxHP
+        player.body:setPosition(altarX + 9 * TILE_SIZE, floor - player.height / 2 - 1)
+        golem:dropRocks()
+        player.body:setPosition(altarX + (9 + away) * TILE_SIZE, floor - player.height / 2 - 1)
+        golem:updateRocks(GOLEM_ROCK_TIME * 0.9, true)
+        local early = player.hpBar.currentHP < player.hpBar.maxHP
+        golem:updateRocks(GOLEM_ROCK_TIME * 0.2, true)
+        return player.hpBar.currentHP < player.hpBar.maxHP and not early
+    end
+    check("a rock hits who stays", rocked(0) and #golem.falling == 0)
+    check("not who walks on", not rocked(GOLEM_ROCK_TIME * player.movement.maxSpeed / TILE_SIZE))
+    golem:dropRocks()
+    local seer = Golem:new(altarX, floor - 200)
+    seer:applyNetState(golem:netState())
+    check("a joined computer sees the rock", #seer.falling == 1 and seer.falling[1].x == golem.falling[1].x)
+    seer:destroy()
+    golem.falling = {}
 
     -- A copy on a joined computer shows what it does, a unicorn's too
     for _, name in ipairs({"MagmaGolem", "Unicorn"}) do
@@ -1854,9 +1894,128 @@ function Tests.castle()
     check("his wall stands up from the floor", wall == LORD_WALL_HEIGHT, wall)
     check("his attacks hurt", hurt > 0, hurt)
     check("he stays in his hall", out < 13, out)
+    -- The rush crosses the hall: no floor seam holds him, he runs through his player and stops at the wall behind
+    lord.casting, lord.called = nil, true
+    lord.body:setPosition(lord.altarX + 8 * TILE_SIZE, lord.body:getY())
+    lord.body:setLinearVelocity(0, 0)
+    player.body:setPosition(lord.altarX + TILE_SIZE, lord.body:getY())
+    player.body:setLinearVelocity(0, 0)
+    player.contactImmunity, player.hpBar.currentHP = 0, player.hpBar.maxHP
+    for step = 1, 400 do spells:update(1 / 60) end      -- The last wall is gone
+    lord:turnTo(player)
+    lord:raiseWall(player)
+    local wallBlock = map:solidAt(lord.altarX + (1 - LORD_WALL_GAP) * TILE_SIZE, lord:floorY() - TILE_SIZE / 2)
+    check("his wall takes more than a hit", wallBlock and wallBlock.name == "ManaBlock" and wallBlock.hpBar.maxHP == LORD_WALL_HP)
+    lord.state, lord.clock = "ready", 0
+    local from, steps, least = lord.body:getX(), 0, player.hpBar.maxHP
+    repeat
+        steps = steps + 1
+        manageHitbox()
+        p_world:update(1 / 60)
+        lord:update(1 / 60)
+        least = math.min(least, player.hpBar.currentHP)
+    until lord.state == "daze" or steps > 200
+    local ran = (from - lord.body:getX()) / TILE_SIZE
+    check("his rush reaches the wall behind his player", ran > 8.5 and steps < 80, ran .. " tiles in " .. steps .. " steps")
+    check("it hits who he runs through", least < player.hpBar.maxHP)
+    -- His blade cuts ahead of him: over its middle, not past its tip or over it
+    lord.side, lord.state, lord.clock = -1, "rush", 1
+    lord.body:setPosition(lord.altarX + 8 * TILE_SIZE, lord.body:getY())     -- Away from his wall, it would stop the blade
+    lord:updateAnimation(0, false)
+    local x1, y1, x2, y2 = lord:blade()
+    local function cutAt(x, y)
+        player.body:setPosition(x, y)
+        return lord:bladeHits(player)
+    end
+    check("his blade cuts in a rush", cutAt((x1 + x2) / 2, y1) and cutAt(x2, y2)
+        and (x1 + x2) / 2 < lord.body:getX() - lord.width / 2 - player.width / 2)
+    check("not past its tip or over it", not cutAt(x2 - player.width, y2) and not cutAt(x2, y2 - player.height))
+    -- His leap comes down where his player was, and hits only who is still there
+    local floor = lord:floorY()
+    local function leapAt(away)
+        lord.body:setPosition(lord.altarX + 6 * TILE_SIZE, floor - lord.height / 2)
+        lord.body:setLinearVelocity(0, 0)
+        player.body:setPosition(lord.altarX - 2 * TILE_SIZE, floor - player.height / 2 - 1)
+        player.body:setLinearVelocity(0, 0)
+        player.movement.pushX, player.contactImmunity, player.hpBar.currentHP = 0, 0, player.hpBar.maxHP
+        lord.spot = player.body:getX()
+        lord:leap()
+        for i = 1, 200 do
+            if i == 40 and away then
+                player.body:setPosition(lord.spot + 4 * TILE_SIZE, player.body:getY())
+            end
+            manageHitbox()
+            p_world:update(1 / 60)
+            lord:update(1 / 60)
+            if lord.state ~= "leap" then break end
+        end
+        return player.hpBar.currentHP < player.hpBar.maxHP
+    end
+    leapAt(false)
+    check("a wall in the way doesnt hold him in the air", lord.state == "land" and math.abs(lord:floorY() - floor) < 4,
+        (floor - lord:floorY()) / TILE_SIZE)
+    for step = 1, 60 * (LORD_WALL_TIME + 1) do spells:update(1 / 60) end        -- That was his last one
+    check("his leap hits who stays", leapAt(false))
+    -- His back bends through it, and wherever he is placed again(see Smoothing) his sword stays in his hands
+    local Humanoid = require "animations.humanoid"
+    local bent = lord.bend.lean
+    lord:updateAnimation(1 / 60, false)
+    Humanoid.place(lord.anim, 0, 0, lord.height)
+    lord.anim.actor:Update(0)
+    local bones = lord.anim.actor:GetTransformer()
+    local handX, handY = unpack(bones.TransformWorld.right_hand.translation)
+    local shoulderX, shoulderY = lord:shoulder()
+    check("he bends over his sword", bent > 0.4 and math.abs(handX - (shoulderX - lord.body:getX()) / LORD_SIZE) < 2, handX)
+    check("he lands where they were", lord.state == "land" and math.abs(lord.body:getX() - lord.spot) < TILE_SIZE
+        and math.abs(lord:floorY() - floor) < 4, (lord.body:getX() - lord.spot) / TILE_SIZE)
+    check("not who runs from under him", not leapAt(true))
+    -- His fires: the first row has one where his player stood, the second one is between them, none in the walls
+    lord.spot, lord.state = lord.altarX, "fires"
+    local one = lord:fireSpots()
+    lord.state = "firesTwo"
+    local two = lord:fireSpots()
+    check("his fires fill the hall in two rows", #one >= 5 and #two >= 5
+        and math.abs(math.abs(two[1] - one[1]) - LORD_FIRE_GAP * TILE_SIZE / 2) < 1)
+    check("none in its walls", math.abs(one[1] - lord.altarX) + LORD_FIRE_WIDTH / 2 <= lord.arena * TILE_SIZE)
+    local function burnsAt(x)
+        lord.state, lord.rushed = "burnOne", {}
+        player.contactImmunity, player.hpBar.currentHP = 0, player.hpBar.maxHP
+        player.body:setPosition(x, floor - player.height / 2 - 1)
+        lord:burn()
+        return player.hpBar.currentHP < player.hpBar.maxHP
+    end
+    check("a fire burns, between two is safe", burnsAt(lord.spot) and not burnsAt(lord.spot + LORD_FIRE_GAP * TILE_SIZE / 2))
+    local seer = ENTITY_REGISTRY.KnightLord:new(lord.body:getX(), lord.body:getY())
+    seer:applyNetState(lord:netState())
+    check("a copy shows his fires in the same places", #seer:fireSpots() == #one and math.abs(seer:fireSpots()[1] - one[1]) < 1)
+    seer:destroy()
+    -- He cuts again at whoever is near, on either side, twice and three times at low health
+    lord.cuts = 1
+    player.body:setPosition(lord.body:getX() + 2 * TILE_SIZE, player.body:getY())
+    local behind = lord:cutsAgain(player)
+    lord.cuts = 2
+    local third = lord:cutsAgain(player)
+    lord.hpBar.currentHP = lord.hpBar.maxHP * 0.4
+    check("he cuts again, a third time at low health", behind and not third and lord:cutsAgain(player))
+    player.body:setPosition(lord.body:getX() + 6 * TILE_SIZE, player.body:getY())
+    check("not at who got away", not lord:cutsAgain(player))
+    player.movement.pushX = 0
+    stand(40, 20)
+    lord:rest()
+    lord.called = false
     lord.hpBar.currentHP = lord.hpBar.maxHP * 0.4
     fight(15)
     check("he calls two knights, once", lord.called and #lord.knights == 2 and seen.call)
+    for i, knight in ipairs(lord.knights) do
+        -- Damage it takes to beat one with its shield down: far less than him, whatever level it rolled
+        knight.statsDirty = true
+        knight:update(0)
+        local takes = knight.hpBar.maxHP / (1 - knight:damageReduction())
+        check("a knight he calls is much weaker than him", takes < LORD_HP / 3, knight.name .. " " .. takes)
+    end
+    local cut = require("forms.form"):new(lord)
+    check("his spells pass through his knights, not others", cut:isCaster(lord.knights[1]) and cut:isCaster(lord.knights[2])
+        and not cut:isCaster(ENTITY_REGISTRY.ShieldKnight:new(0, 0)) and not cut:isCaster(player))
     check("who arent the castle's guards", lord.knights[1].structureId == nil and lord.knights[1].spawned)
     local shown = ENTITY_REGISTRY.KnightLord:new(0, 0)
     shown:applyNetState(lord:netState())
@@ -2307,10 +2466,12 @@ function Tests.storm()
 
     -- A whole fight: all three attacks, a stun from a rod, it hurts, and stays around its altar
     storm:rest()
+    local health = player.hpBar.maxHP
+    player.hpBar.maxHP, player.hpBar.currentHP = 2000, 2000     -- It leaves when its player dies
     local seen, hurtBy, far, wasStunned = {}, 0, 0, false
     for step = 1, 60 * 200 do
         -- 40 seconds, longer when chance kept an attack back
-        if step > 60 * 40 and seen.strikes and seen.bolts and seen.dash then break end
+        if step > 60 * 40 and seen.strikes and seen.bolts and seen.dash and seen.linked and seen.spent and seen.stunned then break end
         if player.hpBar.currentHP < player.hpBar.maxHP then
             hurtBy = hurtBy + player.hpBar.maxHP - player.hpBar.currentHP
             player.hpBar.currentHP = player.hpBar.maxHP
@@ -2324,20 +2485,70 @@ function Tests.storm()
         seen[storm.state] = true
         far = math.max(far, math.abs(storm.body:getX() - storm.altarX) / TILE_SIZE)
     end
+    player.hpBar.maxHP, player.hpBar.currentHP = health, health
     check("it strikes, shoots and dashes", seen.strikes and seen.bolts and seen.dash)
+    check("it spins webs and claps", seen.linked and seen.spent)
     check("a rod in the fight stuns it", seen.stunned)
     check("its attacks hurt", hurtBy > 0, hurtBy)
     check("it stays near its altar", far < STORM_ARENA + 18, far)
 
-    -- A copy on a joined computer: the same pose, marks and trail
+    -- Its web hits who stands where the lines cross, once, and nobody between them
+    local px = (tx - 8) * TILE_SIZE
+    local function standAt(across)
+        player.hpBar.currentHP, player.movement.pushX = player.hpBar.maxHP, 0
+        player.body:setPosition(px + across * TILE_SIZE, floor - player.height / 2 - 1)
+        player.body:setLinearVelocity(0, 0)
+    end
+    local crossed, between = true, true
+    for try = 1, 20 do
+        standAt(0)
+        storm.wave = 0
+        storm:spinWeb(player)
+        storm:webHits()
+        local after = player.hpBar.currentHP
+        storm:webHits()
+        crossed = crossed and #storm.links == 3 and after < player.hpBar.maxHP and player.hpBar.currentHP == after
+        storm.linked = {}
+        standAt(try % 2 == 0 and 2.2 or -2.2)
+        storm:webHits()
+        between = between and player.hpBar.currentHP == player.hpBar.maxHP
+    end
+    check("its web hits where the lines cross, once", crossed)
+    check("there is room between the lines", between)
+    local links = storm.links
+    -- The wind pulls towards it, then the thunder hits who is close
+    standAt(0)
+    storm.body:setPosition(px + 4 * TILE_SIZE, floor - 2 * TILE_SIZE)
+    storm.gust = 0
+    storm:pullIn(0.02)
+    check("the wind pulls players in", player.movement.pushX > 0)
+    storm:clap()
+    check("thunder hits who is close", player.hpBar.currentHP < player.hpBar.maxHP)
+    standAt(4 - STORM_CLAP_RADIUS - 1)
+    storm:clap()
+    check("not who got away", player.hpBar.currentHP == player.hpBar.maxHP)
+    -- Under half health: another wave and a second dash
+    storm.hpBar.currentHP = storm.hpBar.maxHP
+    local waves = storm:waves()
+    storm.hpBar.currentHP = storm.hpBar.maxHP * 0.3
+    local pick = storm.pickAttack
+    storm.pickAttack = function() return "dash" end
+    storm:nextAttack(player)
+    storm.pickAttack = pick
+    check("it does more under half health", storm:waves() == waves + 1 and storm.state == "aim" and storm.dashes == 1)
+    storm.hpBar.currentHP = storm.hpBar.maxHP
+    storm.links = links
+
+    -- A copy on a joined computer: the same pose, marks, trail and web
     storm.state, storm.clock, storm.side = "strikes", 0.5, -1
     storm.marks, storm.trail = {{x = 10, y = 20}}, {{x = 5, y = 6, time = 1}}
     local copy = ENTITY_REGISTRY.StormElemental:new(0, 0)
     copy:applyNetState(storm:netState())
     copy:remoteUpdate(0.1)
     check("a copy shows its marks and trail", copy.state == "strikes" and copy.marks[1].y == 20 and copy.trail[1].time == 1 and copy.side == -1)
-    local fine = pcall(function() copy:applyNetState({marks = "x", trail = {1, {"a"}}, pose = {}}) end)
-    check("bad data is ignored", fine and #copy.marks == 0 and #copy.trail == 0)
+    check("and its web", #copy.links == 3 and math.abs(copy.links[1][1] - links[1][1]) <= 1)
+    local fine = pcall(function() copy:applyNetState({marks = "x", trail = {1, {"a"}}, links = {3, {1, "a"}}, pose = {}}) end)
+    check("bad data is ignored", fine and #copy.marks == 0 and #copy.trail == 0 and #copy.links == 0)
     copy.body:destroy()
 
     -- Who learns Lightning: everyone that hurt it, by hand, by turret or by burn, and nobody else
@@ -2863,7 +3074,7 @@ function Tests.commands()
     local PlayerCasting = require "magic.playerCasting"
     local PlayerInput = require "entities.playerInput"
     local function near(x, y, ex, ey) return math.abs(x - ex) < 0.001 and math.abs(y - ey) < 0.001 end
-    local caster = {direction = "right", body = {getWorldCenter = function() return 0, 0 end}}
+    local caster = {direction = "right", body = {getWorldCenter = function() return 0, 0 end, getGravityScale = function() return 1 end}}
     caster.command = {aimX = 0, aimY = 50}
     check("mouse aim goes to the command's aim point", near(0, 1, PlayerCasting.aim(caster, "mouse")))
     caster.command = {left = true, aimUp = true}
@@ -3442,11 +3653,31 @@ function Tests.spellLook()
     local waved = false
     for i, entry in ipairs(SpellSync.snapshotFor(caster)) do waved = waved or entry.state.lookKind == "wave" end
     check("a joined computer is sent a boss's look", waved)
+    golem.falling = {{x = 0, left = 0.5}}
     golem.vents = {{0, 0}, {TILE_SIZE, 0}, {TILE_SIZE * 2, 0}, {TILE_SIZE * 9, 0}}
     local storm, unicorn = ENTITY_REGISTRY.StormElemental:new(cx, cy), ENTITY_REGISTRY.Unicorn:new(cx, cy)
+    local lord = ENTITY_REGISTRY.KnightLord:new(cx, cy)
+    lord:updateAnimation(0, false)
+    lord.bolt:shoot(lord, cx, cy - TILE_SIZE * 3, 1, 0)
+    local cut = nil
+    for i, entry in ipairs(SpellSync.snapshotFor(caster)) do cut = entry.state.lookKind == "crescent" and entry.state or cut end
+    check("the Knight Lord's cut has his light on a joined computer", cut ~= nil and cut.color[1] == LORD_LIGHT[1] and cut.color[2] == LORD_LIGHT[2])
+    lord:startCast(lord.bolt, "bolt")
+    lord.casting.clock = lord.casting.timeline.total * 0.6
+    local copied = ENTITY_REGISTRY.KnightLord:new(cx, cy)
+    copied:applyNetState(lord:netState())
+    copied:remoteUpdate(0)
+    local lit = pcall(function() copied:drawTells() copied:light(function() end) end)
+    check("a copy of him gathers the same light", lit and math.abs(copied:charge() - lord:charge()) < 0.02 and lord:charge() > 0.5)
+    copied:destroy()
+    lord.casting, lord.state = nil, "daze"
+    local dark = lord:charge()
+    lord.state, lord.clock = "raise", 0.1
+    check("his sword is dark while he is dazed, bright before a cleave", dark == 0 and lord:charge() > 0.8)
     storm.marks, storm.trail, storm.aimX, storm.aimY = {{x = 0, y = 0}}, {{x = 0, y = 0, time = 1}}, 1, 0
     local drawn, why = pcall(function()
-        for i, set in ipairs({{golem, "erupt", "erupting", "throw", "cracked"}, {storm, "strikes", "aim", "dash"}, {unicorn, "scrape", "charge"}}) do
+        for i, set in ipairs({{golem, "erupt", "erupting", "throw", "cracked", "inhale", "breath", "pound", "quake"}, {storm, "strikes", "aim", "dash"}, {unicorn, "scrape", "charge"},
+            {lord, "rest", "raise", "swing", "follow", "daze", "ready", "rush", "bolt", "wall", "call"}}) do
             for k = 2, #set do
                 set[1].state, set[1].clock = set[k], 0.3
                 set[1]:draw() set[1]:drawTells()
@@ -3456,7 +3687,7 @@ function Tests.spellLook()
     end)
     check("boss tells draw", drawn, tostring(why))
     check("drawing leaves the shader and blend as they were", love.graphics.getShader() == nil and love.graphics.getBlendMode() == "alpha")
-    golem:destroy() storm:destroy() unicorn:destroy()
+    golem:destroy() storm:destroy() unicorn:destroy() lord:destroy()
 
     -- One spell's update removing several others
     local list = spells.spells
@@ -5138,8 +5369,835 @@ function Tests.wikiText()
 end
 
 
+function Tests.backgroundBlocks()
+    section = "backgroundBlocks"
+    local Players = require "entities.players"
+    -- Stations, tables and batteries: walked and shot through, taken back up with Shift and the interact key
+    local Inventories = require "items.inventories"
+    local who = Players.localPlayer
+    local mx, my = map.center.x + 5, map.center.y + 40
+    for i, name in ipairs({"WoodworkingStation", "Forge", "InfusionTable", "ArcaneTable", "ScribesDesk", "ManaBattery"}) do
+        local block = map:newBlock(name, mx, my)
+        map:set(mx, my, block)
+        if block.placeParts ~= nil then block:placeParts() end
+        local cells = block.cells ~= nil and block:cells() or {{mx, my}}
+        local open = true
+        for j, cell in ipairs(cells) do
+            open = open and not map:isSolid(cell[1], cell[2])
+            -- A part saved before 2026-12-24 had no held, and open only on a Lightning Rod
+            if j > 1 then
+                local part = map:get(cell[1], cell[2])
+                part:load({dx = part.dx, dy = part.dy})
+                open = open and not part.solid and not part.needsSupport
+            end
+        end
+        check(name .. " is walked through", open)
+        local had = Inventories.count(who.inventory, name)
+        if block.input ~= nil then
+            block.input = {item = "Stone", count = 1}
+            check(name .. " with something in it stays", not block:pickUp(who) and map:get(mx, my) == block)
+            block.input = false
+        end
+        check(name .. " is picked up", block:pickUp(who) and Inventories.count(who.inventory, name) == had + 1, name)
+        local left = 0
+        for j, cell in ipairs(cells) do left = left + (map:get(cell[1], cell[2]) and 1 or 0) end
+        check(name .. " leaves nothing behind", left == 0, left)
+        Inventories.remove(who.inventory, name, 1)
+    end
+    local battery = map:newBlock("ManaBattery", mx, my)
+    map:set(mx, my, battery)
+    battery:placeParts()
+    battery.networkOwner = "Somebody else"
+    check("another player's battery stays", not battery:pickUp(who) and map:get(mx, my) == battery)
+    battery:destroy()
+    local rod = map:newBlock("LightningRod", mx, my)
+    map:set(mx, my, rod)
+    rod:placeParts()
+    local part = map:get(mx, my + 1)
+    local saved = part:saveData()
+    part:load(saved)
+    check("a rod's parts still need it held", part.needsSupport and not part.solid)
+    rod:destroy()
+end
+
+
+function Tests.unicorn()
+    section = "unicorn"
+    -- A charge runs through its player and hits once, it doesnt carry them along
+    local Structures = require "world_utils.structures"
+    local Players = require "entities.players"
+    local world, state = currentWorld, game_state
+    local ui = uihandler
+    uihandler = {toast = function() end}
+    check("its fight starts", require("tools.bossFight").start("Unicorn"))
+    local player = Players.localPlayer
+    local found = Structures.nearest("UnicornLair", math.floor(player.body:getX() / TILE_SIZE))
+    local cell = Structures.cellsOf(found, "A")[1]
+    map:get(cell.tx + map.center.x + 1, map.center.y + 1 - cell.ty):interact(player)
+    local unicorn = Structures.bossOf(found.id)
+    check("the bale calls it", unicorn ~= nil and unicorn.hpBar.maxHP == UNICORN_HP)
+    local function step()
+        manageHitbox()
+        p_world:update(1 / 60)
+        unicorn:update(1 / 60)
+        player:checkContactDamage(1 / 60)
+    end
+    for i = 1, 30 do unicorn.state, unicorn.clock = "stunned", 9 step() end
+    local y = player.body:getY()
+    unicorn.body:setPosition(unicorn.altarX + 10 * TILE_SIZE, unicorn.body:getY())
+    player.body:setPosition(unicorn.altarX + 4 * TILE_SIZE, y)
+    unicorn.state, unicorn.clock = "scrape", 0
+    player.contactImmunity, player.hpBar.regen = 0, 0
+    player.combatStats.blockChance = 0      -- Its shield would block the hit now and then
+    local hits, hp, steps = 0, player.hpBar.currentHP, 0
+    repeat
+        steps = steps + 1
+        step()
+        if player.hpBar.currentHP < hp then
+            hits, hp = hits + 1, player.hpBar.currentHP
+        end
+    until steps > 200 or (unicorn.state ~= "charge" and unicorn.state ~= "scrape")
+    check("a charge hits once", hits == 1, hits)
+    check("and runs on past its player", unicorn.state == "stunned"
+        and unicorn.body:getX() < unicorn.altarX - 10 * TILE_SIZE, (unicorn.body:getX() - unicorn.altarX) / TILE_SIZE)
+    step()
+    check("then it is solid again", unicorn.passes == false)
+
+    -- Its beam reaches a player far across the hall
+    for i = 1, 30 do unicorn.state, unicorn.clock = "stunned", 9 step() end
+    unicorn.body:setPosition(unicorn.altarX + 14 * TILE_SIZE, unicorn.body:getY())
+    player.body:setPosition(unicorn.altarX - 14 * TILE_SIZE, y)
+    unicorn.side = -1
+    unicorn:startCast(unicorn.beam, "beam")
+    hp = player.hpBar.currentHP
+    for i = 1, 150 do
+        step()
+        spells:update(1 / 60)
+    end
+    check("its beam reaches 28 tiles", player.hpBar.currentHP < hp)
+
+    -- It rests less the lower its health is under half
+    local function restAt(part)
+        unicorn.hpBar.currentHP = unicorn.hpBar.maxHP * part
+        unicorn:rest(1)
+        return unicorn.clock
+    end
+    check("it rests the whole time down to half health", restAt(1) == 1 and restAt(0.5) == 1)
+    check("and less and less under it", restAt(0.25) < 0.8 and restAt(0.01) < restAt(0.25)
+        and restAt(0.01) >= UNICORN_LOW_REST, restAt(0.25))
+    uihandler = ui
+    currentWorld, game_state = world, state
+    initVars()
+end
+
+
+function Tests.bossPush()
+    section = "bossPush"
+    -- Knockback works on every boss, by its weight(see Boss:push)
+    local Players = require "entities.players"
+    initVars()
+    local player = Players.localPlayer
+    local px, py = player.body:getWorldCenter()
+    local x, y = px + 6 * TILE_SIZE, py - 40 * TILE_SIZE        -- In the open sky, on a floor of its own
+    local floor = love.physics.newBody(p_world, x, y, "static")
+    love.physics.newFixture(floor, love.physics.newRectangleShape(80 * TILE_SIZE, TILE_SIZE))
+    player.body:setPosition(x - 8 * TILE_SIZE, y - 2 * TILE_SIZE)
+    local function shoved(name, state, hits, fly)
+        -- The most tiles it is off to the right and down in a state, against the same without the hits
+        -- (the flying ones go back to their spot after it)
+        local went = {}
+        for try = 1, 2 do
+            local boss = ENTITY_REGISTRY[name]:new(x, y)
+            boss.body:setPosition(x, y - TILE_SIZE / 2 - boss.height / 2)
+            boss.altarX, boss.altarY = x, y - TILE_SIZE
+            boss.movement.maxSpeed = 0
+            boss.nextAttack = function() end
+            boss.fightOver = function() return false end
+            boss.chargeSide, boss.chargeStall, boss.rushed, boss.stall, boss.side = -1, 0, {}, 0, -1
+            boss.state, boss.clock = state, 9
+            if try == 2 then
+                for i = 1, hits do boss:push(KNOCKBACK_SPEED, fly and -KNOCKBACK_SPEED or -KNOCKBACK_LIFT * KNOCKBACK_SPEED) end
+            end
+            local bx, by = boss.body:getPosition()
+            went[try] = {}
+            for step = 1, 40 do
+                player.hpBar.currentHP = player.hpBar.maxHP
+                boss.lastAttack = nil
+                boss:update(1 / 60)
+                p_world:update(1 / 60)
+                local nx, ny = boss.body:getPosition()
+                went[try][step] = {(nx - bx) / TILE_SIZE, (ny - by) / TILE_SIZE}
+            end
+            went.state = boss.state
+            boss:destroy()
+        end
+        local right, down = 0, 0
+        for step = 1, 40 do
+            local across, along = went[2][step][1] - went[1][step][1], went[2][step][2] - went[1][step][2]
+            right = math.abs(across) > math.abs(right) and across or right
+            down = math.abs(along) > math.abs(down) and along or down
+        end
+        return right, down, went.state
+    end
+    local pushes = {}
+    for _, name in ipairs({"Unicorn", "KnightLord", "MagmaGolem", "StormElemental", "IcePhoenix", "MarshToad"}) do
+        local one, many = shoved(name, "rest", 1), shoved(name, "rest", 8)
+        pushes[name] = one
+        check(name .. " is shoved back by a hit", one > 0.3, one)
+        check(name .. " isnt thrown through its hall", many < 2.2 and many > one, many)
+    end
+    check("a golem is heavier than a unicorn", pushes.MagmaGolem < pushes.Unicorn * 0.7, pushes.MagmaGolem .. " / " .. pushes.Unicorn)
+    for _, name in ipairs({"StormElemental", "IcePhoenix"}) do
+        local _, up = shoved(name, "rest", 1, true)
+        check(name .. " is shoved up in the air", up < -0.3, up)
+    end
+    for name, state in pairs({Unicorn = "charge", KnightLord = "rush"}) do
+        local slowed, _, now = shoved(name, state, 3)
+        check(name .. "'s run is slowed, not stopped", slowed > 0.3 and now == state, slowed .. " " .. now)
+    end
+    floor:destroy()
+    initVars()
+end
+
+
+function Tests.bossFights()
+    section = "bossFights"
+    -- The fights for trying a boss(--boss, see tools/bossFight): the character is ready and nothing is saved
+    local BossFight = require "tools.bossFight"
+    local Structures = require "world_utils.structures"
+    local Players = require "entities.players"
+    local Inventories = require "items.inventories"
+    local world, state = currentWorld, game_state
+    for boss, setup in pairs(BossFight.SETUPS) do
+        local ok, problem = BossFight.start(boss)
+        check(boss .. " starts", ok, tostring(problem))
+        local player = Players.localPlayer
+        local fits = true
+        for i, entry in ipairs(player.spellbook.spells) do
+            local params = entry.spell:getParams()
+            fits = fits and params ~= nil and params.complexity <= player.combatStats.maxComplexity
+        end
+        check(boss .. ": every spell can be cast", fits and #player.spellbook.spells == #setup.spells)
+        check(boss .. ": level, health and gear", player.level == setup.level and player.hpBar.currentHP == player.hpBar.maxHP
+            and player.equipment.mainHand and player.equipment.chest)
+        local def = nil
+        for i, each in ipairs(STRUCTURE_REGISTRY) do if each.boss == boss then def = each end end
+        local summon = setup.summon or def.summon
+        check(boss .. ": it can be called", summon == nil or Inventories.count(player.inventory, summon) > 1)
+        if def ~= nil then
+            local found = Structures.nearest(def.name, math.floor(player.body:getX() / TILE_SIZE))
+            check(boss .. ": its guards are dead", Structures.guardsLeft(found.id) == 0)
+        else
+            -- The storm's altar: a rod put in it is ready to call it
+            local ready = false
+            for block in pairs(map.tickers) do ready = ready or block.name == "LightningRod" and block:isReady() end
+            check(boss .. ": nothing is called yet", not ready)
+            local px, py = player.body:getWorldCenter()
+            local mx = math.floor(px / TILE_SIZE) + 3 + map.center.x + 1
+            for row = math.floor(py / TILE_SIZE) - 6, math.floor(py / TILE_SIZE) + 6 do
+                local my = map.center.y + 1 - row
+                local under = map:get(mx, my)
+                if under ~= nil and under.name == "ArcaniteStone" then
+                    local rod = map:newBlock("LightningRod", mx, my + 1)
+                    map:set(mx, my + 1, rod)
+                    rod:placeParts()
+                    ready = rod:isReady()
+                    break
+                end
+            end
+            check(boss .. ": a rod in its altar calls it", ready)
+        end
+        check(boss .. ": the world is never saved", currentWorld == nil)
+        local y = player.body:getY()
+        for step = 1, 60 do manageHitbox() p_world:update(1 / 60) end
+        check(boss .. ": the player stands on the floor", math.abs(player.body:getY() - y) < TILE_SIZE, player.body:getY() - y)
+    end
+    check("a boss without a fight says so", BossFight.start("Nobody") == false)
+    currentWorld, game_state = world, state
+    initVars()
+end
+
+
+function Tests.pathfinder()
+    -- The route search on drawn maps(see world_utils/pathfinder): # solid, - platform, L lift, S start, G goal
+    local Pathfinder = require "world_utils.pathfinder"
+    local function find(rows)
+        local at, from, to = {}, nil, nil
+        for y, row in ipairs(rows) do
+            for x = 1, #row do
+                local char = row:sub(x, x)
+                at[x .. "," .. y] = char
+                from = char == "S" and {x, y} or from
+                to = char == "G" and {x, y} or to
+            end
+        end
+        local grid = {
+            solid = function(x, y) local c = at[x .. "," .. y] return c == nil or c == "#" or c == "L" end,
+            platform = function(x, y) return at[x .. "," .. y] == "-" end,
+            lift = function(x, y)
+                for down = 1, 12 do
+                    local c = at[x .. "," .. y + down]
+                    if c == "L" then return true elseif c == nil or c == "#" then return false end
+                end
+                return false
+            end,
+        }
+        local finder = Pathfinder.new(grid, HELPER_BODY)
+        local box = {1, 1, #rows[1], #rows}
+        local survey = finder:survey(from[1], from[2], box)
+        while not survey:step(10) do end
+        return finder:route(from[1], from[2], to[1], to[2], box), survey.safe[Pathfinder.key(to[1], to[2])] == true, finder, at, box, from, to
+    end
+    local route, safe, finder, at, box, from, to = find({"......", "......", "S....G", "######"})
+    check("walks over flat ground", route and #route == 5 and safe)
+    -- A wall is built in the way: the same search sees it once it is told
+    for y = 1, 3 do at["3," .. y] = "#" finder:changed(3, y) end
+    check("a wall built in the way ends it", finder:route(from[1], from[2], to[1], to[2], box) == nil)
+    route, safe = find({"........", "........", "........", "........", "....G...", "....####", "S...####", "########"})
+    check("jumps up a wall", route and safe)
+    route = find({"........", "........", "....G...", "....####", "....####", "....####", "....####", "....####", "S...####", "########"})
+    check("not up one too high", route == nil)
+    route, safe = find({"..........", "..........", "..........", "..........", "S........G", "####..####", "####..####", "####..####", "####..####", "####..####", "####..####", "##########"})
+    check("jumps over a gap", route and safe)
+    route, safe = find({"......", "......", "S.....", "##....", "##....", "##....", "##....", "##....", "##....", "##...G", "######"})
+    check("a drop is one way", route and not safe)
+    route, safe = find({"......", "..G...", "......", "......", "-----#", "......", "......", "S.....", "######"})
+    check("nothing to stand on is nowhere to go", route == nil)
+    route, safe = find({"......", "......", "......", "..G...", "-----#", "......", "......", "S.....", "######"})
+    check("up and down through a platform", route and safe)
+    route, safe = find({"........", "........", "......G.", "###..###", "#......#", "#......#", "#......#", "#......#", "#......#", "#......#", "#S.....#", "####L###"})
+    check("a lift takes it up and back", route and safe)
+    route = find({"........", "......G.", "###.####", "#......#", "#..#...#", "#......#", "#......#", "#......#", "#......#", "#S.....#", "###L####"})
+    check("not past a roof over the lift", route == nil)
+    route = find({"......", "S.##.G", "######"})
+    check("no squeezing through", route == nil)
+end
+
+
+function Tests.boundHelper()
+    -- A helper in the drawn base(see tools/helperTest), platforms and lifts under a player, and its copy when joined
+    local HelperTest = require "tools.helperTest"
+    local Simulation = require "world_utils.simulation"
+    local Players = require "entities.players"
+    local Pathfinder = require "world_utils.pathfinder"
+    local EntitySync = require "network.entitySync"
+    local world, state = currentWorld, game_state
+    love.math.setRandomSeed(7)
+    local stone = HelperTest.start(true)[1]
+    local player = Players.localPlayer
+    local function step(command)
+        manageHitbox()
+        p_world:update(1 / 60)
+        require("entities.playerInput").apply(player, command ~= "menu" and {keys = {}, jump = command == "jump", aimUp = command == "up",
+            aimDown = command == "down", right = command == "right"} or nil, 1 / 60)
+        Simulation.update(1 / 60)
+        map.helpers:update()
+    end
+    local floors = {}
+    for i = 1, 60 * 50 do
+        step()
+        local tx, ty = nil, nil
+        if stone.helper.route == nil and stone.helper.grounded then tx, ty = stone.helper:locate() end
+        if ty ~= nil then floors[ty] = true end
+    end
+    local helper = stone.helper
+    local count = 0
+    for row in pairs(floors) do count = count + 1 end
+    check("it walks its area", helper.arrivals >= 5 and helper.failures == 0 and helper.rescues == 0,
+        helper.arrivals .. " " .. helper.failures .. " " .. helper.rescues)
+    check("on several floors", count >= 2, count)
+    check("only blocks touch it", #map.helpers.list == 1 and #map.enemies.enemies == 0)
+
+    -- A player and a platform, over the middle of the ground floor
+    local px, py = player.body:getPosition()
+    local tx, ty = math.floor(px / TILE_SIZE), math.floor(py / TILE_SIZE)
+    local left, top = select(1, stone:tilePos()) - 11, select(2, stone:tilePos()) - 13
+    player.body:setPosition((left + 17.5) * TILE_SIZE, (top + 8) * TILE_SIZE - player.height / 2 - 1)
+    for i = 1, 40 do step() end
+    local feet = player.body:getY() + player.height / 2
+    check("a player stands on a platform", player.grounded and math.abs(feet - (top + 8) * TILE_SIZE) < 3, feet - (top + 8) * TILE_SIZE)
+    for i = 1, 60 do step("down") end
+    check("and drops through it", player.body:getY() > (top + 9) * TILE_SIZE)
+    -- The lift, from the ground floor to its top and down again
+    player.body:setPosition((left + 24.5) * TILE_SIZE, (top + 14) * TILE_SIZE - player.height / 2 - 1)
+    player.body:setLinearVelocity(0, 0)
+    for i = 1, 20 do step() end
+    local start = player.body:getY()
+    for i = 1, 40 do step("up") end
+    local high = player.body:getY()
+    check("a lift carries it up", high < start - TILE_SIZE * 2, (start - high) / TILE_SIZE)
+    for i = 1, 60 do step() end
+    check("it stays there without a key", math.abs(player.body:getY() - high) < 4, player.body:getY() - high)
+    for i = 1, 10 do step("up") end
+    high = player.body:getY()
+    for i = 1, 60 do step("menu") end
+    check("nor with a menu open", math.abs(player.body:getY() - high) < 4, player.body:getY() - high)
+    for i = 1, 200 do step("jump") end
+    local lift = nil
+    for each in pairs(map.lifts) do lift = each end
+    check("up to the top of the column", math.abs(player.body:getY() + player.height / 2 - (lift:top() + 1) * TILE_SIZE) < 3)
+    for i = 1, 150 do step("down") end
+    check("and down again", math.abs(player.body:getY() - start) < 3)
+
+    -- Its stone: saved with its owner and area, and only the owner uses it
+    local data = stone:saveData()
+    local again = map:newBlock("BindingStone", stone.mx, stone.my)
+    again:load(data)
+    check("a stone keeps its owner and area", again.boundTo == player.name and again.radius == stone.radius and stone:hasOwnState())
+    -- A joined player's screen: the area goes to the host, whose it is never does
+    local ScreenSync = require "network.screenSync"
+    local base, wanted = ScreenSync.contentsOf(stone), ScreenSync.contentsOf(stone)
+    wanted.radius, wanted.boundTo = 8, "Somebody"
+    player.body:setPosition(stone.x + 2 * TILE_SIZE, stone.y)
+    local own = ScreenSync.ownOf(player)
+    check("a joined player sets its area", ScreenSync.take(player, {own = own, base = own,
+        block = {x = stone.mx, y = stone.my, base = base, contents = wanted}}) and stone.radius == 8 and stone.boundTo == player.name)
+    stone:setRadius(99)
+    check("its area has a limit", stone.radius == HELPER_MAX_RADIUS)
+    check("others cant pick it up", not stone:mayUse({name = "Somebody"}) and stone:mayUse(player))
+
+    -- A joined computer: a copy apart from the enemies
+    player.body:setPosition(helper.body:getPosition())
+    local snapshot = EntitySync.snapshotFor(player)
+    check("joined players are told", #snapshot.helpers == 1 and #snapshot.enemies == 0)
+    map.helpers:remove(helper)
+    snapshot.n = 1
+    EntitySync.reset()
+    EntitySync.apply(snapshot)
+    local copy = map.helpers.list[1]
+    check("and get a copy", copy ~= nil and copy ~= helper and copy.remote and #map.enemies.enemies == 0)
+    EntitySync.clientStep(1 / 60)
+    check("bad news doesnt break it", pcall(copy.applyNetState, copy, {facing = 3, land = {}, floating = "x"}))
+    EntitySync.apply({n = 2, enemies = {}, drops = {}})
+    check("which goes with it", #map.helpers.list == 0)
+    EntitySync.reset()
+    map.helpers:add(helper)
+
+    -- Without its stone it is gone
+    map:set(stone.mx, stone.my, nil)
+    step()
+    check("it goes with its stone", #map.helpers.list == 0 and helper.body:isDestroyed() and next(map.watchers) == nil)
+    currentWorld, game_state = world, state
+    initVars()
+end
+
+
+function Tests.helperOrders()
+    -- A helper's crafting orders(see items/orders, entities/helperWork) in the drawn base: a chest full of materials
+    local HelperTest = require "tools.helperTest"
+    local Orders = require "items.orders"
+    local Items = require "items.items"
+    local Inventories = require "items.inventories"
+    local Simulation = require "world_utils.simulation"
+    local ScreenSync = require "network.screenSync"
+    local Players = require "entities.players"
+    local world, state = currentWorld, game_state
+    love.math.setRandomSeed(tonumber(os.getenv("SEED")) or 7)
+    local stone = HelperTest.start(true)[1]
+    local player = Players.localPlayer
+    local places = Orders.places(stone)
+    local stock, other = nil, nil
+    for i, chest in ipairs(places.chests) do
+        if Inventories.isEmpty(chest.inventory) then other = chest else stock = chest end
+    end
+    local forge, bench = places.stations.Forge[1], places.stations.WoodworkingStation[1]
+    check("the area's chests and stations are found", stock ~= nil and other ~= nil and forge ~= nil and bench ~= nil)
+    local function step(seconds, done)
+        for i = 1, seconds * 60 do
+            manageHitbox()
+            p_world:update(1 / 60)
+            Simulation.update(1 / 60)
+            map.helpers:update()
+            if done ~= nil and i % 15 == 0 and done() then return i / 60 end
+        end
+        return nil
+    end
+    local function make(output, station)
+        for i, each in ipairs(Orders.all()) do
+            if each.output == output and (station == nil or each.station == station) then return each end
+        end
+    end
+    local function cellOf(block) return {x = block.mx, y = block.my} end
+    local function total(name)
+        -- Everywhere it can be
+        local sum = Inventories.count(stock.inventory, name) + Inventories.count(other.inventory, name) + Inventories.count(stone.carried, name)
+        for i, slot in ipairs({forge.input, forge.fuel, forge.output}) do
+            if slot and slot.item == name then sum = sum + slot.count end
+        end
+        for i, drop in ipairs(map.drops.drops or map.drops.list or {}) do
+            if drop.item == name then sum = sum + drop.count end
+        end
+        return sum
+    end
+    local function said() return stone.helper.orderStates and stone.helper.orderStates[1] and stone.helper.orderStates[1].text or "nothing" end
+
+    -- No recipe asks for the same thing twice(an item and its group), a helper would never have enough of both
+    local twice = nil
+    for i, each in ipairs(Orders.all()) do
+        for j, a in ipairs(each.inputs) do
+            for k, b in ipairs(each.inputs) do
+                if j ~= k and a.item ~= nil and (a.item == b.item or (ITEM_REGISTRY[a.item].group or 1) == b.group) then twice = each.key end
+            end
+        end
+        if Orders.find(each.key) ~= each then twice = each.key .. " (key)" end
+    end
+    check("every recipe can be ordered", twice == nil, twice)
+
+    -- At a station: from one chest into the other, as many as it is told to keep
+    local chest = make("WoodenChest")
+    local order = Orders.new(chest)
+    order.from, order.to, order.keep = cellOf(stock), cellOf(other), 5
+    stone.orders = {order}
+    local wood = total("OakWood")
+    local time = step(150, function() return Inventories.count(other.inventory, "WoodenChest") >= 5 end)
+    check("it makes what it is told to", time ~= nil, said() .. " " .. total("WoodenChest"))
+    step(15)
+    check("and stops there", total("WoodenChest") == 5 and wood - total("OakWood") == 5 * chest.inputs[1].count and Inventories.isEmpty(stone.carried),
+        total("WoodenChest") .. " " .. wood - total("OakWood"))
+    check("and says so", said():find("Enough") ~= nil and not stone.helper.stuck, said())
+
+    -- Over time, in the forge: the ore and the fuel in, the bars out
+    local bar = make("IronBar")
+    stone.orders = {Orders.new(bar)}
+    stone.orders[1].to, stone.orders[1].keep = cellOf(other), 12
+    local ore = total("IronOre")
+    time = step(300, function() return Inventories.count(other.inventory, "IronBar") >= 12 end)
+    check("it smelts", time ~= nil, said() .. " " .. total("IronBar") .. " " .. forge.state)
+    step(20)
+    check("as many as told, out of as much ore", total("IronBar") == 12 and ore - total("IronOre") == 12 * bar.process.input.count,
+        total("IronBar") .. " " .. ore - total("IronOre"))
+
+    -- The order is taken back halfway: what it carries goes back
+    stone.orders = {Orders.new(chest)}
+    stone.orders[1].from = cellOf(stock)
+    wood = total("OakWood") + total("WoodenChest") * chest.inputs[1].count
+    step(120, function() return Inventories.count(stone.carried, "OakWood") > 0 end)
+    check("it carries what it needs", not Inventories.isEmpty(stone.carried))
+    stone.orders = {}
+    step(60, function() return Inventories.isEmpty(stone.carried) end)
+    check("and puts it back", Inventories.isEmpty(stone.carried) and total("OakWood") + total("WoodenChest") * chest.inputs[1].count == wood,
+        total("OakWood"))
+
+    -- It falls with its hands full, and the stone is saved like that
+    stone.orders = {Orders.new(chest)}
+    step(120, function() return Inventories.count(stone.carried, "OakWood") > 0 end)
+    local again = map:newBlock("BindingStone", stone.mx, stone.my)
+    again:load(stone:saveData())
+    check("orders and what it carries are saved", Orders.same(again.orders[1], stone.orders[1])
+        and Inventories.count(again.carried, "OakWood") == Inventories.count(stone.carried, "OakWood") and stone:hasOwnState())
+    stone.helper:die()
+    step(HELPER_REFORM + 60, function() return stone.helper ~= nil and not stone.helper.dying and total("WoodenChest") >= 7 end)
+    check("nothing is lost when it falls", total("OakWood") + total("WoodenChest") * chest.inputs[1].count == wood, total("OakWood"))
+
+    -- Chests go by the name a player gave them
+    local ChestBlock = require "blocks.chestBlock"
+    local told, tell = {}, ChestBlock.onNamed
+    ChestBlock.onNamed = function(each) table.insert(told, each.customName) end
+    other:rename("  Iron\nand " .. string.rep("\195\169", 40))
+    check("a name is one short line", other.customName == "Iron and " .. string.rep("\195\169", CHEST_NAME_LENGTH - 9), other.customName)
+    check("never nonsense", ChestBlock.cleanName("\255\254") == false and ChestBlock.cleanName({}) == false and ChestBlock.cleanName("   ") == false)
+    local copyChest = map:newBlock("WoodenChest", other.mx, other.my)
+    copyChest:load(other:saveData())
+    check("it is saved", copyChest.customName == other.customName and copyChest:title() == other.customName)
+    check("and only told for the chest in the world", #told == 1, #told)
+    local named, unnamed = ScreenSync.contentsOf(other), ScreenSync.contentsOf(other)
+    unnamed.customName = false
+    ScreenSync.applyContents(other, unnamed)
+    check("a joined player can take it off", other.customName == false and other:title() == "Wooden Chest" and #told == 2, other.customName)
+    ScreenSync.applyContents(other, named)
+    check("or give one", other.customName == named.customName and #told == 3)
+    local empty = map:newBlock("WoodenChest", 1, 1)
+    check("a plain empty chest is saved as its name only", not empty:hasOwnState())
+    empty:rename("Ores")
+    check("a named one whole", empty:hasOwnState() and empty:tooltip():find("^Ores") ~= nil)
+    ChestBlock.onNamed = tell
+    other:rename("Goods")
+
+    -- What it says when it cant
+    local function after(change)
+        stone.helper.job, stone.helper.lookForWork, stone.helper.orderStates = nil, 0, nil
+        change()
+        step(40, function() return stone.helper.orderStates ~= nil and stone.helper.job == nil and stone.helper.stuck end)
+        return stone.helper.stuck and said() or "not stuck: " .. said()
+    end
+    stone.orders = {}
+    step(60, function() return Inventories.isEmpty(stone.carried) end)
+    local text = after(function() stone.orders = {Orders.new(make("IronChest"))} stone.orders[1].from = cellOf(bench) end)
+    check("its chest is gone", text:find("gone") ~= nil, text)
+    text = after(function()
+        stone.orders = {Orders.new(chest)}
+        stone.orders[1].to = cellOf(other)
+        for i = 1, other.inventory.size do other.inventory.slots[i] = other.inventory.slots[i] or {item = "Dirt", count = Items.maxStack("Dirt")} end
+        for i, slot in ipairs(other.inventory.slots) do slot.count = Items.maxStack(slot.item) end
+    end)
+    check("no room, by its name", text == "Goods is full", text)
+    text = after(function() stone.orders[1].to = false; map:set(bench.mx, bench.my, nil) end)
+    check("no station", text:find("No Woodworking") ~= nil, text)
+    text = after(function()
+        for i, slot in ipairs(stock.inventory.slots) do
+            if slot and slot.item == "Stone" then stock.inventory.slots[i] = false end
+        end
+        stone.orders = {Orders.new(make("Forge"))}
+    end)
+    check("no ingredients", text:find("Needs 20 Stone") ~= nil, text)
+
+    -- A stack somebody built is never an ingredient
+    check("built tools arent used up", not Orders.counts({item = "OakWood", count = 1, data = {}}, {item = "OakWood"}))
+
+    -- A joined player orders things, and cant change what it carries
+    local base, wanted = ScreenSync.contentsOf(stone), ScreenSync.contentsOf(stone)
+    wanted.orders = {{make = chest.key, from = {x = 1.5, y = "no"}, keep = 1e99}, {make = "nonsense"}, {make = bar.key, keep = 7}}
+    wanted.carried = {slots = {{item = "IronBar", count = 99}}}
+    player.body:setPosition(stone.x + 2 * TILE_SIZE, stone.y)
+    local own = ScreenSync.ownOf(player)
+    check("a joined player gives orders", ScreenSync.take(player, {own = own, base = own,
+        block = {x = stone.mx, y = stone.my, base = base, contents = wanted}}) and #stone.orders == 2 and stone.orders[2].keep == 7
+        and stone.orders[1].from == false and stone.orders[1].keep == false and Inventories.count(stone.carried, "IronBar") == 0)
+    local copy = ENTITY_REGISTRY.Helper:new(0, 0)
+    copy.stone, copy.remote = stone, true
+    copy:applyNetState(stone.helper:netState())
+    check("and sees how they go", copy.stoneAt.x == stone.mx and pcall(copy.applyNetState, copy, {orders = 3, at = "x", carry = {}}))
+    copy:destroy()
+
+    -- Picked up with its hands full: it all goes to who picks it up
+    Inventories.add(stone.carried, "Stone", 3)
+    local before = Inventories.count(player.inventory, "Stone")
+    check("what it carries comes along", stone:pickUp(player) and Inventories.count(player.inventory, "Stone") == before + 3)
+    map.helpers:update()
+    currentWorld, game_state = world, state
+    initVars()
+end
+
+
+function Tests.guardHelper()
+    -- A helper taught a Damage spell guards the drawn base(see tools/helperTest): it kills what comes in, is hurt and
+    -- comes back, and its screen's changes reach the host
+    local HelperTest = require "tools.helperTest"
+    local Simulation = require "world_utils.simulation"
+    local Players = require "entities.players"
+    local Spell = require "magic.spell"
+    local Helper = ENTITY_REGISTRY.Helper
+    local ScreenSync = require "network.screenSync"
+    local EntitySync = require "network.entitySync"
+    local world, state = currentWorld, game_state
+    love.math.setRandomSeed(11)
+    local stone = HelperTest.start(true)[1]
+    local player = Players.localPlayer
+    local left, top = select(1, stone:tilePos()) - 11, select(2, stone:tilePos()) - 13
+    local function step(times, watch)
+        for i = 1, times do
+            manageHitbox()
+            p_world:update(1 / 60)
+            spells:update(1 / 60)
+            Simulation.update(1 / 60)
+            map.helpers:update()
+            map.enemies:update(1 / 60)
+            if watch ~= nil and watch() then return i end
+        end
+        return nil
+    end
+    local function zombie(tx, ty, level)
+        local enemy = ENTITY_REGISTRY.Zombie:new((left + tx + 0.5) * TILE_SIZE, (top + ty) * TILE_SIZE - PLAYER_HEIGHT / 2)
+        require("components.stats.levels").setLevel(enemy, level or 1, enemy.build)
+        map.enemies:addEnemy(enemy)
+        return enemy
+    end
+    player.hpBar.maxHP, player.hpBar.currentHP, player.level = 1e9, 1e9, 10
+    player.body:setPosition((left + 27) * TILE_SIZE, (top + 4) * TILE_SIZE - player.height / 2 - 1)   -- Out of the way, on top
+    step(120)
+    local helper = stone.helper
+    check("without a spell it isnt a guard", not helper:isGuard() and map.helpers:nearestGuard(0, 0) == nil)
+    local hp = helper.hpBar.currentHP
+    helper:damage(10)
+    check("and nothing hurts it", helper.hpBar.currentHP == hp)
+
+    -- What it can learn
+    local shot = Spell:new("Bullet", {"Damage"})
+    check("Damage makes a guard", Helper.fights(shot) and not Helper.fights(Spell:new("Bullet", {"Dig"}))
+        and Helper.fights(Spell:new("Bullet", {{"OnHit", Spell:new("Area", {"Damage"})}})))
+    check("it learns a bullet", (stone:canTeach(shot)))
+    check("no Self or Block spells", not stone:canTeach(Spell:new("Self", {})) and not stone:canTeach(Spell:new("Block", {})))
+    check("nothing too complex", not stone:canTeach(Spell:new("Bullet", {"Split", "Split", "Split", "Split", "Split",
+        {"OnHit", Spell:new("Area", {"Damage", "Damage", "Damage", "Damage", "Damage", "Damage"})}})))
+    stone:teach("Damage bullet", shot)
+    check("then it guards", helper:isGuard() and stone:guards())
+    check("its spells dont dig", (function() step(1) return helper.combatStats.digCap == 0 end)())
+    check("players' spells pass it", Players.spares(player, helper) and Players.spares(helper, player) and not Players.spares({}, helper))
+
+    -- A fight: zombies on every floor, it finds and kills them, for its owner
+    local xp, level = player.xp, player.level
+    local foes = {zombie(8, 14), zombie(20, 8), zombie(12, 4)}
+    local floated = 0
+    local spent = step(60 * 90, function()
+        helper.hpBar.currentHP = helper.hpBar.maxHP     -- Whether it finds them, not whether it wins without armor
+        if helper.casting ~= nil and not helper.grounded and (helper.knocked or 0) <= 0 then floated = floated + 1 end
+        for i, foe in ipairs(foes) do if not foe:isDead() then return false end end
+        return true
+    end)
+    check("it kills zombies on three floors", spent ~= nil, #map.enemies.enemies)
+    check("its owner gets the XP", player.xp ~= xp or player.level ~= level)
+    check("it never casts from the air", floated == 0, floated)
+    check("half its owner's level", stone.level == 5 and helper.level == 5)
+    check("it is never stranded", helper.rescues == 0, helper.rescues)
+
+    -- One it cant get at, in a closed hole nearer to it, doesnt keep it from those that come in
+    do
+        local tx, ty = stone:tilePos()
+        for dx = -1, 1 do
+            for dy = 2, 4 do
+                local mx, my = stone.mx + dx, stone.my - dy
+                map:set(mx, my, (dx ~= 0 or dy == 4) and map:newBlock("Stone", mx, my) or nil)
+            end
+        end
+        local hidden = zombie(tx - left, ty - top + 4)
+        local others = {{4, 8}, {18, 14}, {0, 14}, {25, 14}, {15, 4}}     -- The last one from another floor
+        for i, place in ipairs(others) do
+            local other = zombie(place[1], place[2])
+            local x, y = other.body:getPosition()
+            step(1)
+            local hit = step(60 * 15, function()
+                hidden.body:setPosition((tx + 0.5) * TILE_SIZE, (ty + 4) * TILE_SIZE - PLAYER_HEIGHT / 2)
+                hidden.body:setLinearVelocity(0, 0)
+                other.body:setPosition(x, y)
+                other.body:setLinearVelocity(0, 0)
+                helper.hpBar.currentHP, helper.manaBar.currentMana = helper.hpBar.maxHP, helper.manaBar.maxMana
+                return other:isDead() or other.hpBar.currentHP < other.hpBar.maxHP - 5
+            end)
+            check("it goes for one at " .. place[1] .. ", " .. place[2] .. " with another out of reach", hit ~= nil, helper.enemy == hidden)
+            if not other:isDead() then
+                other:destroy()
+            end
+            step(2)
+        end
+        hidden:destroy()
+        step(2)
+    end
+
+    -- Its owner's network fills its mana, another player's doesnt
+    local mx, my = stone.mx + 2, stone.my + 3
+    local battery = map:newBlock("ManaBattery", mx, my)
+    map:set(mx, my, battery)
+    battery.mana = 50
+    local ManaNetwork = require "world_utils.manaNetwork"
+    ManaNetwork.update(1 / 60)
+    helper.manaBar.currentMana = 0
+    battery.networkOwner = "Somebody"
+    ManaNetwork.update(1 / 60)
+    if ManaNetwork.ownerOf(battery) == "Somebody" then
+        stone:feed(1)
+        check("not from another player's network", helper.manaBar.currentMana == 0 and battery.mana == 50)
+    end
+    map:set(mx, my, nil)
+    battery = map:newBlock("ManaBattery", mx, my)
+    map:set(mx, my, battery)
+    battery.mana, battery.networkOwner = 50, player.name
+    ManaNetwork.update(1 / 60)
+    stone:feed(1)
+    check("its owner's network fills its mana", helper.manaBar.currentMana == HELPER_MANA_FILL and battery.mana == 50 - HELPER_MANA_FILL,
+        helper.manaBar.currentMana .. " " .. battery.mana)
+    map:set(mx, my, nil)
+
+    -- Enemies come for it, hurt it, and it falls and comes back
+    player.body:setPosition((left + 27) * TILE_SIZE, (top + 4) * TILE_SIZE - player.height / 2 - 1)
+    local hx, hy = helper.body:getWorldCenter()
+    local brute = zombie(0, 0, 30)
+    brute.body:setPosition(hx, hy)
+    brute.retargetAt = 0
+    check("enemies go for the nearest", brute:foe() == helper)
+    step(5)
+    check("a touch hurts it", helper.hpBar.currentHP < helper.hpBar.maxHP)
+    helper:damage(1e6, nil, nil, brute)
+    check("it can fall", helper:isDead() and brute:foe() == player)
+    brute:destroy()
+    step(60 * 3)
+    check("its body goes", stone.helper == nil and #map.helpers.list == 0 and stone.reform ~= nil)
+    step(60 * HELPER_REFORM)
+    check("its stone makes it again", stone.helper ~= nil and stone.helper:isGuard() and #stone.helper.spells == 1)
+
+    -- A laser is held on its enemy
+    do
+        local tx, ty = stone:tilePos()
+        for i = #map.enemies.enemies, 1, -1 do map.enemies.enemies[i]:destroy() end
+        while #stone.spells > 0 do stone:forget(1) end
+        stone:teach("Beam", Spell:new("Laser", {"Damage", "Damage"}))
+        step(300)
+        local guard, foe = stone.helper, zombie(tx - left + 2, ty - top + 1)
+        step(1)
+        local fx, fy = foe.body:getPosition()
+        local function hold()
+            foe.body:setPosition(fx, fy)
+            foe.body:setLinearVelocity(0, 0)
+            foe.hpBar.currentHP, guard.hpBar.currentHP = foe.hpBar.maxHP, guard.hpBar.maxHP
+        end
+        check("a guard holds its laser", step(900, function() hold() return guard.channel ~= nil end) ~= nil)
+        local mana, longest, now, moved = guard.manaBar.currentMana, 0, 0, 0
+        step(120, function()
+            hold()
+            now = guard.channel ~= nil and guard.channel[1].held and now + 1 or 0
+            longest = math.max(longest, now)
+            if guard.channel ~= nil and guard.move ~= nil then moved = moved + 1 end
+        end)
+        check("and keeps it on", longest >= 90, longest)
+        check("standing still", moved == 0, moved)
+        check("for mana", guard.manaBar.currentMana < mana - 5, guard.manaBar.currentMana)
+        step(600, function() hold() guard.manaBar.currentMana = guard.manaBar.maxMana return guard.channel ~= nil end)
+        check("joined players see its arms up", guard:netState().aim ~= nil)
+        local beam = guard.channel and guard.channel[1]
+        foe:destroy()
+        step(30)
+        check("it lets go when the enemy is gone", guard.channel == nil and beam ~= nil and not beam.held)
+        guard.manaBar.currentMana = 1
+        guard.sees = true
+        check("without mana it doesnt start one", not guard:canReach(stone.spells[1].spell, guard))
+        guard.manaBar.currentMana = guard.manaBar.maxMana
+        stone:forget(1)
+        stone:teach("Damage bullet", shot)
+        step(1)
+    end
+
+    -- Gear
+    stone.equipment.chest = {item = "IronChestplate", count = 1}
+    stone:changed()
+    step(1)
+    check("its armor counts", stone.helper.combatStats.defense > 0)
+    check("a dressed stone holds", stone:hasContents() and (function() stone:damage(1e6, 1e6) return map:peek(stone.mx, stone.my) == stone end)())
+    check("trinkets dont fit", not stone:canWear("chest", {item = "Torch", count = 1}))
+
+    -- Saved, and changed from a joined computer
+    local again = BLOCK_REGISTRY.BindingStone:new(0, 0, TILE_SIZE, TILE_SIZE)
+    again:load(stone:saveData())
+    check("saved with what it was given", #again.spells == 1 and again.spells[1].name == "Damage bullet" and again.equipment.chest
+        and ScreenSync.same(ScreenSync.contentsOf(again), ScreenSync.contentsOf(stone)))
+    again:forget(1)
+    player.body:setPosition(stone.x + 2 * TILE_SIZE, stone.y)
+    local own, base = ScreenSync.ownOf(player), ScreenSync.contentsOf(stone)
+    check("a joined player makes it forget", ScreenSync.take(player, {own = own, base = own,
+        block = {x = stone.mx, y = stone.my, base = base, contents = ScreenSync.contentsOf(again)}})
+        and #stone.spells == 0 and not stone.helper:isGuard())
+    check("bad data doesnt break it", pcall(again.load, again, {hpBar = again.hpBar, spells = {3, {spell = 4}, {spell = {}}}, equipment = 7}))
+
+    -- Its copy on a joined computer
+    stone:teach("Damage bullet", shot)
+    local original = stone.helper
+    original.body:setPosition(player.body:getPosition())
+    local snapshot = EntitySync.snapshotFor(player)
+    map.helpers:remove(original)
+    snapshot.n = 1
+    EntitySync.reset()
+    EntitySync.apply(snapshot)
+    local copy = map.helpers.list[1]
+    check("joined players see its gear", copy ~= nil and copy:isGuard() and copy.equipment.chest and copy.level == original.level)
+    check("and it draws", pcall(function() EntitySync.clientStep(1 / 60) copy:draw() end))
+    EntitySync.apply({n = 2, enemies = {}, drops = {}})
+    EntitySync.reset()
+    map.helpers:add(original)
+    currentWorld, game_state = world, state
+    initVars()
+end
+
+
 function Tests.run()
-    for _, name in ipairs({"registry", "chests", "drops", "sets", "accessories", "offHand", "rods", "events", "echo", "poses", "origins", "toolLook", "graph", "shiftClick", "enemyArmor", "enemyTools", "golem", "storm", "bossLoot", "castle", "phoenix", "marsh", "toad", "perks", "towerGlyphs", "guides", "reactions", "speedups", "players", "anchors", "foes", "credit", "actors", "sides", "networks", "commands", "smoothing", "multiplayerMenu", "network", "spellGhosts", "spellLook", "ownState", "screens", "windups", "chat", "session", "enemyLevels", "dayAndNight", "explored", "rootedFlora", "structuresAway", "structureLooks", "sounds", "portForward", "server", "saves", "wikiText"}) do
+    for _, name in ipairs(os.getenv("ONLY_TEST") and {os.getenv("ONLY_TEST")} or {"registry", "chests", "drops", "sets", "accessories", "offHand", "rods", "events", "echo", "poses", "origins", "toolLook", "graph", "shiftClick", "enemyArmor", "enemyTools", "golem", "storm", "bossLoot", "castle", "phoenix", "marsh", "toad", "perks", "towerGlyphs", "guides", "reactions", "speedups", "players", "anchors", "foes", "credit", "actors", "sides", "networks", "commands", "smoothing", "multiplayerMenu", "network", "spellGhosts", "spellLook", "ownState", "screens", "windups", "chat", "session", "enemyLevels", "dayAndNight", "explored", "rootedFlora", "structuresAway", "structureLooks", "sounds", "portForward", "server", "saves", "wikiText", "backgroundBlocks", "unicorn", "bossPush", "bossFights", "pathfinder", "boundHelper", "guardHelper", "helperOrders"}) do
         local ok, err = pcall(Tests[name])
         if not ok then
             table.insert(failed, name .. ": crashed: " .. tostring(err))

@@ -18,6 +18,7 @@ local function matches(name, input)
     local item = ITEM_REGISTRY[name]
     return item ~= nil and item.group == input.group
 end
+Crafting.matches = matches
 
 
 function Crafting.have(sources, input)

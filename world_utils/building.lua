@@ -9,7 +9,7 @@ local Building = {}
 local function solidBlockAt(x, y)
     -- A solid block in the tile of a love point(trees and plants dont hold a block up)
     local block = map:blockAt(x, y)
-    return block ~= nil and block.solid
+    return block ~= nil and (block.solid or block.platform == true)
 end
 
 
@@ -18,7 +18,8 @@ local function overlapsBody(x1, y1, x2, y2)
     local blocked = false
     p_world:queryBoundingBox(x1 + 1, y1 + 1, x2 - 1, y2 - 1, function(fixture)
         local category = fixture:getCategory()
-        if category == PLAYER_CATEGORY or category == ENEMY_CATEGORY or category == ITEM_CATEGORY then
+        if category == PLAYER_CATEGORY or category == ENEMY_CATEGORY or category == ITEM_CATEGORY
+            or category == HELPER_CATEGORY then
             blocked = true
             return false    -- Stop looking
         end
@@ -80,12 +81,12 @@ function Building.target(player, x, y)
         target.reason = "Outside the world"
     elseif blockedBy ~= nil then
         -- Small plants make way, a tree is in the way like any block
-        target.reason = blockedBy.solid and "Already a block there" or "A tree is in the way"
+        target.reason = (blockedBy.solid or blockedBy.species == nil and blockedBy.part == nil) and "Already a block there" or "A tree is in the way"
     elseif distance(px, py, box[1] + box[3] / 2, box[2] + box[4] / 2) > PLACE_REACH + player:perk("reach", 0) * TILE_SIZE then
         target.reason = "Too far"
     elseif not supported then
         target.reason = "Needs a block next to it"
-    elseif overlapsBody(box[1], box[2], box[1] + box[3], box[2] + box[4]) then
+    elseif not BLOCK_REGISTRY[target.block].background and overlapsBody(box[1], box[2], box[1] + box[3], box[2] + box[4]) then
         target.reason = "Something is in the way"
     elseif usesNetwork(target.block) and ManaNetwork.othersNear(player, box[1], box[2], box[3], box[4]) then
         -- Only a network's owner connects to it, so two players' networks never join(see world_utils/manaNetwork)
@@ -119,6 +120,9 @@ function Building.place(player, x, y)
     end
     local block = map:newBlock(target.block, target.mx, target.my)
     block.placedBy = player     -- A turret's kills count for whoever placed it(see SpellTurret, Entity:killer)
+    if block.placed ~= nil then
+        block:placed(player)
+    end
     if block.manaNode then
         block.networkOwner = player.name    -- Saved, the network it joins is theirs(see world_utils/manaNetwork)
     end

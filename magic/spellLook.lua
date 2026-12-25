@@ -325,6 +325,60 @@ vec4 effect(vec4 color, Image tex, vec2 uv, vec2 screen) {
 }
 ]]
 
+-- The light a swung blade leaves behind: a band of a circle around the shoulder, widest and brightest where the blade is
+local SLASH = [[
+extern vec2 center;
+extern number unit;         // How far the blade reaches, in pixels
+extern number side;         // 1 swinging to the right, -1 to the left
+extern vec2 swing;          // From and to, radians forward from straight up
+extern number age;          // 0 while it swings, to 1 when it is gone
+
+vec4 effect(vec4 color, Image tex, vec2 uv, vec2 screen) {
+    vec2 p = (snap(center + (uv - 0.5) * 2.2 * unit) - center) / unit;
+    float a = atan(p.x * side, -p.y);
+    if (a < swing.x - 1.0) a += 6.28318;
+    float t = (a - swing.x) / max(0.01, swing.y - swing.x);     // 1 at the blade
+    if (t < 0.0 || t > 1.0) return vec4(0.0);
+    float len = length(p);
+    float left = (t - age * 1.1) / max(0.01, 1.0 - age * 0.9);  // It goes out from where it began
+    float thick = 0.6 * pow(clamp(left, 0.0, 1.0), 0.8) * (1.0 - age * 0.6);
+    if (thick < 0.02) return vec4(0.0);
+    float v = (len - (1.0 - thick)) / thick;                    // 0 inside, 1 at the edge that cuts
+    float n = noise(vec2(len * 16.0 + seed, a * 2.2 - time * 3.0));     // Streaks along the swing
+    float body = step(0.0, v) * step(len, 1.0) * step(n * 0.75, v + 0.25 * t - age * 0.3);
+    vec3 col = plainColor(v * 0.75 + t * 0.35 - n * 0.2 - age * 0.35, 0.0);
+    float halo = floor(clamp(1.0 - abs(len - 0.9) / 0.3, 0.0, 1.0) * t * (1.0 - age) * 6.0) / 6.0 * 0.35 * step(len, 1.1);
+    return vec4(col * body + mainColor() * halo * (1.0 - body), body) * color.a;
+}
+]]
+
+-- A cut that flies: a crescent, its horns trailing off behind it
+local CRESCENT = [[
+extern vec2 center;
+extern vec2 dir;
+extern number unit;
+extern number extent;
+
+vec4 effect(vec4 color, Image tex, vec2 uv, vec2 screen) {
+    vec2 p = (snap(center + (uv - 0.5) * 2.0 * extent * unit) - center) / unit;
+    vec2 q = vec2(dot(p, dir), dot(p, vec2(-dir.y, dir.x)));
+    float front = 1.75 - length(q - vec2(-0.7, 0.0));       // Inside the circle of its edge
+    float back = length(q - vec2(-1.25, 0.0)) - 1.6;        // Outside the one cut out of it
+    float v = min(front, back * 1.1);
+    float n = noise(vec2(q.x * 1.3 + time * 9.0, q.y * 5.0 + seed));
+    float body = step(0.0, v);
+    vec3 col = plainColor(front < 0.16 ? 0.98 : 0.85 - front * 0.75 + n * 0.15, 0.0);
+    // What it leaves behind, torn into streaks
+    float trail = 1.0 - max(0.0, -q.x) / 3.0 - abs(q.y) / 1.7 - n * 0.75;
+    if (body < 0.5 && back <= 0.0 && trail > 0.0) {
+        body = 1.0;
+        col = plainColor(trail * 0.7, 0.0);
+    }
+    float halo = floor(pow(clamp(1.0 - length(vec2(q.x > 0.0 ? q.x : q.x * 0.6, q.y * 0.8)) / 2.7, 0.0, 1.0), 1.5) * 7.0) / 7.0 * 0.45;
+    return vec4(col * body + mainColor() * halo * (1.0 - body), body) * color.a;
+}
+]]
+
 -- A beam: u of the strip runs along it and v across it, both in pixels
 local BEAM = [[
 extern number halfWidth;    // Of the beam that hits, in pixels
@@ -699,11 +753,32 @@ function SpellLook.rock(form, x, y, dirX, dirY, radius, alpha)
 end
 
 
+function SpellLook.crescent(form, x, y, dirX, dirY, radius, alpha)
+    flying(CRESCENT, form, x, y, dirX, dirY, radius, 3.6, alpha)
+end
+
+
 -- A projectile whose spell has a lookKind(a boss's) is drawn as that
-local KINDS = {wave = SpellLook.wave, rock = SpellLook.rock}
+local KINDS = {wave = SpellLook.wave, rock = SpellLook.rock, crescent = SpellLook.crescent}
 
 function SpellLook.projectile(form, x, y, dirX, dirY, radius)
     (KINDS[form.lookKind] or SpellLook.orb)(form, x, y, dirX, dirY, radius)
+end
+
+
+function SpellLook.slash(form, x, y, side, reach, from, to, age)
+    -- What a blade swung around x, y leaves in the air, from and to in radians forward from straight up
+    -- age is 0 while it swings and 1 when it is gone
+    local shader = begin(SLASH, nil, nil, form.color, form.lookSeed)
+    sendList(shader, "center", x, y)
+    send(shader, "unit", reach)
+    send(shader, "side", side)
+    sendList(shader, "swing", from, to)
+    send(shader, "age", age)
+    love.graphics.setColor(1, 1, 1, 1)
+    local half = reach * 1.1
+    love.graphics.draw(pixel, x - half, y - half, 0, half * 2, half * 2)
+    finish()
 end
 
 
@@ -715,6 +790,56 @@ function SpellLook.column(form, x, y, width, height, power, alpha)
     send(shader, "power", power)
     love.graphics.setColor(1, 1, 1, alpha or 1)
     love.graphics.draw(pixel, x - width / 2, y - height, 0, width, height)
+    finish()
+end
+
+
+-- Fire breathed out along the floor: narrow at the mouth, wider and more torn the further it is
+local BREATH = [[
+extern vec2 center;         // The mouth
+extern vec2 box;            // Length and half the height at the far end, in pixels
+extern number side;         // 1 to the right, -1 to the left
+extern number drop;         // How much lower its far end is, in pixels
+extern number power;        // 0 to 1, how far it has come
+
+vec4 effect(vec4 color, Image tex, vec2 uv, vec2 screen) {
+    vec2 p = snap(center + vec2((uv.x - 0.5) * 2.0 * box.x, (uv.y - 0.5) * 2.0 * (1.3 * box.y + drop))) - center;
+    float far = p.x * side;
+    float along = far / box.x;
+    float wide = BREATH_START + (1.0 - BREATH_START) * along;
+    float s = (p.y - drop * along) / (box.y * wide);
+    float n = noise(vec2(far / 15.0 - time * 11.0, p.y / 7.0 + seed)) * 0.6 + noise(vec2(far / 7.0 - time * 16.0, p.y / 4.0)) * 0.4;
+    float best = 0.0;
+    vec3 col = vec3(0.0);
+    float inside = step(0.0, along) * step(along, 1.0);
+    float v = (1.15 - s * s - n * (0.35 + 0.6 * along) - smoothstep(power - 0.2, power + 0.06, along) * 1.2) * inside;
+    show(best, col, v, elementColor(0.15 + v * 1.1, along * 0.8));
+    float body = step(0.001, best);
+    float light = max(0.0, 1.0 - s * s) * inside * (1.0 - smoothstep(power - 0.45, power, along)) * 0.32;
+    light = floor(light * 9.0 + 0.5) / 9.0;
+    return vec4(col * body + mainColor() * light * (1.0 - body), body) * color.a;
+}
+]]
+local BREATH_START = 0.2        -- How wide it is at the mouth, of its width at the end
+BREATH = BREATH:gsub("BREATH_START", string.format("%.2f", BREATH_START))
+
+
+function SpellLook.breathWidth(along)
+    -- Part of its full width at a part of its length, for what it hits
+    return BREATH_START + (1 - BREATH_START) * along
+end
+
+
+function SpellLook.breath(form, x, y, side, length, half, drop, power, alpha)
+    -- From a mouth at x, y to a side, half is half its height at the end and drop how much lower that is, power from 0 to 1 is how far it has come
+    local shader = begin(BREATH, form.elements, nil, form.color, form.lookSeed)
+    sendList(shader, "center", x, y)
+    sendList(shader, "box", length, half)
+    send(shader, "side", side)
+    send(shader, "drop", drop)
+    send(shader, "power", power)
+    love.graphics.setColor(1, 1, 1, alpha or 1)
+    love.graphics.draw(pixel, x - length, y - half * 1.3 - drop, 0, length * 2, (half * 1.3 + drop) * 2)
     finish()
 end
 

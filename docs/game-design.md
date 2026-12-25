@@ -200,6 +200,9 @@ This is the same for every block with a screen and slots (arcane table, future s
 - The arcane table output is worked out from the inputs every time something changes, so assembling and taking apart are one rule.
 - Saving is already there: a chunk saves the whole block when `Block:hasOwnState()` is true (damaged blocks use it today, and its comment already names chests).
   A block with slots only has to return true while it holds something.
+- **Background blocks** (2026-12-24, `Block.asBackground`): crafting stations, the arcane table, the desk and mana batteries
+  are walked, seen and shot through. Spells cant dig them out, Shift+interact picks one up once it is empty (`Block:pickUp`),
+  a battery only by its network's owner, and its mana is lost. Whoever stands in front is cut out of a block's glow (`Map:drawGlow`).
 - One shared "block with slots" piece (slots data, the screen, `hasOwnState`, dropping on break) keeps every station and chest the same.
 - Gear stats need one generic path into the compiled spell (in `compile`/`shoot`), so every new part or trinket is a data line.
 
@@ -622,6 +625,8 @@ Chests (`blocks/chestBlock`, `ui/chestPanel`), opened with the interact key next
 | Iron Chest | 6 | a Wooden Chest + 8 iron bars | Forge |
 | Arcanite Chest | 10 | an Iron Chest + 8 arcanite bars (it glows faintly) | Forge |
 
+- **Names:** Rename on the chest's screen gives it a name (up to `CHEST_NAME_LENGTH` letters, an empty one takes it off). It shows
+  over the chest and in a bound helper's lists of chests, for joined players too, and is gone when the chest is broken.
 - **Only an empty chest breaks**, so a stray spell never scatters what it holds.
 - **Crafting uses every chest within interaction distance**, nearest first, then the inventory, so what you carry stays with you.
 - **Moving items:** Shift+click sends a stack between the chest and the inventory. The chest has Store all, Store matching
@@ -863,6 +868,11 @@ more bounce on main circle Bullets, a curve on main circle Lasers (`main` spell 
 
 ## Bosses (design)
 
+**Knockback works on every boss** (`Boss:push`, `BOSS_PUSHED`), by weight: the unicorn takes all of it, the phoenix 80%,
+the storm 70%, the Knight Lord 60%, the golem and the toad half. Never faster than 10 tiles a second, and never out of its
+arena. Flying ones are shoved up and down too. A charge or a dash with the blade is slowed by hits from the front, to half
+at most; leaps, swoops and the storm's dash dont care. Plain bolts slow a walking boss, Repel holds it off.
+
 **Every boss holds a rune.** Each boss fights with one signature rune, so the player sees it at work before learning
 it, and its lair has the glyph wall that teaches it. Every boss has:
 - **A signature rune:** used in the fight, taught by the lair's glyph wall.
@@ -902,16 +912,17 @@ knowledge.
   - **Infusion Table:** 20 wood and 4 iron bars at the Woodworking Station. A processing station with no fuel slot, it
     only works on a mana network: a Hay Bale takes **1000 mana over 20 seconds** (a process can have its own mana,
     `Processing.manaRate`), and it waits when the network runs dry.
-- **The fight** (no second phase). It keeps 6-11 tiles away, never leaves its arena (18.5 tiles each way from the altar),
+- **The fight** (no second phase, but under half health it rests less and less between attacks, down to 40%). It keeps 6-11 tiles away, never leaves its arena (18.5 tiles each way from the altar),
   and picks any attack but the last one:
-  - **Charge:** it scrapes its front right hoof twice, then runs horn first (15 tiles a second, 28 damage) until a wall
-    or the arena edge stops it, and stands dazed for 0.8 seconds. It only charges with 5 tiles of room ahead.
-  - **Horn beam:** a cast circle builds at its horn, then a plain damage Laser is held low across the arena for 1
-    second (7 damage every 0.2 seconds). Jump over it, or hide behind a block.
+  - **Charge:** it scrapes its front right hoof twice, then runs horn first (15 tiles a second, 45 damage) through its
+    player (one hit a charge, `Boss:runThrough`) until a wall or the arena edge stops it, and stands dazed for 0.8 seconds. It only charges with 5 tiles of room ahead.
+  - **Horn beam:** a cast circle builds at its horn, then a Laser with two Speed and a Damage is held low across the arena for 1
+    second (11 damage every 0.2 seconds, 31 tiles; without the Speed it ended after 14). Jump over it, or hide behind a block.
   - **Stomp:** it rears with a cast circle at its hooves, and lands sending a ground wave each way along the floor: a
-    Bullet with Size, Size, Repel and Damage (15 damage). Jump over it, or a block stops it. (No Gravity, a falling
+    Bullet with Size, Size, Repel and three Damage (21 damage). Jump over it, or a block stops it. (No Gravity, a falling
     bullet ends on the floor, and no Pierce, it would go through blocks.)
-  - 450 hp, a health bar across the top of the screen. It leaves when the player dies or goes 45 tiles from its altar,
+  - 2000 hp, for an iron wand with all six slots full (26 seconds of hits, 46 with two Damage runes; it was 450, 6 seconds). A
+    health bar across the top of the screen. It leaves when the player dies or goes 45 tiles from its altar,
     and isnt saved (a fight isnt picked up again after loading).
 - **Drop:** a part of its set (see Boss drops), 400 XP,
   and the lair is cleared (structure XP, the glyph opens). Horn rods are made for Lasers:
@@ -937,14 +948,32 @@ knowledge.
   It stops aiming 0.3 seconds before it comes, and a block stops the lance.
 - **Knight Lord:** sits on his throne until every guard is dead and a player walks up, no summoning. The way in is sealed
   while he fights, and he sits down again when nobody is left to fight.
-  - **Cleave:** the sword goes up, then hits 4 tiles in front of him (24 damage). His back is safe.
-  - **Wall and rush:** a cast circle, a wall of 4 mana blocks comes up behind his player and he charges (26 damage).
-    Jump over him or break the wall. What stops him leaves him dazed for 1.3 seconds.
-  - **Bolt:** a cast circle, then a big slow bullet along the hall.
-  - **At half health** he calls a shield knight and a lancer, once.
-  - 650 hp. He can only be beaten once per castle, another castle has another lord.
+  - Every attack has its own answer, so it isnt all jumping (he was too easy that way):
+  - **Cleave:** the sword goes up, then hits 4 tiles in front of him (55 damage). Whoever is still near gets another, he turns to
+    them first, and a third under half health. Get away from him.
+  - **Leap** (at a player further away): he comes down where they were when he jumped, 70 damage 2.5 tiles to each side. The floor
+    glows there. Run out from under him, his sword stays stuck for 0.9 seconds.
+  - **Oath fires:** his sword goes into the floor, and fires (50 damage) come up through the hall 4 tiles apart, one of them under
+    his player, then a second row in the gaps. Too high to jump: step 2 tiles, twice.
+  - **Wall:** a cast circle, a wall of 4 mana blocks (25 hp each) comes up behind his player, then by turns:
+    - **Slash:** he casts the bolt at whoever the wall keeps there. Jump over it.
+    - **Rush:** he charges (70 damage) through everyone in his way up to the wall, his blade ahead of him cuts too. Jump over him. What stops him leaves
+      him dazed for 1.3 seconds.
+  - **Bolt:** a cast circle, then a fast cut of light along the hall, also without a wall.
+  - **His sword tells what comes:** red light gathers in it before every attack, each attack comes from it, and it is dark
+    while he is dazed, the time to hit him. The cleave's trail reaches as far as it hits, and fire rises where his knights
+    will stand. The unicorn is the example for this: few effects, all from one spot.
+  - **At half health** he calls a shield knight and a lancer, once, with 30% of a castle knight's health. His spells pass through them.
+  - Like the unicorn he rests less under half health (`Boss:restTime`, down to 50%).
+  - 3000 hp, for spells with all six slots full (it was 650, tuned for two Damage runes, and after enemies got health per
+    level one of his knights took longer to beat than him). The unicorn is too, the later bosses are still tuned for two or three. He can only be beaten once per castle, another castle has another lord.
 - **Drop:** 600 XP and a part of his set (see Boss drops), the rune and its tracing guide.
 - **Placeholder art:** `tools/partart/castleArt.py` (lance, greatsword, thrones, his armor, the castle tiles).
+
+### Trying a boss (Done)
+`lovec . --boss Unicorn` or `KnightLord` (`tools/bossFight`) starts at that boss's lair with its guards dead, a character of the level,
+gear, runes and spells players meet it with, and its summoning items in the bag. The world has no name and is never saved.
+`BossFight.SETUPS` has a setup for each boss, only the Knight Lord so far. Not in tester builds.
 
 ### The second boss: the Magma Golem (elemental) (Done)
 (`entities/magmaGolem`, `structures/golemLair`, `blocks/magmaBlock`; what both bosses share is `entities/boss`)
@@ -954,11 +983,17 @@ knowledge.
   - **Magma** is a solid floor that sets whoever stands on it on fire (twice a plain Fire hit, fire resistance helps).
 - **Summoning:** a **Molten Heart**. A Stone Heart (6 deep gold ore and 10 deepstone at the Forge, so it takes a Gold
   Core) soaked in 1000 mana at the Infusion Table. Its tooltip says which way the nearest golem lair is.
-- **The fight:** slow, it walks at the player, 1000 hp, knockback barely moves it. Any attack but the last one:
-  - **Slam:** fists up with a cast circle, then a burning wave along the floor both ways. Jump over it.
-  - **Throw:** three molten rocks in arcs at the player and 3 tiles to each side, they burst into flame.
-  - **Eruption:** the magma glows for 1.2 seconds, then every pool throws up fire that rains down beside it.
-  - **Crust:** only 40% of a hit gets through. After a slam or an eruption it cracks open for 2.6 seconds and takes all
+- **The fight:** slow, it walks at the player, 3000 hp, takes half of a knockback. Any attack but the last one, each with
+  its own answer. Under half health it rests less (down to 50%), slams twice and brings down more rocks:
+  - **Slam:** fists up with a cast circle, then a burning wave along the floor both ways (60). Jump over it.
+  - **Throw:** three molten rocks in arcs at the player and 3 tiles to each side (50), they burst into flame.
+  - **Eruption:** the magma glows for 1.2 seconds, then every pool throws up fire that rains down beside it (38).
+  - **Fire breath** (at a player within 7 tiles): it breathes in for 1.1 seconds, then pours fire over the side it faces
+    for 1.7 (45 and burning). It doesnt turn, and its core is open meanwhile: climb over it (its touch doesnt hurt then)
+    and hit it from behind, or back off.
+  - **Cave-in:** it pounds the floor, 6 rocks (9 under half health) come down where the players are, one every 0.42
+    seconds (60). The floor glows for a second before each. Keep moving.
+  - **Crust:** only 40% of a hit gets through. After a slam, an eruption or a cave-in it cracks open for 2.6 seconds and takes all
     of it. Frost on it holds it open up to 2 seconds longer. It resists Fire (80) and is weak to Frost (-50).
 - **Drop:** a part of its set (see Boss drops), the **Magmatic Core** on a first win, 900 XP. Dig cap 36 (arcanite needs
   more than 35), +20 complexity, Fire burns 15% hotter. No enemy carries one, their tool drop would skip the boss.
@@ -973,12 +1008,18 @@ Arcanite opens two bosses side by side, for the player to pick from: this one, a
   Forge) with an **Arcanite Stone** (an arcanite bar and 4 stone at the Forge) on each side of its foot and one under each
   of those, five in all. In a **thunderstorm** it sparks for 5 seconds, then lightning strikes it and the elemental is
   there. The rod melts, the stones stay. The storm holds until the fight ends.
-- **The fight:** it flies, blocks dont stop it, 1800 hp, resists Lightning (80). Any attack but the last one:
-  - **Strikes:** spots glow under every player and beside them for about a second, then lightning hits them, three times
+- **The fight:** it flies, blocks dont stop it, 3400 hp, resists Lightning (80). Any attack but the last one. Under half
+  health it rests less (down to 50%), dashes twice, and strikes and spins its web once more:
+  - **Strikes:** spots glow under every player and beside them for about a second, then lightning hits them (62), three times
     over. A roof takes a strike. A spare Lightning Rod under the open sky within 10 tiles of a spot draws one: it melts
     and the elemental is **stunned** for 3 seconds, low enough to reach. One rod for each time it uses this attack.
-  - **Bolts:** a cast circle, then a fan of three lightning bullets, they jump on between players standing close.
-  - **Dash:** it pulls back along a glowing line, then rushes down it and leaves sparks that hurt for 2 seconds.
+  - **Bolts:** a cast circle, then a fan of three lightning bullets (52), they jump on between players standing close.
+  - **Dash:** it pulls back along a glowing line for a second, then rushes down it (75) and leaves sparks that hurt for
+    2 seconds. Run away from it, not under it.
+  - **Web:** three lines cross on its player, 1.15 seconds later lightning runs along them (65), three times over. There is
+    room for one between them, about 2 tiles beside where they cross.
+  - **Thunderclap:** it comes down beside its player, the wind pulls everyone in for 2.2 seconds, then thunder hits all
+    within 6.5 tiles (90). Run against the wind. It is spent for 2 seconds after, low enough to reach.
 - **Drop:** 1400 XP, the rune and a part of its set (see Boss drops).
 - **Art:** its sheet comes from `tools/partart/creatureArt.py`, the rod is a placeholder (`tools/partart/stormArt.py`). An Arcanite Stone is plain stone with a
   glowing noise pattern over it (`world_utils/arcaniteGlow`), it runs on from one stone into the next.
@@ -1150,6 +1191,66 @@ places and biomes get their pages from the game's own registries, mods included,
 - **Spoilers** (bosses, their places and runes, and every item that needs a boss first) are hidden until "Show spoilers" is on.
   `wiki.js` works out which items those are from the recipes and drops.
 - Still to come: guides for spells, mana networks, reactions and bosses, and hosting it.
+
+### Platforms and lifts (Done)
+- **Platform** (`blocks/platformBlock`): bodies stand on it and pass up through it, light and spells go through. A player drops
+  through holding S. Enemies come down through one when whoever they are after is below. 1 wood makes 2, by hand. Another block can
+  be placed against one, so they cross a room with nothing under them.
+- **Lift** (`blocks/liftBlock`): nothing falls in the column over it, up to `LIFT_HEIGHT` (12) tiles or the first solid block. W or
+  jump goes up, S goes down, without a key a player floats. Platforms in the column are passed through. Made at the Forge from 8
+  stone and 2 iron bars. It costs no mana for now. Enemies are not carried.
+
+### Bound helpers (Built: walking, the Guard job and crafting orders)
+The plan: helpers bound to a stone replace spell turrets. They use runes their owner knows, wear gear the owner gives them, and
+their runes unlock jobs (Damage guards, Grow tends crops, Harvest gathers them), with crafting open to all. They walk, never fly: a
+flying guard could hover over enemies and kill anything safely.
+
+Built so far:
+- **Binding Stone** (`blocks/bindingStone`): makes its helper and holds its area, `HELPER_RADIUS` tiles each way, set in its screen.
+  Only the player who placed it uses it. Forge tier 3: 10 stone, 4 iron bars, 4 arcane dust. It isnt picked up or broken while its
+  helper wears gear.
+- **Guard**: a helper taught a spell with the Damage rune(also in a triggered circle) guards its area. In the stone's screen the
+  owner copies up to `HELPER_SPELLS` spells from their spellbook, within the helper's own complexity limit, and gives it armor and
+  a wand or off hand item. Never Self or Block spells, no trinkets, and its spells dont dig.
+  - Its level is half its owner's (`HELPER_LEVEL_SHARE`), its owner gets the XP.
+  - It goes where its body sees the enemy and its widest shot has room from where its circle would be, away from the other enemies,
+    and up close when there is no such place further off. When any enemy gets closer than `HELPER_KEEP` tiles it hurries off first and
+    casts once it has room. It never casts from the air: hanging in a lift it would be out of everyone's reach.
+  - It casts the first spell in its list that it has the mana and cooldown for and that reaches, the next ones are for when it cant.
+  - A **Laser** is held on its enemy, paying mana all the while: until the enemy is dead or out of sight, the mana is gone, or a hit
+    throws it. It stays on one enemy, and stands still, so its beam pushes at least `HELPER_BEAM_PUSH` to keep them off. It only starts
+    one with mana for a moment of it. Best on a mana network.
+  - An enemy it finds no place to fight from(on a roof, in a cave under the base) waits 2 to 16 seconds, or until it moves, so it
+    doesnt keep the guard from the others.
+  - Enemies go for it like for a player(bosses dont), it can be frozen, burned and pushed, and heals between fights. Dead, its stone
+    makes it again after `HELPER_REFORM` seconds.
+  - It gets `HELPER_MANA_REGEN` mana a second on its own, and more from its owner's mana network when the stone is near one.
+- **Crafting orders** (`items/orders`, `entities/helperWork`): every helper makes things, no rune needed. The stone's Crafting page takes
+  up to `HELPER_ORDERS` orders: what to make, from which chest and into which(or any in the area), and how many to keep there(or as
+  long as the ingredients last). The first order that can be done goes first, guarding goes before crafting.
+  - Every item is a real one: it walks to the chest, takes the ingredients(up to `HELPER_BATCH` times the recipe), makes them at the
+    station in `HELPER_CRAFT_TIME` seconds each and brings them away. Chests and stations have to be in its area and on its ways.
+  - What a station does over time(smelting) is ordered too: it brings the ore and wood, and comes back for the bars. It never takes
+    out what isnt ordered. On a mana network it brings no wood.
+  - What it carries is kept by the stone: saved, put away first when it has no job for it, and given to who picks the stone up.
+  - The screen says how each order goes and why it doesnt. When none can be done there is a ! over the helper.
+- **Ways through a base** (`world_utils/pathfinder`): A* over the places the body can stand, joined by steps, lift rides and jumps
+  whose whole arc is checked for room. The helper follows that same arc, so a planned jump is one it can make.
+- **Never trapped**: its area is looked over a few places each step, and again when a block there changes. It only goes where it can
+  come back from. When the way back is taken away, its stone calls it home after `HELPER_LOST_TIME` seconds.
+- Helpers are a list of their own (`map.helpers`), not enemies, and joined computers get copies. Players pass through them.
+- `lovec . --helper` (`tools/helperTest`) starts in a small base with one, platforms and lifts in the bag. Never saved.
+
+Measured in the test base, 10 fights each, at the helper's own level: with iron armor and a two Damage bullet at level 5 it beat one
+zombie every time (7 s, not hit once) and three at once in 9 of 10 fights (32 s). Without armor three at level 5 killed it 9 times.
+
+Measured over three nights in the test base with four orders and enemies coming: 10 iron bars, 10 copper bars, 3 chests and 40 torches
+took about 3 minutes, a night with a fallen helper longer, and exactly the ingredients were gone.
+
+Next: crops with Grow and Harvest, then several jobs in order.
+
+Measured on random bases, 50 seconds of walking each: 207 bases left alone gave 2491 arrivals, no failed move and no call home.
+207 bases with a block changed every 4 seconds gave 2618 arrivals, 37 moves given up and 29 calls home.
 
 ## Build order (proposed)
 

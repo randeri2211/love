@@ -6,6 +6,7 @@ local HPBar = require "components.hpBar"
 -- What is in the slot stays in it and is saved, the desk breaks only when the slot is empty
 local ScribesDesk = Block:new()
 ScribesDesk.scribe = true
+Block.asBackground(ScribesDesk)
 ScribesDesk.panel = "ui.scribePanel"    -- What interacting opens(see CharacterScreen:blockPanel)
 
 local image = nil   -- assets/art*/machines/scribesDesk.png, loaded with the first desk
@@ -50,7 +51,12 @@ function ScribesDesk:tooltip()
     -- Like a station's(see blocks/stationBlock): its name, the scrolls in its slot, the key to open it
     local scrolls = self.slot and string.format("%d Blank Scroll%s", self.slot.count, self.slot.count == 1 and "" or "s")
         or "No scrolls"
-    return "Scribe's Desk\n" .. scrolls .. "\n" .. INTERACT_KEY:upper() .. " to open"
+    return "Scribe's Desk\n" .. scrolls .. "\n" .. INTERACT_KEY:upper() .. " to open\n" .. Block.pickUpHint()
+end
+
+
+function ScribesDesk:hasContents()
+    return self.slot ~= false
 end
 
 

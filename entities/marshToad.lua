@@ -28,6 +28,7 @@ MarshToad.resistances = TOAD_RESIST
 MarshToad.contactElement = "Poison"
 MarshToad.arena, MarshToad.leash = TOAD_ARENA, TOAD_LEASH
 MarshToad.ringTime, MarshToad.runeTime = 0.35, 0.12
+MarshToad.pushed = BOSS_PUSHED.toad
 MarshToad.leaveText = "The Marsh Toad sinks back into the bog"
 
 -- Frames from creatures/marshToad.png(tools/partart/toadArt.py makes it), facing right
@@ -438,6 +439,7 @@ function MarshToad:update(dt)
         end
     elseif state == "crouch" then
         if self.clock <= 0 then
+            self.path[1], self.path[2] = x, y       -- From where it really is, it may have been shoved
             self.state, self.clock = "leap", LEAP_TIME
             self:setAirborne(true)
         end
@@ -493,7 +495,7 @@ function MarshToad:update(dt)
         self:spitGlobs(foe)
         self:rest()
     end
-    self.body:setLinearVelocity((self.movement.pushX or 0) * 0.15, math.max(vy, 0))      -- Heavy
+    self.body:setLinearVelocity(self:shove(dt), math.max(vy, 0))      -- Heavy, it slides(see Boss:push)
 end
 
 

@@ -13,11 +13,14 @@ local Sound = require "world_utils.sound"
 
 -- The Storm Elemental(see docs/game-design: Bosses): called in a thunderstorm by a Lightning Rod in its altar(see
 -- blocks/stormAltar), it has no lair, the rod's spot is the middle of its arena. It holds the storm until the fight ends
--- It flies, blocks dont stop it, and uses three attacks:
+-- It flies, blocks dont stop it, and uses five attacks, faster and more of each under half its health:
 --   strikes: spots on the ground glow under every player and around them, then lightning hits them, a few times over
 --     A roof keeps a spot safe, and a Lightning Rod nearby draws one of them: it melts and the elemental is stunned
 --   bolts: a cast circle, then a fan of lightning bullets that jump on to other players close by
 --   dash: it pulls back along a line through its player, then rushes down it, leaving sparks that hurt for a while
+--   web: three lines cross on its player, then lightning runs along them, a few times over. Stand between them
+--   clap: it comes down beside its player, the wind pulls everyone in, then thunder bursts around it. Get away from
+--     it, afterwards it is spent and hangs low
 -- Every player that hurt it learns the Lightning rune when it dies, wherever they are
 local StormElemental = Boss:new()
 registerEntity("StormElemental", StormElemental)
@@ -33,6 +36,8 @@ StormElemental.holdsStorm = true            -- See Weather.update
 StormElemental.teaches = "Lightning"        -- No mage tower does then(see Structures.bossRunes)
 StormElemental.arena, StormElemental.leash = STORM_ARENA, STORM_LEASH
 StormElemental.ringTime, StormElemental.runeTime = 0.35, 0.15
+StormElemental.lowRest = STORM_LOW_REST
+StormElemental.pushed, StormElemental.flies = BOSS_PUSHED.storm, true
 StormElemental.leaveText = "The Storm Elemental is gone with the wind"
 
 -- Frames from creatures/stormElemental.png(tools/partart/creatureArt.py makes it), facing right
@@ -46,13 +51,24 @@ local STRIKE_WAVES = 3
 local STRIKE_TELL = 0.95            -- Seconds a spot glows before it is hit
 local STRIKE_WIDTH = 1.3 * TILE_SIZE    -- How far to a side of its spot a strike hits
 local STRIKE_TALL = 2.5 * TILE_SIZE     -- How far over the ground
-local AIM_TIME = 0.7                -- Pulled back before a dash
+local AIM_TIME = 1                -- Pulled back before a dash
 local DASH_TIME = 0.6
 local TRAIL_STEP = 0.9 * TILE_SIZE  -- Between two sparks of the trail
 local TRAIL_TIME = 2.2
 local TRAIL_REACH = 0.9 * TILE_SIZE
 local TRAIL_HIT_TIME = 0.5          -- Between two hits of the trail on a player
 local BOLT_FAN = math.rad(16)
+local DASH_AGAIN_TIME = 0.8         -- The tell of its second dash, under half health
+local WEB_REACH = 6 * TILE_SIZE     -- How far its lines go from where they cross
+local WEB_LINES = {math.rad(42), math.rad(90), math.rad(138)}   -- Room for a player between them on the ground
+local WEB_TILT = math.rad(5)        -- Off these by up to this
+local WEB_WIDTH = 0.35 * TILE_SIZE  -- How far beside a line it still hits
+local WEB_TIME = 0.35               -- Seconds the lightning runs
+local WEB_GROW = 0.3                -- Seconds the lines take to come out
+local CLAP_BESIDE = 4.5 * TILE_SIZE -- From its player when it comes down for a clap
+local CLAP_COME = 0.6               -- Seconds it takes to get there, the wind starts after
+local CLAP_SHOW = 0.45              -- Seconds the thunder shows
+local PULL_STEP = 0.1               -- Seconds between two gusts
 local SPARK = {elements = {"Lightning"}, color = {1, 0.9, 0.35}, lookSeed = 0}      -- What its lightning looks like(see SpellLook)
 local RUSH = {elements = {"Lightning"}, color = {1, 0.9, 0.35}, lookSeed = 7, look = {3, 0, 0, 0, 0, 0, 1}}     -- Around it in a dash
 
@@ -74,6 +90,7 @@ function StormElemental:new(x, y)
     storm.fixture:setMask(BLOCKS_CATEGORY, ITEM_CATEGORY)       -- Wind, blocks dont hold it
     storm.marks, storm.trail = {}, {}       -- Spots about to be struck {x, y}, sparks left by a dash {x, y, time}
     storm.fighters = {}         -- Names of the players that hurt it
+    storm.links = {}            -- Lines of its web {x1, y1, x2, y2}
     storm.trailHits = {}        -- Player -> seconds until the trail can hurt them again
     return storm
 end
@@ -87,6 +104,10 @@ function StormElemental:netState()
     end
     for i, spark in ipairs(self.trail) do
         state.trail[i] = {math.floor(spark.x), math.floor(spark.y), spark.time}
+    end
+    state.links = {}
+    for i, link in ipairs(self.links) do
+        state.links[i] = {math.floor(link[1]), math.floor(link[2]), math.floor(link[3]), math.floor(link[4])}
     end
     state.aim = self.aimX and {self.aimX, self.aimY} or nil
     return state
@@ -109,6 +130,16 @@ end
 function StormElemental:applyNetState(state)
     Boss.applyNetState(self, state)
     self.marks, self.trail = points(state.marks, 40), points(state.trail, 60)
+    self.links = {}
+    for i, entry in ipairs(type(state.links) == "table" and state.links or {}) do
+        local link = {}
+        for j = 1, 4 do
+            link[j] = type(entry) == "table" and tonumber(entry[j]) or nil
+        end
+        if #link == 4 and i <= 12 then
+            table.insert(self.links, link)
+        end
+    end
     local aim = points({state.aim}, 1)[1]
     self.aimX, self.aimY = aim and aim.x, aim and aim.y
 end
@@ -132,20 +163,126 @@ end
 
 
 function StormElemental:nextAttack(foe)
-    local attack = self:pickAttack({"strikes", "bolts", "dash"})
+    local attack = self:pickAttack({"strikes", "bolts", "dash", "web", "clap"})
     if attack == "strikes" then
         self.wave = 0
         self.drawn = false      -- One rod a time
         self:markSpots()
     elseif attack == "bolts" then
         self:startCast(self.shot, "bolts")
-    else
-        local x, y = self.body:getWorldCenter()
+    elseif attack == "web" then
+        self.wave = 0
+        self:spinWeb(foe)
+    elseif attack == "clap" then
+        local x = self.body:getWorldCenter()
         local px, py = foe.body:getWorldCenter()
-        local d = math.max(1, distance(x, y, px, py))
-        self.aimX, self.aimY = (px - x) / d, (py - y) / d
-        self.side = self.aimX < 0 and -1 or 1
-        self.state, self.clock = "aim", AIM_TIME
+        self.spotX, self.spotY = px + (x < px and -1 or 1) * CLAP_BESIDE, py - TILE_SIZE * 1.4
+        self.state, self.clock, self.gust = "gather", STORM_CLAP_TELL, 0
+        self.contactDamage = 0      -- The wind pulls players into it, that isnt their fault
+        Sound.at("bossCast", x, py, {reach = 1.5, pitch = 0.6})
+    else
+        self.dashes = self:isLow() and 2 or 1
+        self:aimDash(foe, AIM_TIME)
+    end
+end
+
+
+function StormElemental:isLow()
+    return self.hpBar.currentHP < self.hpBar.maxHP / 2
+end
+
+
+function StormElemental:waves()
+    -- How many times over it strikes or spins its web
+    return STRIKE_WAVES + (self:isLow() and 1 or 0)
+end
+
+
+function StormElemental:aimDash(foe, tell)
+    local x, y = self.body:getWorldCenter()
+    local px, py = foe.body:getWorldCenter()
+    local d = math.max(1, distance(x, y, px, py))
+    self.dashes = self.dashes - 1
+    self.aimX, self.aimY = (px - x) / d, (py - y) / d
+    self.side = self.aimX < 0 and -1 or 1
+    self.state, self.clock = "aim", tell
+end
+
+
+function StormElemental:spinWeb(foe)
+    -- Three lines that cross on its player, every second time where they are going. They end at the ground
+    self.wave = self.wave + 1
+    self.state, self.clock = "web", STORM_WEB_TELL
+    self.linked = {}
+    local px, py = foe.body:getWorldCenter()
+    px = px + (self.wave % 2 == 0 and foe.body:getLinearVelocity() * STORM_WEB_TELL * 0.6 or 0)
+    local floor = Weather.groundUnder(math.floor(px / TILE_SIZE), math.floor(py / TILE_SIZE)) * TILE_SIZE
+    self.links = {}
+    for i, line in ipairs(WEB_LINES) do
+        local angle = line + (love.math.random() * 2 - 1) * WEB_TILT
+        local dx, dy = math.cos(angle), -math.sin(angle)
+        local down = math.max(0, math.min(WEB_REACH, (floor - py) / -dy))
+        self.links[i] = {px + dx * WEB_REACH, py + dy * WEB_REACH, px - dx * down, py - dy * down}
+    end
+end
+
+
+local function besideLine(x, y, link)
+    -- How far a point is from a line of the web
+    local dx, dy = link[3] - link[1], link[4] - link[2]
+    local t = ((x - link[1]) * dx + (y - link[2]) * dy) / math.max(1, dx * dx + dy * dy)
+    t = math.max(0, math.min(1, t))
+    return distance(x, y, link[1] + dx * t, link[2] + dy * t)
+end
+
+
+function StormElemental:webHits()
+    -- Everyone on a line, once a web: their head, middle or feet
+    for i, player in ipairs(Players.alive()) do
+        local px, py = player.body:getWorldCenter()
+        local reach = WEB_WIDTH + player.width / 2
+        for j, link in ipairs(self.linked[player] and {} or self.links) do
+            for k = -1, 1 do
+                if not self.linked[player] and besideLine(px, py + k * player.height * 0.35, link) <= reach then
+                    self.linked[player] = true
+                    player:damage(STORM_WEB_DAMAGE, nil, "Lightning", self)
+                end
+            end
+        end
+    end
+end
+
+
+function StormElemental:pullIn(dt)
+    -- The wind before a clap: a gust at a time, they add up to STORM_CLAP_PULL
+    -- A push reaches a joined player's own computer(see Entity:push)
+    self.gust = self.gust - dt
+    if self.gust > 0 then
+        return
+    end
+    self.gust = PULL_STEP
+    local x = self.body:getWorldCenter()
+    for i, player in ipairs(Players.alive()) do
+        local px = player.body:getWorldCenter()
+        local away = math.abs(px - x)
+        if away > TILE_SIZE and away < STORM_CLAP_RADIUS * 1.5 * TILE_SIZE then
+            player:push((px < x and 1 or -1) * STORM_CLAP_PULL * TILE_SIZE * PUSH_DECAY * PULL_STEP, 0)
+        end
+    end
+end
+
+
+function StormElemental:clap()
+    -- Thunder around it, and a bolt from the clouds into it
+    local x, y = self.body:getWorldCenter()
+    Weather.strike(x, y)
+    SpellLook.impact(SPARK.elements, SPARK.color, x, y, TILE_SIZE * 2.2)      -- Shows on every computer
+    for i, player in ipairs(Players.alive()) do
+        local px, py = player.body:getWorldCenter()
+        if distance(px, py, x, y) <= STORM_CLAP_RADIUS * TILE_SIZE then
+            player:damage(STORM_CLAP_DAMAGE, nil, "Lightning", self)
+            player:push((px < x and -1 or 1) * 9 * TILE_SIZE, -5 * TILE_SIZE)
+        end
     end
 end
 
@@ -220,23 +357,29 @@ function StormElemental:fireBolts(foe)
     local px, py = foe.body:getWorldCenter()
     local angle = math.atan2(py - y, px - x)
     self.castBuilt = true
+    local before = #spells.spells
     for i = -1, 1 do
         self.shot.cooldownEnd = nil
         self.shot:shoot(self, x, y, math.cos(angle + i * BOLT_FAN), math.sin(angle + i * BOLT_FAN))
     end
     self.castBuilt = nil
+    for i = before + 1, #spells.spells do
+        spells.spells[i].instance.damage = STORM_BOLT_DAMAGE
+    end
 end
 
 
 function StormElemental:rest()
-    self.state, self.clock = "rest", REST_TIME[1] + love.math.random() * (REST_TIME[2] - REST_TIME[1])
+    self.state = "rest"
+    self.clock = self:restTime(REST_TIME[1] + love.math.random() * (REST_TIME[2] - REST_TIME[1]))
+    self.links = {}
     self.contactDamage = STORM_TOUCH
     self.aimX, self.aimY = nil, nil
 end
 
 
 function StormElemental:stopAttacks()
-    self.marks, self.trail = {}, {}
+    self.marks, self.trail, self.links = {}, {}, {}
 end
 
 
@@ -306,7 +449,7 @@ function StormElemental:update(dt)
     local speed = self.movement.maxSpeed
     local wantX, wantY = self:hoverSpot(foe)
     local pull = 2.5            -- How hard it goes to its spot
-    if state ~= "aim" and state ~= "dash" and state ~= "stunned" then
+    if state ~= "aim" and state ~= "dash" and state ~= "stunned" and state ~= "spent" then
         self.side = px > x and 1 or -1
     end
 
@@ -321,7 +464,7 @@ function StormElemental:update(dt)
                 self.state, self.clock = "stunned", STORM_STUN_TIME
                 self.contactDamage = 0
                 Popups.add("Grounded", x, y - BODY_H * 0.7, ElementFx.COLORS.Lightning)
-            elseif self.wave < STRIKE_WAVES then
+            elseif self.wave < self:waves() then
                 self:markSpots()
             else
                 self:rest()
@@ -332,6 +475,39 @@ function StormElemental:update(dt)
         if self.clock <= 0 then
             self.casting = nil
             self:fireBolts(foe)
+            self:rest()
+        end
+    elseif state == "web" then
+        pull = 1
+        if self.clock <= 0 then
+            self.state, self.clock = "linked", WEB_TIME
+            for i, link in ipairs(self.links) do
+                ElementFx.bolt(link[1], link[2], link[3], link[4])      -- Shows on every computer
+            end
+        end
+    elseif state == "linked" then
+        pull = 0
+        self:webHits()
+        if self.clock <= 0 then
+            if self.wave < self:waves() then
+                self:spinWeb(foe)
+            else
+                self:rest()
+            end
+        end
+    elseif state == "gather" then
+        wantX, wantY, pull = self.spotX, self.spotY, 6
+        speed = speed * 1.6
+        if self.clock <= STORM_CLAP_TELL - CLAP_COME then
+            self:pullIn(dt)
+        end
+        if self.clock <= 0 then
+            self:clap()
+            self.state, self.clock = "spent", STORM_SPENT_TIME
+        end
+    elseif state == "spent" then
+        wantX, wantY, pull = self.spotX, self.spotY, 2
+        if self.clock <= 0 then
             self:rest()
         end
     elseif state == "aim" then
@@ -348,7 +524,12 @@ function StormElemental:update(dt)
             table.insert(self.trail, self.lastSpark)
         end
         if self.clock <= 0 then
-            self:rest()
+            if self.dashes > 0 then
+                self.contactDamage = STORM_TOUCH
+                self:aimDash(foe, DASH_AGAIN_TIME)
+            else
+                self:rest()
+            end
         end
         return
     elseif state == "stunned" then
@@ -364,7 +545,8 @@ function StormElemental:update(dt)
     if v > speed then
         vx, vy = vx / v * speed, vy / v * speed
     end
-    self.body:setLinearVelocity(vx + (self.movement.pushX or 0) * 0.3, vy)
+    local pushX, pushY = self:shove(dt)
+    self.body:setLinearVelocity(vx + pushX, vy + pushY)
 end
 
 
@@ -409,9 +591,9 @@ end
 
 function StormElemental:frame()
     local state = self.state
-    if self.dying ~= nil or state == "stunned" then
+    if self.dying ~= nil or state == "stunned" or state == "spent" then
         return FRAMES.stunned
-    elseif state == "strikes" or state == "bolts" then
+    elseif state == "strikes" or state == "bolts" or state == "web" or state == "linked" or state == "gather" then
         return FRAMES.cast
     elseif state == "aim" or state == "dash" then
         return FRAMES.dash
@@ -461,6 +643,31 @@ function StormElemental:drawTells()
         local ready = 1 - math.max(0, math.min(1, self.clock / AIM_TIME))
         SpellLook.beam(SPARK, {x, y, x + self.aimX * reach, y + self.aimY * reach}, BODY_W * (0.12 + 0.2 * ready), 0.35 + 0.5 * ready)
     end
+    if self.state == "web" then
+        -- Its lines come out of their sparks, brighter the closer they are
+        local ready = 1 - math.max(0, math.min(1, self.clock / STORM_WEB_TELL))
+        local out = math.min(1, ready * STORM_WEB_TELL / WEB_GROW)
+        for i, link in ipairs(self.links) do
+            local mx, my = link[1] + (link[3] - link[1]) * out, link[2] + (link[4] - link[2]) * out
+            SPARK.lookSeed = i * 3.1
+            SpellLook.beam(SPARK, {link[1], link[2], mx, my}, 5 + 5 * ready, 0.35 + 0.45 * ready)
+            SpellLook.orb(SPARK, link[1], link[2], 0, -1, TILE_SIZE * (0.2 + 0.2 * ready))
+        end
+    elseif self.state == "linked" then
+        for i, link in ipairs(self.links) do
+            SPARK.lookSeed = i * 3.1
+            SpellLook.beam(SPARK, link, WEB_WIDTH * 2, math.min(1, self.clock / WEB_TIME * 2))
+            SpellLook.orb(SPARK, link[1], link[2], 0, -1, TILE_SIZE * 0.45)
+        end
+    elseif self.state == "gather" then
+        -- The wind drawn in: how far the thunder will reach
+        local ready = 1 - math.max(0, math.min(1, self.clock / STORM_CLAP_TELL))
+        SPARK.lookSeed = 0
+        SpellLook.burst(SPARK, x, y, STORM_CLAP_RADIUS * TILE_SIZE * math.min(1, ready * 4), 0.12 + 0.3 * ready, true)
+    elseif self.state == "spent" and self.clock > STORM_SPENT_TIME - CLAP_SHOW then
+        SPARK.lookSeed = 0
+        SpellLook.burst(SPARK, x, y, STORM_CLAP_RADIUS * TILE_SIZE, (self.clock - STORM_SPENT_TIME + CLAP_SHOW) / CLAP_SHOW, false)
+    end
     for i, spark in ipairs(self.trail) do
         SPARK.lookSeed = i * 1.7
         SpellLook.orb(SPARK, spark.x, spark.y, 0, -1, TRAIL_REACH * 0.42, math.min(1, spark.time / 0.5))
@@ -472,6 +679,9 @@ end
 function StormElemental:light(add)
     local x, y = self.body:getWorldCenter()
     add(x, y, STORM_LIGHT, 1)
+    for i, link in ipairs(self.links) do
+        add(link[1], link[2], STORM_LIGHT, self.state == "linked" and 1 or 0.4)
+    end
     for i, spark in ipairs(self.trail) do
         if i % 3 == 1 then
             add(spark.x, spark.y, STORM_LIGHT, 0.5)

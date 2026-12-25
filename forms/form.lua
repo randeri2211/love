@@ -121,9 +121,11 @@ function Form:isCaster(entity)
     -- A spell a mana block sent off passes through that block too, or it would set the block off again and again
     -- A player's spell passes through the other players unless the world has friendly fire, a caster allied with the
     -- players(a Spell Turret) through every player and the turret block it casts from(see Players.spares)
+    -- Enemies' spells hit other enemies, but a boss can spare its own(spares, see KnightLord:spares)
     local caster = self.player
     return entity ~= nil and (entity == caster or entity == self.fromBlock
         or (caster ~= nil and caster.alliedWithPlayer == true and entity == caster.turret)
+        or (caster ~= nil and caster.spares ~= nil and caster:spares(entity))
         or Players.spares(caster, entity))
 end
 
