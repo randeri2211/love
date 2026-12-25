@@ -217,6 +217,10 @@ This is the same for every block with a screen and slots (arcane table, future s
 - **Cast speed** divides those times: Concentration adds 3% a point, gear(`castSpeed`) can add more later.
 - **Laser is held:** it winds up once, then the beam stays while the button is held and follows the aim every frame.
   Its cooldown is how often it hits each thing(and digs each block), the spell mana is paid once per cooldown, Recoil pushes once per cooldown.
+  - **It warms up:** a held beam starts at `LASER_COLD` (60%) of its damage to creatures and is at all of it after `LASER_WARM_TIME` (1
+    second) of holding, whatever it hits meanwhile. Letting go starts it over. It gets wider as it warms. Blocks take all of it from the start.
+  - Balanced against bullets, which wind up again for every shot: at level 10 with two Damage runes about 57 damage a second warm(34 cold)
+    against 44, and 2.4 damage per mana against 2.2. The Unicorn's own beam doesnt warm up.
 - **Enemies cast too**(magic/enemyCasting): a mana bar and regen, a spell list(one spell for now), the same wind-up in front of them,
   only a full freeze breaks their cast, their spells hit the player and other enemies. The first real casting enemy is still to be picked.
 

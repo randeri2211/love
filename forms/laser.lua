@@ -166,6 +166,14 @@ function Laser:hold(angle, interval, manaCost, push)
     self.push = push
     self.lastHit = {}           -- When each thing was last hit
     self.payTime = self.interval    -- The first interval was paid by the cast
+    self.heldTime = 0
+    self.heat = LASER_COLD      -- Part of its damage it does to creatures, grows while it is held(blocks take all of it)
+end
+
+
+function Laser:damageFor(entity)
+    local damage = Form.damageFor(self, entity)
+    return entity.type == "Block" and damage or damage * (self.heat or 1)
 end
 
 
@@ -181,6 +189,11 @@ end
 
 function Laser:updateHeld(dt)
     -- Follows the caster aim every frame, pays and pushes once per interval, runs out with the mana
+    -- Warms up over the whole hold, on one enemy or many, letting go starts it over
+    if not self.steady then
+        self.heldTime = self.heldTime + dt
+        self.heat = LASER_COLD + (1 - LASER_COLD) * math.min(1, self.heldTime / LASER_WARM_TIME)
+    end
     local caster = self.player
     local cx, cy = caster.body:getWorldCenter()
     -- Where it aims: a caster that aims on its own(a Spell Turret at its target, see blocks/spellTurret) says where,
@@ -299,7 +312,7 @@ function Laser:draw()
         return
     end
     Sound.loop("laser", Sound.heard(self.points[1], self.points[2]))
-    SpellLook.beam(self, self.points, self.width, math.max(0, self.lifetime / self.duration))
+    SpellLook.beam(self, self.points, self.width * (self.heat or 1), math.max(0, self.lifetime / self.duration))
 end
 
 return Laser

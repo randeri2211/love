@@ -6130,6 +6130,17 @@ function Tests.guardHelper()
             foe.hpBar.currentHP, guard.hpBar.currentHP = foe.hpBar.maxHP, guard.hpBar.maxHP
         end
         check("a guard holds its laser", step(900, function() hold() return guard.channel ~= nil end) ~= nil)
+        local lit = guard.channel[1]
+        check("a held laser starts weak", lit.heat < LASER_COLD + 0.1 and near(lit:damageFor(foe), lit.damage * lit.heat), lit.heat)
+        check("but digs at full strength", near(lit:damageFor({type = "Block"}), lit.damage * lit.terrainDamage))
+        local other, first, warm = zombie(tx - left + 4, ty - top + 1), lit.heat, nil
+        step(math.ceil(LASER_WARM_TIME * 60) + 2, function()
+            hold()
+            if lit.held then warm = lit.heat end
+        end)
+        check("and warms up while it is held", warm ~= nil and warm > 0.95 and warm > first, warm)
+        other:destroy()
+        step(600, function() hold() return guard.channel ~= nil end)
         local mana, longest, now, moved = guard.manaBar.currentMana, 0, 0, 0
         step(120, function()
             hold()

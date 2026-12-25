@@ -156,6 +156,7 @@ function Unicorn:fireBeam()
     for i, beam in ipairs(self.beams) do
         beam.aim = function() return side, 0 end
         beam.damage = UNICORN_BEAM_DAMAGE
+        beam.steady, beam.heat = true, 1        -- Doesnt warm up
         beam.interval = UNICORN_BEAM_INTERVAL
         beam.manaCost = 0
         beam.width = TILE_SIZE * 0.35

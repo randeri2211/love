@@ -134,7 +134,7 @@ local function chain(form, hit, x, y)
     for i = 1, math.min(targets, #found) do
         local target = found[i]
         ElementFx.bolt(x, y, target.x, target.y)
-        local amount = Crit.roll(form, form.damage * values.chainDamage * Statuses.shatterFactor(target.enemy), target.x, target.y)
+        local amount = Crit.roll(form, form.damage * (form.heat or 1) * values.chainDamage * Statuses.shatterFactor(target.enemy), target.x, target.y)
         if Players.isPlayer(form.player) then
             target.enemy.lastHitBy = form.player     -- A chain that kills counts for the player who cast it(see Entity:killer)
         end

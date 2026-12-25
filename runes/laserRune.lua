@@ -27,7 +27,8 @@ LaserRune.stats = {
 function LaserRune:defaults()
     -- Damage over time beam: weak, cheap casts fired quickly while the cast key is held
     return {
-        damage = 2,
+        damage = 1.6,           -- When it is warm, a held beam starts weaker(see LASER_COLD)
+        terrainDamage = 0.125,  -- Digs like a damage of 2 would
         reach = 14 * TILE_SIZE,
         width = 4,
         bounces = 0,            -- Rebound rune reflects it
@@ -35,7 +36,7 @@ function LaserRune:defaults()
         pierce = 0,             -- Pierce rune lets it pass through enemies and blocks
         knockback = 0.1,        -- Small shove per beam, it hits many times a second
         lifetime = 0.08,        -- How long each beam stays visible, short so rapid casts blend together
-        manaScale = 0.1,        -- 10% of the normal mana cost per cast
+        manaScale = 0.13,       -- 13% of the normal mana cost per cast
         cooldownScale = 0.25,   -- Casts 4 times as often
     }
 end
