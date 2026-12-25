@@ -1054,11 +1054,19 @@ Arcanite opens two bosses side by side, for the player to pick from: this one, a
   nearest fortress is.
   - **Eggs:** three of ten pines have a bird's nest, use it to take the egg or fell the tree.
   - **Snow** drops itself now instead of dirt.
-- **The fight:** it flies, 1500 hp, resists Frost (80), weak to Fire (-50). Any attack but the last one:
-  - **Dive:** a line shows its swoop, down through its player and up again on the other side (26 damage).
-  - **Shards:** a cast circle, a fan of five ice shards, then four more through the gaps of the first.
-  - **Icicles:** ice grows on the ceiling over every player for 0.9 seconds, then falls, twice. Always over 2 tiles apart.
-  - **Rebirth:** out of health it falls as an egg with 260 hp. Break it in 7 seconds, or it hatches in a burst of shards
+- **The fight:** it flies, 4200 hp, resists Frost (80), weak to Fire (-50). Any attack but the last one, with shorter rests
+  and more of each under half its health, so always once it hatched again:
+  - **Dive:** a line shows its swoop, down through its player and up again on the other side (75 damage). Low: a second one after it.
+  - **Shards:** a cast circle, a fan of five ice shards, then four more through the gaps of the first (50 damage each). Low: a third fan.
+  - **Icicles:** ice grows on the ceiling over every player for 0.9 seconds, then falls (50 damage), twice. Always over 2 tiles
+    apart. Low: three times.
+  - **Ring:** shards hang in a half circle around every player for a second, open to one side, then close in (65 damage). Get
+    out through the gap. Low: a second ring where they are going.
+  - **Blizzard:** a pillar of ice comes up near every player, thin snow shows which way the wind will blow, then it blows for
+    1.2 seconds (38 damage every 0.4 seconds). Stand behind a pillar. Low: then it turns around, and the other side of the
+    pillar is the safe one. It hangs low for 1.8 seconds afterwards.
+  - **Test:** `--boss IcePhoenix`, with the storm's gear.
+  - **Rebirth:** out of health it falls as an egg with 420 hp. Break it in 7 seconds, or it hatches in a burst of shards
     with half its health, the next time a quarter, and so on.
 - **Drop:** 1400 XP, the rune and a part of its set (see Boss drops).
 - **Art:** its sheet comes from `tools/partart/creatureArt.py`. The ice, the crystal, the nest and the egg item are placeholders
@@ -1190,7 +1198,7 @@ Development: key N or the Stream Deck's `weather` command changes it. The host's
   pickups, crafting, placing, levels, learned glyphs, opening a chest or station, menu clicks.
 - Every boss has its own sounds: one before an attack(`Boss.tellSound`) and one for what it fires(`castSound` on the spell,
   sent along with the cast): grinding rock, a lava boom and roaring breath for the golem, crackling and gathering wind
-  for the storm, a cry and flying ice for the phoenix, a croak and a wet spit for the toad, armor, boots
+  for the storm, a cry, a screech, cracking ice and a gale for the phoenix, a croak and a wet spit for the toad, armor, boots
   and a sword that lands for the Knight Lord, a horse(snort, whinny, dull hooves, a stride at a time in
   a charge) for the Unicorn. `Boss:footsteps` plays steps.
 - Loud within 6 tiles, gone at 30, from the side it happens on. Rain fades with depth, snow is silent.

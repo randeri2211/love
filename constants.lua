@@ -512,12 +512,16 @@ STORM_RESIST = {Lightning = 80}
 STORM_LIGHT = {0.85, 0.85, 1}
 STORM_SUMMON_TIME = 5               -- Seconds its altar draws the storm before it comes(see blocks/stormAltar)
 -- The Ice Phoenix(see entities/icePhoenix)
-PHOENIX_HP = 1500
+PHOENIX_HP = 4200                   -- Its weakness to Fire takes a third of it off, everyone comes with the golem's rune
 PHOENIX_XP = 1400
 PHOENIX_SPEED = 9 * TILE_SIZE
-PHOENIX_TOUCH = 10
-PHOENIX_DIVE_DAMAGE = 26
-PHOENIX_EGG_HP = 260                -- What it takes to break its egg
+PHOENIX_TOUCH = 30
+PHOENIX_LOW_REST = 0.5              -- Part of its rest between attacks left when it is almost dead(see Boss:restTime)
+PHOENIX_DIVE_DAMAGE = 75
+PHOENIX_SHARD_DAMAGE = 50           -- And of an icicle
+PHOENIX_RING_DAMAGE = 65            -- The shards that close in around a player
+PHOENIX_GALE_DAMAGE = 38            -- The blizzard, every 0.4 seconds
+PHOENIX_EGG_HP = 420                -- What it takes to break its egg
 PHOENIX_EGG_TIME = 7                -- Seconds until the egg hatches
 PHOENIX_REBIRTH = 0.5               -- Part of its health it hatches with, half of that the next time and so on
 PHOENIX_RESIST = {Frost = 80, Fire = -50}

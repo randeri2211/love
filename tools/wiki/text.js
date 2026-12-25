@@ -232,9 +232,11 @@ It leaves when you go more than {{STORM_LEASH}} tiles from its altar.
 `,
         IcePhoenix: `
 It flies about {{PHOENIX_HEIGHT}} tiles over the floor of its hall, to one side of you.
-- **Dive:** a line shows its path for {{IcePhoenix.AIM_TIME}} seconds, then it swoops down through where you were and up on the other side, for {{PHOENIX_DIVE_DAMAGE}} damage.
-- **Shards:** a cast circle, then a fan of five ice shards. {{IcePhoenix.SHARD_WAIT}} seconds later four more go through the gaps of the first, so do not stay where the first fan missed you.
-- **Icicles:** ice grows on the ceiling over you and beside you for {{IcePhoenix.ICICLE_TELL}} seconds, then falls. This happens {{IcePhoenix.ICICLE_WAVES}} times, the second time where you are going. There is always room to stand between two.
+- **Dive:** a line shows its path for {{IcePhoenix.AIM_TIME}} seconds, then it swoops down through where you were and up on the other side, for {{PHOENIX_DIVE_DAMAGE}} damage. Under half health it dives a second time right after.
+- **Shards:** a cast circle, then a fan of five ice shards. {{IcePhoenix.SHARD_WAIT}} seconds later four more go through the gaps of the first, so do not stay where the first fan missed you. Each shard deals {{PHOENIX_SHARD_DAMAGE}} damage. Under half health a third fan follows.
+- **Icicles:** ice grows on the ceiling over you and beside you for {{IcePhoenix.ICICLE_TELL}} seconds, then falls. This happens {{IcePhoenix.ICICLE_WAVES}} times, the second time where you are going. There is always room to stand between two. Under half health it happens once more.
+- **Ring:** ice shards hang around you for {{IcePhoenix.RING_TELL}} seconds, open to one side, then close in for {{PHOENIX_RING_DAMAGE}} damage. Run out through the gap. Under half health a second ring follows.
+- **Blizzard:** a pillar of ice comes up near you, and {{IcePhoenix.CHILL_TELL}} seconds later wind blows through the whole hall for {{PHOENIX_GALE_DAMAGE}} damage every {{IcePhoenix.GALE_HIT_TIME}} seconds. The snow shows which way it will blow: stand behind the pillar. Under half health the wind then turns around, so go to the pillar's other side. Afterwards it hangs low for {{IcePhoenix.SPENT_TIME}} seconds, a good time to hit it.
 - **The egg:** out of health it falls as an egg with {{PHOENIX_EGG_HP}} health. Break it within {{PHOENIX_EGG_TIME}} seconds, or it hatches with {{percent PHOENIX_REBIRTH}} of its health and sends shards flying. Each time after that it comes back with half as much.
 
 It leaves when you go more than {{PHOENIX_LEASH}} tiles from its altar.

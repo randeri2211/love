@@ -2257,10 +2257,9 @@ function Tests.phoenix()
     local seen, hurtBy, out = {}, 0, 0
     local function fight(seconds)
         for step = 1, 60 * seconds do
-            if player.hpBar.currentHP < player.hpBar.maxHP then
-                hurtBy = hurtBy + player.hpBar.maxHP - player.hpBar.currentHP
-                player.hpBar.currentHP = player.hpBar.maxHP
-            end
+            -- Far more health than a player has, dying would end the fight
+            hurtBy = hurtBy + math.max(0, 1e5 - player.hpBar.currentHP) * (step > 1 and 1 or 0)
+            player.hpBar.currentHP = 1e5
             player.statuses = nil
             manageHitbox()
             p_world:update(1 / 60)
@@ -2281,17 +2280,82 @@ function Tests.phoenix()
     fight(40)
     for try = 1, 6 do
         -- Chance kept an attack back, or knocked the player out of its reach: back to the start and on with the fight
-        if seen.dive and seen.volley and seen.icicles and seen.ceiling ~= nil then break end
+        if seen.dive and seen.volley and seen.icicles and seen.closing and seen.gale and seen.spent and seen.ceiling ~= nil then break end
         player.body:setPosition(startX, startY)
         fight(20)
     end
     check("it dives, shoots and drops icicles", seen.dive and seen.volley and seen.icicles)
+    check("its ring closes and its wind blows", seen.closing and seen.gale and seen.spent)
     check("icicles grow on the ceiling", seen.ceiling)
     check("its attacks hurt", hurtBy > 0, hurtBy)
     check("it stays in its hall", out < 20, out)
     local x1 = Phoenix.divePoint({0, 0, 10, 5}, 0)
     local mid, low = Phoenix.divePoint({0, 0, 10, 5}, 0.5)
     check("a dive goes through its player and up again", x1 == 0 and mid == 5 and low == 5 and select(2, Phoenix.divePoint({0, 0, 10, 5}, 1)) == 0)
+
+    -- The new attacks can be dodged by walking, after a moment to see them, and hit who stands still
+    local function walkFrom(start, begin, goal)
+        -- True when a player that walks to goal(phoenix) gets hit before it rests. Under half health when low
+        phoenix:rest()
+        near(start, 11)
+        player.body:setPosition(player.body:getX(), floor - player.height / 2 - 1)
+        player.body:setLinearVelocity(0, 0)
+        player.movement.pushX, player.contactImmunity, player.statuses = 0, 100, nil
+        player.hpBar.currentHP = 1e5
+        phoenix.body:setPosition(altarX, floor - PHOENIX_HEIGHT * TILE_SIZE)
+        phoenix.wave = 0
+        begin()
+        local before, state, waited, touched = 0, phoenix.state, 0, false
+        for step = 1, 60 * 8 do
+            waited = waited + 1 / 60
+            if goal ~= nil and waited > 0.35 then
+                local x = player.body:getX()
+                local to = goal()
+                if to ~= nil then
+                    player.body:setPosition(x + math.max(-1, math.min(1, to - x)) * BASE_MOVE_SPEED * 0.9 / 60, player.body:getY())
+                end
+            end
+            if goal == nil then
+                player.body:setPosition((found.tx + start + 0.5) * TILE_SIZE, player.body:getY())
+            end
+            phoenix:update(1 / 60)
+            touched = touched or player.hpBar.currentHP < 1e5
+            if phoenix.state ~= state and (phoenix.state == "ring" or phoenix.state == "chill") then waited = 0 end
+            state = phoenix.state
+            if state == "rest" or state == "spent" then break end
+        end
+        return touched
+    end
+    local function throughGap()
+        local ring = phoenix.rings[1]
+        return ring and ring.x + ring.gap * 2.5 * TILE_SIZE
+    end
+    local function behindPillar()
+        local pillar = phoenix.pillars[1]
+        return pillar and pillar.x + phoenix.wind * 1.2 * TILE_SIZE
+    end
+    local function ring() phoenix:hangRings(1.05) end
+    local function gale() phoenix:raisePillars() end
+    for i, health in ipairs({1, 0.4}) do
+        phoenix.hpBar.currentHP = phoenix.hpBar.maxHP * health
+        local when = health < 0.5 and " under half health" or ""
+        local caught, dodged = 0, 0
+        for try = 1, 6 do
+            local start = 8 + try * 4
+            caught = caught + (walkFrom(start, ring) and 1 or 0)
+            dodged = dodged + (walkFrom(start, ring, throughGap) and 0 or 1)
+        end
+        check("the ring hits who stays" .. when, caught == 6, caught)
+        check("and not who goes through its gap" .. when, dodged == 6, dodged)
+        dodged = 0
+        for try = 1, 6 do
+            dodged = dodged + (walkFrom(8 + try * 4, gale, behindPillar) and 0 or 1)
+        end
+        check("the wind doesnt reach behind a pillar" .. when, dodged == 6, dodged)
+        check("it hits everywhere else" .. when, walkFrom(6, gale, function() return phoenix.pillars[1] and phoenix.pillars[1].x - phoenix.wind * 3 * TILE_SIZE end))
+    end
+    phoenix.hpBar.currentHP = phoenix.hpBar.maxHP
+    player.contactImmunity = 0
 
     -- Two players side by side still have room between the icicles
     near(16, 11)
@@ -2340,6 +2404,14 @@ function Tests.phoenix()
     local copy = Phoenix:new(0, 0)
     copy:applyNetState(phoenix:netState())
     copy:remoteUpdate(0.1)
+    phoenix.rings, phoenix.pillars, phoenix.wind = {{x = 5, y = 6, gap = -1}}, {{x = 7, y = 8}}, -1
+    copy:applyNetState(phoenix:netState())
+    check("a copy shows its ring, pillars and wind", copy.rings[1].gap == -1 and copy.pillars[1].x == 7 and copy.wind == -1)
+    for i, state in ipairs({"ring", "closing", "chill", "gale"}) do
+        copy.state = state
+        check("a copy draws its " .. state, pcall(copy.drawTells, copy))
+    end
+    copy.state = "aim"
     check("a copy shows its marks and dive", copy.state == "aim" and copy.marks[1].y == 20 and copy.path[4] == 4)
     check("bad data is ignored", pcall(function() copy:applyNetState({marks = {1, {"a"}}, path = {1, "x"}, pose = {}}) end)
         and #copy.marks == 0 and copy.path == nil)
@@ -4523,7 +4595,7 @@ function Tests.sounds()
     for _, name in ipairs({"click", "open", "pickup", "craft", "levelUp", "learn", "place", "castBullet", "castLaser", "castArea",
         "castSelf", "castBlock", "castTrap", "laser", "hit", "hitFire", "hitFrost", "hitPoison", "hitLightning", "slam", "zap",
         "thunder", "steam", "jump", "block", "slimeHop", "bow", "swing", "bossWake", "bossCast", "gate", "rain",
-        "golemBreath", "stormGather", "lordStep", "lordSwing", "lordHit", "unicornWhinny", "unicornScrape", "unicornHoof", "unicornGallop"}) do need(name) end
+        "golemBreath", "stormGather", "phoenixScreech", "phoenixSwoop", "phoenixIce", "phoenixGale", "lordStep", "lordSwing", "lordHit", "unicornWhinny", "unicornScrape", "unicornHoof", "unicornGallop"}) do need(name) end
     for name, class in pairs(BLOCK_REGISTRY) do need("break" .. tostring(class.sound)) end
     for name, class in pairs(ENTITY_REGISTRY) do
         if class.voice ~= nil then need(class.voice .. "Hurt") need(class.voice .. "Die") end

@@ -217,6 +217,8 @@ function Report.phoenix()
         {"Gold wand, Damage x2", {mainHand = wand("OakRod", "GoldCore")}, {"Damage", "Damage"}},
         {"Magmatic wand, Damage x2, Fire", {mainHand = wand("OakRod", "MagmaticCore")}, {"Damage", "Damage", "Fire"}},
         {"Magmatic staff, Damage x3", {mainHand = staff("LargeOakRod", "MagmaticCore")}, {"Damage", "Damage", "Damage"}},
+        {"Oath wand, Damage x6", {mainHand = wand("LancewoodRod", "OathCore", "BannerMote")}, {"Damage", "Damage", "Damage", "Damage", "Damage", "Damage"}},
+        {"Ember wand, Dmg x4, Speed, Fire", {mainHand = wand("ObsidianRod", "MagmaticCore", "EmberMote")}, {"Damage", "Damage", "Damage", "Damage", "Speed", "Fire"}},
     }) do
         local leveled = {stats = zeroStats()}
         Levels.setLevel(leveled, 14, {intelligence = 1, wisdom = 1})
@@ -229,9 +231,8 @@ function Report.phoenix()
     end
     line("The egg hatches after %d seconds, then it is back at %d hp, then at %d.", PHOENIX_EGG_TIME,
         PHOENIX_HP * PHOENIX_REBIRTH, PHOENIX_HP * PHOENIX_REBIRTH ^ 2)
-    line("Its weakness to Fire and a burn arent in the numbers. Hits to kill 100 hp: dive %d", math.ceil(100 / PHOENIX_DIVE_DAMAGE))
-    local shard = Spell:new("Bullet", {"Frost", "Speed", "Damage", false, false, false})
-    line("A shard or icicle hits for %.1f", castNumbers(shard, creature(PHOENIX_HP, zeroStats(), equipment({}))).hit)
+    line("Its weakness to Fire and a burn arent in the numbers. Hits to kill 100 hp: dive %d, ring %d, shard %d", math.ceil(100 / PHOENIX_DIVE_DAMAGE),
+        math.ceil(100 / PHOENIX_RING_DAMAGE), math.ceil(100 / PHOENIX_SHARD_DAMAGE))
 end
 
 

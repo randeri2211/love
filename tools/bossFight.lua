@@ -99,7 +99,8 @@ BossFight.SETUPS = {
     },
 }
 
--- What arcanite opens can be fought in any order, so these two are met with the storm's gear, in lairs of their own
+-- What arcanite opens can be fought in any order, so these two are met with the storm's gear, in lairs of their own. The
+-- Ice Phoenix is weak to its Fire bullet
 for i, boss in ipairs({"IcePhoenix", "MarshToad"}) do
     local setup = {}
     for key, value in pairs(BossFight.SETUPS.StormElemental) do
