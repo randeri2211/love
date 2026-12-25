@@ -95,8 +95,9 @@ function Spells:addCircle(spell, x, y, dirX, dirY, built, caster)
     if self.onCircle ~= nil then
         self.onCircle(spell, x, y, dirX, dirY, built, caster)
     end
+    -- A boss's spell has a sound of its own(castSound), any other its form's
     local core = "cast" .. tostring(spell.core)
-    Sound.near(Sound.path(core) and core or "castBullet", x, y)
+    Sound.near(spell.castSound or Sound.path(core) and core or "castBullet", x, y, spell.castSound and {reach = 1.5} or nil)
     for i, circle in ipairs(self.circles) do
         if circle.spell == spell then
             circle.x = x + dirX * CAST_CIRCLE_OFFSET

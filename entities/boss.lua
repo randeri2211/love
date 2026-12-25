@@ -16,6 +16,7 @@ local Sound = require "world_utils.sound"
 -- anything it is holding
 local Boss = Enemy:new()
 Boss.voice = "boss"
+Boss.tellSound = "bossCast"      -- Before an attack(see startCast), each boss its own, a spell can have another. What it fires has castSound on the spell
 Boss.boss = true
 Boss.scales = false
 Boss.mireProof = true       -- Bog doesnt slow it(see Entity:updateMire)
@@ -203,11 +204,24 @@ function Boss:fightOver(foe)
 end
 
 
+function Boss:footsteps(dt, name, every, options)
+    -- A step every so many seconds while it is called, the first at once after standing still
+    self.stepClock = (self.stepClock or 0) - dt
+    if spells.time - (self.steppedAt or -1) > every + 0.1 then
+        self.stepClock = 0
+    end
+    if self.stepClock <= 0 then
+        self.stepClock, self.steppedAt = every, spells.time
+        Sound.at(name, self.body:getX(), self:floorY(), options)
+    end
+end
+
+
 function Boss:startCast(spell, state, least)
     -- Its circle builds while it holds still(the tell), the attack goes off when the circle is done, after least
     -- seconds at the soonest
     local x, y = self.body:getWorldCenter()
-    Sound.at("bossCast", x, y, {reach = 1.5})
+    Sound.at(spell.tellSound or self.tellSound, x, y, {reach = 1.5})
     self.casting = {spell = spell, timeline = MagicCircle.timeline(spell, self.ringTime, self.runeTime), clock = 0,
         ring = self.ringTime, rune = self.runeTime}
     self.state = state

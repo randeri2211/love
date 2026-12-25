@@ -39,6 +39,46 @@ def looped(x, fade=0.3):
     # The end crossfaded into the start, so it goes round without a click
     n = int(fade * RATE); r = np.sqrt(np.linspace(0, 1, n)); y = x[:-n].copy(); y[:n] = x[:n] * r + x[-n:] * r[::-1]; return y
 
+def swell(sec, peak, fall=3.0):
+    # Grows up to peak(a part of its length), then dies away
+    p = t(sec) / sec; return np.where(p < peak, (p / peak) ** 1.6, np.exp(-(p - peak) / (1 - peak) * fall))
+def rough(sec, rate, depth):
+    # An uneven shaking, 1 - depth to 1: grinding stone, flames, wind
+    r = low(noise(sec), rate); r = (r - r.min()) / (r.max() - r.min()); return 1 - depth + depth * r
+def ring(freqs, sec, k):
+    # Struck metal: tones that dont fit together, each beating with a close twin
+    return sum((np.sin(2 * np.pi * f * t(sec)) + np.sin(2 * np.pi * f * 1.004 * t(sec))) * decay(sec, k * (1 + i * 0.3)) / (i + 2) for i, f in enumerate(freqs))
+def croak(sec, rate0, rate1, tones):
+    # Throat pulses, each a short ringing of the tones
+    y, at = [], 0.0
+    while at < sec:
+        rate = rate0 + (rate1 - rate0) * at / sec
+        y.append((at, sum(np.sin(2 * np.pi * f * t(0.07)) * a for f, a in tones) * decay(0.07, 55, 0.001) * rng.uniform(0.75, 1))); at += 1 / rate
+    return mix(*y)
+def plates(sec, count):
+    # Armor knocking together: short and dull, the tones die before they can ring
+    def knock():
+        f = rng.uniform(380, 900); return (band(noise(0.06), f * 0.7, f * 3.2) * 1.5 + sweep(0.06, f, f * 0.9) * 0.35 + sweep(0.06, f * 2.37, f * 2.2) * 0.2) * decay(0.06, 75, 0.001)
+    return mix(*[(at, knock() * rng.uniform(0.5, 1)) for at in rng.uniform(0, sec, count)])
+def hoof(size):
+    # A hoof on soft ground: a dull thud and the dirt it throws, no knock in it. A bigger one is lower(size under 1)
+    return mix((0, sweep(0.13, 170 * size, 75 * size) * decay(0.13, 30, 0.004) * 0.45), (0, band(noise(0.12), 170 * size, 900 * size) * decay(0.12, 36, 0.004) * 2.4), (0.015, band(noise(0.12), 500, 2200) * decay(0.12, 32, 0.012) * 1))
+def flutter(sec, rate0, rate1):
+    # Lips flapping, slower and slower and never quite even: the opening between them, 0 to 1
+    rate = np.linspace(rate0, rate1, int(RATE * sec)) * (0.8 + 0.4 * rough(sec, 6, 1)); return np.maximum(0, np.sin(2 * np.pi * np.cumsum(rate) / RATE)) ** 0.7
+def snort(sec, rate0, rate1):
+    # Breath blown out through the nose and lips
+    f = 0.12 + 0.88 * flutter(sec, rate0, rate1); e = np.minimum(1, t(sec) / 0.03) * np.clip((sec - t(sec)) / (sec * 0.6), 0, 1)
+    return (band(noise(sec), 180, 1100) * 1.5 + band(noise(sec), 1100, 3600) * 0.5 + low(noise(sec), 160) * 2) * f * e
+def whinny(sec):
+    # A horse's cry: up at once, then down in shakes, through the shape of a throat, with breath in it
+    p = t(sec) / sec; shake = np.sin(2 * np.pi * np.cumsum(9 + 3 * p) / RATE)
+    f0 = np.interp(p, (0, 0.12, 0.3, 1), (620, 980, 900, 430)) * (1 + 0.09 * np.clip(p * 5 - 0.6, 0, 1) * shake) * (1 + 0.012 * (rough(sec, 60, 2)))
+    ph = np.cumsum(f0) / RATE; src = sum(np.sin(2 * np.pi * h * ph) / h ** 0.8 for h in range(1, 13)) + noise(sec) * 0.9
+    voice = band(src, 700, 1300) + band(src, 1500, 2300) * 0.8 + band(src, 2800, 3800) * 0.45 + low(src, 600) * 0.3
+    return voice * (0.55 + 0.45 * np.clip(shake + 0.4, 0, 1)) * np.minimum(1, t(sec) / 0.04) * np.clip((1 - p) / 0.35, 0, 1)
+def shaped(x, env): return x[:len(env)] * env[:len(x)]
+
 SOUNDS = {
     # Screens and items
     "click": lambda: sweep(0.05, 900, 600, "tri") * decay(0.05, 70),
@@ -88,6 +128,31 @@ SOUNDS = {
     # Bosses
     "bossWake": lambda: mix((0, low(sweep(1.5, 62, 88, "saw", 0.5) + sweep(1.5, 93, 131, "saw", 0.5), 750) * decay(1.5, 1.8, 0.25) * 1.3), (0, low(noise(1.4), 260) * decay(1.4, 2.4, 0.2) * 3)),
     "bossCast": lambda: mix((0, sweep(0.5, 180, 540, "tri", 1.4) * np.minimum(1, t(0.5) / 0.3) * decay(0.5, 3)), (0, sweep(0.5, 271, 812, "sine", 1.4) * np.minimum(1, t(0.5) / 0.3) * decay(0.5, 3) * 0.5)),
+    # What each boss sounds like before an attack(Tell) and when it goes off(see Boss.tellSound, Spell.castSound)
+    "golemTell": lambda: mix((0, band(noise(0.95), 140, 850) * rough(0.95, 14, 0.9) * swell(0.95, 0.75) * 3.2), (0, sweep(0.95, 48, 72) * swell(0.95, 0.75) * 0.35), (0.1, crumbs(0.7, 18, 300, 1800, 60) * 1.1)),
+    "golemFire": lambda: mix((0, sweep(0.5, 125, 42) * decay(0.5, 11)), (0, low(noise(0.4), 650) * decay(0.4, 11) * 2.8), (0.02, band(noise(0.5), 300, 1800) * rough(0.5, 30, 0.8) * decay(0.5, 9, 0.04) * 1.6), (0.05, crumbs(0.4, 12, 500, 2600, 80) * 0.5)),
+    "golemBreath": lambda: mix((0, low(noise(1.9), 900) * rough(1.9, 18, 0.65) * np.minimum(1, t(1.9) / 0.2) * np.clip((1.9 - t(1.9)) / 0.5, 0, 1) * 2.4), (0, low(noise(1.9), 140) * np.minimum(1, t(1.9) / 0.2) * np.clip((1.9 - t(1.9)) / 0.5, 0, 1) * 4), (0.1, crumbs(1.5, 40, 900, 4000, 120) * 0.5)),
+    "stormTell": lambda: mix((0, mix(*[(0.85 * u ** 0.55, band(noise(0.03), 1500, 9000) * decay(0.03, 130) * (0.3 + 0.7 * u)) for u in rng.uniform(0, 1, 42)])), (0, shaped(low(sweep(0.9, 60, 60, "saw") + sweep(0.9, 121, 121, "saw") * 0.6, 700) * rough(0.9, 25, 0.5), swell(0.9, 0.85) * 0.8))),
+    "stormFire": lambda: mix((0, band(noise(0.06), 1200, 10000) * decay(0.06, 60) * 1.6), (0.03, band(noise(0.3), 900, 7000) * rough(0.3, 60, 1) ** 2 * decay(0.3, 12) * 1.5), (0, sweep(0.25, 150, 42) * decay(0.25, 15) * 1.1)),
+    "stormGather": lambda: shaped(sum(band(noise(2.3), f, f * 1.7) * swell(2.3, p, 5) * g for f, p, g in ((160, 0.45, 1.2), (380, 0.7, 1), (800, 0.92, 0.9))) * rough(2.3, 5, 0.55), np.clip((2.3 - t(2.3)) / 0.15, 0, 1)),
+    "phoenixTell": lambda: mix((0, shaped(sum(np.sin(2 * np.pi * h * np.cumsum(1150 + 650 * np.sin(np.pi * (t(0.6) / 0.6) ** 0.7) + 35 * np.sin(2 * np.pi * 31 * t(0.6))) / RATE) / h ** 1.1 for h in (1, 2, 3)) * rough(0.6, 90, 0.6), swell(0.6, 0.3, 3.5) * 0.6)), (0, band(noise(0.6), 2000, 7000) * swell(0.6, 0.3, 3.5) * 0.9), (0.1, crumbs(0.6, 14, 3000, 9000, 130) * 0.6)),
+    "phoenixFire": lambda: mix((0, band(noise(0.32), 2200, 8000) * np.sin(np.pi * t(0.32) / 0.32) ** 2 * 1.2), (0, crumbs(0.16, 12, 2500, 9500, 130)), (0.02, ring([2650, 3890, 5230], 0.25, 20) * 0.5)),
+    "toadTell": lambda: mix((0, shaped(croak(0.8, 19, 34, ((150, 1), (330, 0.7), (780, 0.3))), swell(0.87, 0.8))), (0, low(noise(0.8), 260) * swell(0.8, 0.8) * 1.5)),
+    "toadFire": lambda: mix((0, sweep(0.16, 210, 75) * decay(0.16, 20) * 1.3), (0, low(noise(0.22), 1500) * rough(0.22, 45, 0.8) * decay(0.22, 16) * 1.8), (0.05, sweep(0.08, 240, 640) * decay(0.08, 32) * 0.7), (0.11, sweep(0.07, 310, 820) * decay(0.07, 38) * 0.5), (0.17, sweep(0.07, 260, 700) * decay(0.07, 38) * 0.4)),
+    # The Knight Lord is weight: plates knocking, boots, a blade that lands. No ringing steel, it sounds like bells
+    "lordTell": lambda: mix((0, plates(0.16, 6) * 1.6), (0.05, sweep(0.22, 105, 52) * decay(0.22, 17) * 0.7), (0.22, plates(0.2, 7) * 1.4), (0.28, sweep(0.25, 90, 45) * decay(0.25, 15) * 0.8), (0.1, band(noise(0.4), 250, 1100) * swell(0.4, 0.5) * 0.9)),
+    "lordStep": lambda: mix((0, sweep(0.18, 110, 46) * decay(0.18, 22) * 0.7), (0, band(noise(0.1), 150, 900) * decay(0.1, 34) * 1.8), (0.02, plates(0.09, 5) * 1.1)),
+    "lordSwing": lambda: band(noise(0.34), 110, 900) * np.sin(np.pi * (t(0.34) / 0.34) ** 1.5) ** 2,
+    "lordHit": lambda: mix((0, sweep(0.55, 135, 34) * decay(0.55, 10) * 0.8), (0, band(noise(0.09), 300, 4500) * decay(0.09, 40) * 2.6), (0, band(noise(0.35), 150, 1000) * decay(0.35, 14) * 2.6), (0.01, plates(0.1, 5) * 1.2), (0.05, crumbs(0.45, 24, 350, 2800, 65) * 1.6)),
+    "lordFire": lambda: mix((0, band(noise(0.45), 120, 1000) * np.sin(np.pi * (t(0.45) / 0.45) ** 0.5) ** 2 * 1.7), (0.03, sweep(0.4, 140, 40) * decay(0.4, 11) * 1.2), (0.03, low(noise(0.25), 700) * decay(0.25, 17) * 1.8)),
+    # The Unicorn is a horse first
+    "unicornSnort": lambda: mix((0, snort(0.55, 27, 15))),
+    "unicornWhinny": lambda: mix((0, whinny(1.05)), (0.95, snort(0.3, 24, 17) * 0.35)),
+    "unicornScrape": lambda: mix(*[(at, band(noise(0.2), 250, 2600) * rough(0.2, 80, 0.9) * swell(0.2, 0.35) * 1.2) for at in (0, 0.28)], *[(at, crumbs(0.16, 9, 300, 1800, 80) * 0.7) for at in (0.05, 0.33)], (0, hoof(1) * 0.5), (0.28, hoof(1) * 0.5)),
+    "unicornHoof": lambda: hoof(1),
+    "unicornGallop": lambda: mix((0, hoof(1.1) * 0.7), (0.09, hoof(1) * 0.8), (0.18, hoof(0.85) * 1.1)),
+    "unicornStomp": lambda: mix((0, hoof(0.7) * 1.2), (0.045, hoof(0.62) * 1.2), (0, sweep(0.45, 120, 36) * decay(0.45, 11) * 0.5), (0, band(noise(0.3), 150, 1400) * decay(0.3, 15) * 2.2), (0.05, crumbs(0.35, 16, 300, 2000, 70) * 1.3)),
+    "unicornFire": lambda: mix((0, band(noise(1), 350, 3200) * rough(1, 40, 0.5) * np.minimum(1, t(1) / 0.05) * np.clip((1 - t(1)) / 0.4, 0, 1)), (0, low(noise(1), 220) * decay(1, 3.5, 0.02) * 2.5), (0, sweep(0.3, 170, 55) * decay(0.3, 13))),
     "bossHurt": lambda: mix((0, sweep(0.16, 130, 72, "saw") * decay(0.16, 18)), (0, low(noise(0.12), 800) * decay(0.12, 30) * 1.4)),
     "bossDie": lambda: mix((0, low(sweep(1.8, 150, 32, "saw"), 900) * decay(1.8, 1.9)), (0, low(noise(1.6), 330) * decay(1.6, 2.4) * 3), (0.5, chime([392, 523, 784], 1.5, 2.6) * 0.7)),
     "gate": lambda: mix((0, low(noise(0.75), 420) * (0.6 + 0.4 * np.sin(2 * np.pi * 17 * t(0.75))) * decay(0.75, 1.6, 0.05) * 2.4), (0.68, sweep(0.3, 105, 48) * decay(0.3, 13) * 1.4)),

@@ -26,6 +26,7 @@ local StormElemental = Boss:new()
 registerEntity("StormElemental", StormElemental)
 StormElemental.entityName = "StormElemental"
 StormElemental.displayName = "Storm Elemental"
+StormElemental.tellSound = "stormTell"
 StormElemental.xpReward = STORM_XP
 StormElemental.lootChoice = {"StormCore", "FulguriteRod", "LargeFulguriteRod", "StormMote"}     -- See Boss:dropLoot
 StormElemental.guides = {"Lightning", "Pierce", "Rebound", "Repeat", "OnHit"}     -- See Boss:giveGuides
@@ -85,6 +86,7 @@ function StormElemental:new(x, y)
     storm.movement = Movement(STORM_SPEED, 0)
     storm.contactDamage = STORM_TOUCH
     storm.shot = Spell:new("Bullet", {"Lightning", "Speed", "Damage", false, false, false})
+    storm.shot.castSound = "stormFire"
     storm:setup(BODY_W, BODY_H, 2)
     storm.body:setGravityScale(0)
     storm.fixture:setMask(BLOCKS_CATEGORY, ITEM_CATEGORY)       -- Wind, blocks dont hold it
@@ -179,7 +181,7 @@ function StormElemental:nextAttack(foe)
         self.spotX, self.spotY = px + (x < px and -1 or 1) * CLAP_BESIDE, py - TILE_SIZE * 1.4
         self.state, self.clock, self.gust = "gather", STORM_CLAP_TELL, 0
         self.contactDamage = 0      -- The wind pulls players into it, that isnt their fault
-        Sound.at("bossCast", x, py, {reach = 1.5, pitch = 0.6})
+        Sound.at("stormGather", x, py, {reach = 1.5})
     else
         self.dashes = self:isLow() and 2 or 1
         self:aimDash(foe, AIM_TIME)

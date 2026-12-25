@@ -216,7 +216,8 @@ function SpellSync.hostStep(dt)
                     local entry = spellEntry(cast.spell)
                     local key = entry.id .. ":" .. entry.version
                     table.insert(casts, {id = entry.id, version = entry.version, data = not sent[key] and entry.data or nil,
-                        x = cast.x, y = cast.y, dirX = cast.dirX, dirY = cast.dirY, built = cast.built, who = cast.who})
+                        x = cast.x, y = cast.y, dirX = cast.dirX, dirY = cast.dirY, built = cast.built, who = cast.who,
+                        sound = cast.spell.castSound})
                     sent[key] = true
                 end
             end
@@ -318,6 +319,8 @@ function SpellSync.applyCasts(message)
                 end
             end
             if known ~= nil then
+                -- Not in the spell's data. Only a plain name, it becomes a file path
+                known.spell.castSound = type(cast.sound) == "string" and cast.sound:match("^%w+$") or nil
                 spells:addCircle(known.spell, x, y, dirX, dirY, cast.built == true)
             end
             local caster = casterOf(cast.who)

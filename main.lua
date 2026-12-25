@@ -130,6 +130,13 @@ function love.load(args)
         end
         return
     end
+    if TUNE_LEAP then
+        local ok, problem = require("tools.leapTune").start()      -- Trying the Knight Lord's leap(see tools/leapTune)
+        if not ok then
+            print(problem)
+        end
+        return
+    end
     if HELPER_TEST then
         require("tools.helperTest").start()     -- A small base with a bound helper(see tools/helperTest)
         return

@@ -18,7 +18,10 @@ local LEVELS = {
     click = 0.35, pickup = 0.4, place = 0.6, open = 0.5, craft = 0.7, jump = 0.25,
     hit = 0.45, hitFire = 0.55, hitFrost = 0.55, hitPoison = 0.5, hitLightning = 0.5, zap = 0.5, steam = 0.6,
     castBullet = 0.4, castLaser = 0.5, castArea = 0.6, enemyHurt = 0.45, slimeHurt = 0.45, boneHurt = 0.45,
-    slimeHop = 0.25, bow = 0.5, rain = 0.35, laser = 0.3, breakDirt = 0.7, breakWood = 0.7,
+    golemTell = 0.9, golemFire = 0.8, golemBreath = 0.8, stormTell = 0.6, stormFire = 0.6, stormGather = 0.7, phoenixTell = 0.5,
+    phoenixFire = 0.5, toadTell = 0.8, toadFire = 0.7, lordTell = 0.7, lordStep = 0.5, lordSwing = 0.7, lordHit = 1,
+    lordFire = 0.9, unicornSnort = 0.7, unicornWhinny = 0.7, unicornScrape = 0.75, unicornHoof = 0.25, unicornGallop = 0.6, unicornFire = 0.6,
+    unicornStomp = 1, slimeHop = 0.25, bow = 0.5, rain = 0.35, laser = 0.3, breakDirt = 0.7, breakWood = 0.7,
 }
 local FULL, SILENT = 6, 30      -- Tiles from the player it is heard at full loudness, and where it is gone
 local VOICES = 4                -- Copies of one sound that can play at once

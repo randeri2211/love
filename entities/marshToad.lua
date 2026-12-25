@@ -21,6 +21,7 @@ local MarshToad = Boss:new()
 registerEntity("MarshToad", MarshToad)
 MarshToad.entityName = "MarshToad"
 MarshToad.displayName = "Marsh Toad"
+MarshToad.tellSound = "toadTell"
 MarshToad.xpReward = TOAD_XP
 MarshToad.lootChoice = {"VenomCore", "ToadboneRod", "LargeToadboneRod", "VenomMote"}     -- See Boss:dropLoot
 MarshToad.guides = {"Poison", "Trap", "Weaken", "Focus"}     -- See Boss:giveGuides
@@ -72,6 +73,7 @@ function MarshToad:new(x, y)
     toad.movement = Movement(BASE_MOVE_SPEED, 0)
     toad.contactDamage = TOAD_TOUCH
     toad.glob = Spell:new("Bullet", {"Poison", "Gravity", "Speed", false, false, false})
+    toad.glob.castSound = "toadFire"
     toad:setup(BODY_W, BODY_H, 4)
     toad.path = nil             -- Its leap: {x1, y1, x2, y2}, the middle of its body at the start and the end
     toad.aimX, toad.aimY = nil, nil         -- The way its tongue goes

@@ -99,6 +99,16 @@ BossFight.SETUPS = {
     },
 }
 
+-- What arcanite opens can be fought in any order, so these two are met with the storm's gear, in lairs of their own
+for i, boss in ipairs({"IcePhoenix", "MarshToad"}) do
+    local setup = {}
+    for key, value in pairs(BossFight.SETUPS.StormElemental) do
+        setup[key] = value
+    end
+    setup.site, setup.summon = nil, nil
+    BossFight.SETUPS[boss] = setup
+end
+
 
 local function lairOf(boss)
     for i, def in ipairs(STRUCTURE_REGISTRY) do
@@ -216,6 +226,24 @@ local function begin(setup, summon, x, floor)
     manageHitbox()
     game_state = IN_WORLD_STATE
     return true
+end
+
+
+function BossFight.flatWorld()
+    -- A new world with the player on even, open ground and nothing else(see tools/leapTune)
+    for try = 1, 40 do
+        initVars()
+        local tx, row = flatSpot()
+        if tx ~= nil then
+            currentWorld = nil      -- Never saved
+            local player = Players.localPlayer
+            player.body:setPosition((tx + 0.5) * TILE_SIZE, row * TILE_SIZE - player.height / 2 - 1)
+            manageHitbox()
+            game_state = IN_WORLD_STATE
+            return true
+        end
+    end
+    return false, "No world with even ground"
 end
 
 

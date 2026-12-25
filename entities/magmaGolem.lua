@@ -25,6 +25,7 @@ local MagmaGolem = Boss:new()
 registerEntity("MagmaGolem", MagmaGolem)
 MagmaGolem.entityName = "MagmaGolem"
 MagmaGolem.displayName = "Magma Golem"
+MagmaGolem.tellSound = "golemTell"
 MagmaGolem.loot = {}
 MagmaGolem.lootChoice = {"MagmaticCore", "ObsidianRod", "LargeObsidianRod", "EmberMote"}     -- See Boss:dropLoot
 MagmaGolem.guides = {"Fire", "Area", "Gravity", "Repel"}     -- See Boss:giveGuides
@@ -89,6 +90,7 @@ function MagmaGolem:new(x, y)
     golem.rock = spell("Bullet", {"Fire", "Gravity", "Speed", {"OnHit", spell("Area", {"Fire", "Weaken"})}})
     golem.fountain = spell("Bullet", {"Fire", "Gravity"})
     golem.wave.hits, golem.rock.hits, golem.fountain.hits = GOLEM_WAVE_DAMAGE, GOLEM_THROW_DAMAGE, GOLEM_VENT_DAMAGE
+    golem.wave.castSound, golem.rock.castSound, golem.fountain.castSound = "golemFire", "golemFire", "golemFire"
     golem.wave.lookKind, golem.rock.lookKind, golem.fountain.lookKind = "wave", "rock", "rock"        -- See SpellLook.projectile
     golem.falling = {}      -- Rocks on their way down: x, and left the seconds until they land
     golem:setup(BODY_W, BODY_H, 6)
@@ -260,10 +262,10 @@ function MagmaGolem:nextAttack(foe)
     elseif attack == "breath" then
         self.side = px > x and 1 or -1      -- It doesnt turn until it is out of breath
         self.state, self.clock = "inhale", GOLEM_BREATH_TELL
-        Sound.at("bossCast", x, self:floorY(), {reach = 1.5, pitch = 0.7})
+        Sound.at(self.tellSound, x, self:floorY(), {reach = 1.5, pitch = 0.85})
     elseif attack == "pound" then
         self.state, self.clock = "pound", POUND_TIME
-        Sound.at("bossCast", x, self:floorY(), {reach = 1.5, pitch = 0.85})
+        Sound.at(self.tellSound, x, self:floorY(), {reach = 1.5})
     elseif attack == "throw" then
         self:startCast(self.rock, "throw")
     else
@@ -381,7 +383,7 @@ function MagmaGolem:update(dt)
         end
     elseif state == "inhale" and self.clock <= 0 then
         self.state, self.clock = "breath", BREATH_TIME
-        Sound.at("castLaser", x, self:floorY(), {reach = 1.5, pitch = 0.6})
+        Sound.at("golemBreath", x, self:floorY(), {reach = 1.5})
     elseif state == "breath" then
         self:breatheOn()
         if self.clock <= 0 then

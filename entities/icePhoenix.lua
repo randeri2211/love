@@ -18,6 +18,7 @@ local IcePhoenix = Boss:new()
 registerEntity("IcePhoenix", IcePhoenix)
 IcePhoenix.entityName = "IcePhoenix"
 IcePhoenix.displayName = "Ice Phoenix"
+IcePhoenix.tellSound = "phoenixTell"
 IcePhoenix.xpReward = PHOENIX_XP
 IcePhoenix.lootChoice = {"FrozenCore", "PhoenixFeatherRod", "LargePhoenixFeatherRod", "RimeMote"}     -- See Boss:dropLoot
 IcePhoenix.guides = {"Frost", "Decelerate", "Split", "Self", "OnExpire"}     -- See Boss:giveGuides
@@ -63,6 +64,7 @@ function IcePhoenix:new(x, y)
     phoenix.movement = Movement(PHOENIX_SPEED, 0)
     phoenix.contactDamage = PHOENIX_TOUCH
     phoenix.shard = Spell:new("Bullet", {"Frost", "Speed", "Damage", false, false, false})
+    phoenix.shard.castSound = "phoenixFire"
     phoenix:setup(BODY_W, BODY_H, 2)
     phoenix.body:setGravityScale(0)
     phoenix.fixture:setMask(BLOCKS_CATEGORY, ITEM_CATEGORY)     -- Its hall holds it by the arena(see clampSpot)

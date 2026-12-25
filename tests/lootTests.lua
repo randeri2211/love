@@ -1902,6 +1902,12 @@ function Tests.castle()
     player.body:setLinearVelocity(0, 0)
     player.contactImmunity, player.hpBar.currentHP = 0, player.hpBar.maxHP
     for step = 1, 400 do spells:update(1 / 60) end      -- The last wall is gone
+    for step = 1, 60 do         -- The fight can end in the middle of a leap, his wall comes up from where he stands
+        manageHitbox()
+        p_world:update(1 / 60)
+    end
+    lord.body:setPosition(lord.altarX + 8 * TILE_SIZE, lord.body:getY())
+    player.body:setPosition(lord.altarX + TILE_SIZE, lord.body:getY())
     lord:turnTo(player)
     lord:raiseWall(player)
     local wallBlock = map:solidAt(lord.altarX + (1 - LORD_WALL_GAP) * TILE_SIZE, lord:floorY() - TILE_SIZE / 2)
@@ -1932,6 +1938,8 @@ function Tests.castle()
     check("not past its tip or over it", not cutAt(x2 - player.width, y2) and not cutAt(x2, y2 - player.height))
     -- His leap comes down where his player was, and hits only who is still there
     local floor = lord:floorY()
+    local downAt = nil      -- His sword's angle just before he lands
+    local movedOn, lasted = 0, 0        -- The last step he moved forward in, and the one he landed in
     local function leapAt(away)
         lord.body:setPosition(lord.altarX + 6 * TILE_SIZE, floor - lord.height / 2)
         lord.body:setLinearVelocity(0, 0)
@@ -1946,8 +1954,14 @@ function Tests.castle()
             end
             manageHitbox()
             p_world:update(1 / 60)
+            local angle = lord:swordAngle()
             lord:update(1 / 60)
-            if lord.state ~= "leap" then break end
+            movedOn = lord.state ~= "leap" and movedOn or math.abs(lord.body:getLinearVelocity()) > 1 and i or movedOn
+            lasted = i
+            if lord.state ~= "leap" then
+                downAt = angle
+                break
+            end
         end
         return player.hpBar.currentHP < player.hpBar.maxHP
     end
@@ -1956,6 +1970,8 @@ function Tests.castle()
         (floor - lord:floorY()) / TILE_SIZE)
     for step = 1, 60 * (LORD_WALL_TIME + 1) do spells:update(1 / 60) end        -- That was his last one
     check("his leap hits who stays", leapAt(false))
+    check("he moves forward until he lands", lasted - movedOn <= 4, lasted - movedOn .. " steps")
+    check("his sword is all the way down before he lands", downAt ~= nil and math.abs(downAt - 2.1) < 0.01, downAt)
     -- His back bends through it, and wherever he is placed again(see Smoothing) his sword stays in his hands
     local Humanoid = require "animations.humanoid"
     local bent = lord.bend.lean
@@ -4506,7 +4522,8 @@ function Tests.sounds()
     local function need(name) if Sound.path(name) == nil then table.insert(missing, name) end end
     for _, name in ipairs({"click", "open", "pickup", "craft", "levelUp", "learn", "place", "castBullet", "castLaser", "castArea",
         "castSelf", "castBlock", "castTrap", "laser", "hit", "hitFire", "hitFrost", "hitPoison", "hitLightning", "slam", "zap",
-        "thunder", "steam", "jump", "block", "slimeHop", "bow", "swing", "bossWake", "bossCast", "gate", "rain"}) do need(name) end
+        "thunder", "steam", "jump", "block", "slimeHop", "bow", "swing", "bossWake", "bossCast", "gate", "rain",
+        "golemBreath", "stormGather", "lordStep", "lordSwing", "lordHit", "unicornWhinny", "unicornScrape", "unicornHoof", "unicornGallop"}) do need(name) end
     for name, class in pairs(BLOCK_REGISTRY) do need("break" .. tostring(class.sound)) end
     for name, class in pairs(ENTITY_REGISTRY) do
         if class.voice ~= nil then need(class.voice .. "Hurt") need(class.voice .. "Die") end
@@ -4514,6 +4531,58 @@ function Tests.sounds()
     check("every sound has a file", #missing == 0, table.concat(missing, ", "))
     check("an unknown sound has none", Sound.path("nothingLikeIt") == nil)
     check("wood sounds like wood", BLOCK_REGISTRY.OakLog.sound == "Wood" and BLOCK_REGISTRY.Dirt.sound == "Dirt" and BLOCK_REGISTRY.CopperOre.sound == "Stone")
+
+    -- Every boss has its own sound before an attack and for what it fires, on a joined computer too
+    local Spell = require "magic.spell"
+    local Boss = require "entities.boss"
+    local near, heard = Sound.near, {}
+    local tells = {}
+    for name, class in pairs(ENTITY_REGISTRY) do
+        if class.boss then
+            local boss = class:new(x, y)
+            check(name .. " has a tell of its own", boss.tellSound ~= Boss.tellSound and tells[boss.tellSound] == nil and Sound.path(boss.tellSound) ~= nil, boss.tellSound)
+            tells[boss.tellSound] = true
+            local fires = 0
+            for key, value in pairs(boss) do
+                if type(value) == "table" and value.castSound ~= nil then
+                    fires = fires + 1
+                    check(name .. " " .. key .. " has a file", Sound.path(value.castSound) ~= nil, value.castSound)
+                    Sound.near = function(sound) table.insert(heard, sound) end
+                    spells:addCircle(value, x, y, 1, 0)
+                    Sound.near = near
+                    check(name .. " " .. key .. " sounds like it", heard[#heard] == value.castSound, heard[#heard])
+                end
+            end
+            check(name .. " fires with a sound of its own", fires > 0)
+            boss:destroy()
+        end
+    end
+    -- Steps keep their time however long the frames are, and start at once after standing still
+    local walker, steps, at = ENTITY_REGISTRY.KnightLord:new(x, y), 0, Sound.at
+    Sound.at = function(name) steps = steps + (name == "lordStep" and 1 or 0) end
+    local clock = spells.time
+    for i = 1, 60 do
+        spells.time = clock + i / 60
+        walker:footsteps(1 / 60, "lordStep", 0.45)
+    end
+    check("a step at once, then one every 0.45 seconds", steps == 3, steps)
+    spells.time = spells.time + 5
+    walker:footsteps(1 / 60, "lordStep", 0.45)
+    check("and at once after standing still", steps == 4, steps)
+    Sound.at, spells.time = at, clock
+    walker:destroy()
+    local sent = require("libraries.binser.binser").serialize(Spell:new("Bullet", {"Fire"}):toData())
+    local function told2(sound)
+        heard = {}
+        Sound.near = function(name) table.insert(heard, name) end
+        SpellSync.applyCasts({casts = {{id = 987654, version = 1, data = sent, x = x, y = y, dirX = 1, dirY = 0, sound = sound}}})
+        Sound.near = near
+        return heard[1]
+    end
+    check("a joined player hears the boss's own sound", told2("golemFire") == "golemFire", heard[1])
+    check("a player's spell keeps its form's", told2(nil) == "castBullet", heard[1])
+    check("never a path", told2("../secret") == "castBullet", heard[1])
+    SpellSync.reset()
 
     -- What the others are told
     local told, kept = {}, Sound.onPlay

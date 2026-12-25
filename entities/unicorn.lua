@@ -3,6 +3,7 @@ local Entity = require "entities.entity"
 local Movement = require "components.movement"
 local Spell = require "magic.spell"
 local SpellLook = require "magic.spellLook"
+local Sound = require "world_utils.sound"
 
 -- The Unicorn, the first boss(see docs/game-design: Bosses): a ley beast summoned at the altar of its lair(see
 -- structures/unicornLair and blocks/summoningAltar). It holds the Laser rune and fights with three attacks, each with a
@@ -19,6 +20,7 @@ local Unicorn = Boss:new()
 registerEntity("Unicorn", Unicorn)
 Unicorn.entityName = "Unicorn"
 Unicorn.displayName = "Unicorn"
+Unicorn.tellSound = "unicornSnort"
 Unicorn.loot = {}
 Unicorn.lootChoice = {"RadiantCore", "UnicornHornRod", "LargeUnicornHornRod", "RadiantMote"}     -- See Boss:dropLoot
 Unicorn.guides = {"Laser", "Speed", "Size", "Light", "Recoil", "Grow", "Harvest"}     -- See Boss:giveGuides
@@ -39,6 +41,7 @@ local sheet, quad = nil, nil
 
 local BODY_W, BODY_H = TILE_SIZE * 2.4, TILE_SIZE * 1.9
 local WALK_FRAME_TIME = 0.18
+local GALLOP_TIME = 0.4            -- One stride of a charge, three beats and a pause
 local SCRAPE_TIME = 0.28            -- One scrape of the hoof, it scrapes twice
 local STUN_TIME = 0.8               -- Dazed after a charge hits a wall
 local REAR_TIME = 0.75              -- Up on its hind legs before the stomp lands
@@ -73,6 +76,8 @@ function Unicorn:new(x, y)
     unicorn.contactDamage = UNICORN_TOUCH
     unicorn.beam = beamSpell()
     unicorn.wave = waveSpell()
+    unicorn.wave.tellSound = "unicornWhinny"       -- Rearing up
+    unicorn.beam.castSound, unicorn.wave.castSound = "unicornFire", "unicornStomp"
     unicorn.wave.lookKind = "wave"      -- See SpellLook.projectile
     unicorn.beam.prism, unicorn.wave.prism = true, true
     unicorn:setup(BODY_W, BODY_H)
@@ -137,6 +142,7 @@ function Unicorn:nextAttack()
     local attack = self:pickAttack(options)
     if attack == "charge" then
         self.state, self.clock = "scrape", SCRAPE_TIME * 2
+        Sound.at("unicornScrape", x, self:floorY(), {reach = 1.5, pitch = 1.25})
     elseif attack == "beam" then
         self:startCast(self.beam, "beam")
     else
@@ -240,12 +246,14 @@ function Unicorn:update(dt)
         -- Horn first until a wall stops it(or it ran its whole time)
         local speed = UNICORN_CHARGE_SPEED * self.chargeSide
         self.body:setLinearVelocity(self:runSpeed(speed), vy)
+        self:footsteps(dt, "unicornGallop", GALLOP_TIME, {reach = 1.5})
         self:runThrough(UNICORN_CHARGE_DAMAGE, CONTACT_KNOCKBACK * 1.6)
         local frontX = x + self.chargeSide * (BODY_W / 2 + 4)
         local blocked = map:solidAt(frontX, y) or map:solidAt(frontX, y + BODY_H * 0.35) or not self:inArena(frontX)
         self.chargeStall = math.abs(vx) < UNICORN_CHARGE_SPEED * 0.3 and self.chargeStall + dt or 0
         if blocked or self.chargeStall > 0.15 then
             self.state, self.clock = "stunned", STUN_TIME
+            Sound.at("slam", frontX, y, {reach = 1.5})
             self.body:setLinearVelocity(-self.chargeSide * TILE_SIZE * 3, -TILE_SIZE * 4)    -- Bounces off the wall
         elseif self.clock <= 0 then
             self:rest(REST_TIME[1])
@@ -278,6 +286,7 @@ function Unicorn:update(dt)
     end
     if self.walking then
         self.walkClock = self.walkClock + dt
+        self:footsteps(dt, "unicornHoof", WALK_FRAME_TIME * 2)
     end
     self:passThrough()
 end

@@ -30,6 +30,7 @@ local KnightLord = Boss:new()
 registerEntity("KnightLord", KnightLord)
 KnightLord.entityName = "KnightLord"
 KnightLord.displayName = "Knight Lord"
+KnightLord.tellSound = "lordTell"
 KnightLord.xpReward = LORD_XP
 KnightLord.lootChoice = {"OathCore", "LancewoodRod", "LargeLancewoodRod", "BannerMote"}     -- See Boss:dropLoot
 KnightLord.guides = {"Block"}       -- See Boss:giveGuides
@@ -49,7 +50,9 @@ local SWING_TIME = 0.16
 local CROUCH_TIME = 0.45            -- Before a leap
 local LEAP_RISE = math.sqrt(2 * LORD_LEAP_HEIGHT / GRAVITY)     -- Seconds up, and as long down again
 local LEAP_SPARE = 0.5              -- Left on the clock when he lands
-local LEAP_SWING = 0.3              -- His sword comes down in this from the top of the leap
+-- Seconds from the top of a leap until his sword starts down, and what it takes. Try others with --tune-leap(see
+-- tools/leapTune)
+KnightLord.leapHang, KnightLord.leapSwing = 0.35, 0.2
 -- His whole body through a leap(see Humanoid.bend): down over his legs, thrown back on the way up with his legs behind
 -- him, then folded over the sword as it comes down, and low over it where it is stuck
 local STAND = {lean = 0, front = 0, back = 0, ground = 1}
@@ -97,6 +100,7 @@ function KnightLord:new(x, y)
     lord.contactDamage = LORD_TOUCH
     lord.wallSpell = Spell:new("Block", {false, false, false, false, false, false})
     lord.bolt = Spell:new("Bullet", {"Size", "Damage", "Damage", "Damage", "Speed", "Speed"})
+    lord.bolt.castSound = "lordFire"
     lord.bolt.lookKind, lord.bolt.lookColor = "crescent", LORD_LIGHT        -- See SpellLook.projectile
     lord:setup(PLAYER_WIDTH * LORD_SIZE, PLAYER_HEIGHT * LORD_SIZE, 4)
     lord.walkTime = 0
@@ -150,7 +154,7 @@ function KnightLord:nextAttack(foe)
     elseif attack == "fires" then
         self.spot = foe.body:getWorldCenter()
         self.state, self.clock = "fires", FIRE_TELL[1]
-        Sound.at("bossCast", self.body:getX(), self.body:getY(), {reach = 1.5})
+        Sound.at(self.tellSound, self.body:getX(), self.body:getY(), {reach = 1.5})
     elseif attack == "wall" then
         self:startCast(self.wallSpell, "wall")
     else
@@ -176,11 +180,11 @@ function KnightLord:leap()
     end
     local rise = math.sqrt(2 * GRAVITY * LORD_LEAP_HEIGHT)
     self.leapFloor = self:floorY()
-    self.leapSpeed = (self.spot - x) / (2 * LEAP_RISE * 0.8)       -- Over the spot a little early, he drops on it
+    self.leapSpeed = (self.spot - x) / (2 * LEAP_RISE)     -- Forward the whole way, down on the spot
     self.leapTime, self.blocked = 2 * LEAP_RISE + LEAP_SPARE, false
     self.state, self.clock = "leap", self.leapTime       -- It ends when he lands(see update)
     self.body:setLinearVelocity(self.leapSpeed, -rise)
-    Sound.at("swing", x, self.body:getY(), {pitch = 0.6})
+    Sound.at("lordSwing", x, self.body:getY(), {pitch = 0.8})
 end
 
 
@@ -188,7 +192,7 @@ function KnightLord:land()
     -- Everyone near the floor around him
     local x = self.body:getWorldCenter()
     local floor = self:floorY()
-    Sound.at("slam", x, floor, {reach = 1.5})
+    Sound.at("lordHit", x, floor, {reach = 1.8, pitch = 0.85})
     SpellLook.impact({}, LORD_LIGHT, x, floor - 8, LORD_LEAP_RANGE)
     for i, player in ipairs(Players.alive()) do
         local px, py = player.body:getWorldCenter()
@@ -254,6 +258,7 @@ end
 function KnightLord:cleave()
     -- Everyone in front of him within the sword's reach
     local x, y = self.body:getWorldCenter()
+    Sound.at("lordHit", x + self.side * LORD_CLEAVE_RANGE * 0.75, self:floorY(), {reach = 1.5})
     SpellLook.impact({}, LORD_LIGHT, x + self.side * LORD_CLEAVE_RANGE * 0.75, self:floorY() - 8, TILE_SIZE * 1.4)
     for i, player in ipairs(Players.alive()) do
         local px, py = player.body:getWorldCenter()
@@ -397,7 +402,7 @@ function KnightLord:update(dt)
     elseif self.state == "raise" or self.state == "again" then
         if self.clock <= 0 then
             self.state, self.clock = "swing", SWING_TIME
-            Sound.at("swing", self.body:getX(), self.body:getY(), {pitch = 0.75})
+            Sound.at("lordSwing", self.body:getX(), self.body:getY())
         end
     elseif self.state == "swing" then
         if self.clock <= 0 then
@@ -477,6 +482,7 @@ function KnightLord:update(dt)
             self:stopAttacks()
             SpellLook.impact({}, LORD_LIGHT, front, y, TILE_SIZE * 1.6)
             self.state, self.clock = "daze", DAZE_TIME
+            Sound.at("lordHit", x, y, {reach = 1.5})
         end
     elseif self.state == "bolt" then
         if self.clock <= 0 then
@@ -502,6 +508,9 @@ function KnightLord:update(dt)
     local _, vy = self.body:getLinearVelocity()
     self.body:setLinearVelocity(vx, vy)
     self:passThrough()
+    if self.walking then
+        self:footsteps(dt, "lordStep", self.state == "rush" and 0.2 or 0.45, {volume = self.state == "rush" and 1.6 or 1})
+    end
     self:updateAnimation(dt, self.walking)
 end
 
@@ -532,9 +541,9 @@ function KnightLord:swordAngle()
     elseif self.state == "crouch" then
         return -0.4
     elseif self.state == "leap" then
-        -- Up on the way up, down as soon as he falls
-        local falling = LEAP_SPARE + LEAP_RISE - self.clock
-        return SWING_FROM + SWING_TURN * math.max(0, math.min(1, falling / LEAP_SWING))
+        -- Up on the way up, and down late in the fall, just before he lands
+        local falling = LEAP_SPARE + LEAP_RISE - self.leapHang - self.clock
+        return SWING_FROM + SWING_TURN * math.max(0, math.min(1, falling / self.leapSwing))
     elseif self.state == "land" then
         return SWING_FROM + SWING_TURN
     elseif self:burning() then
@@ -605,7 +614,7 @@ function KnightLord:bodyPose()
     if self.state == "crouch" then
         return COIL
     elseif self.state == "leap" then
-        return self.clock > LEAP_SPARE + LEAP_RISE and ARCH or FOLD
+        return self.clock > LEAP_SPARE + LEAP_RISE - self.leapHang and ARCH or FOLD
     elseif self.state == "land" and self.clock > GET_UP then
         return STUCK
     end

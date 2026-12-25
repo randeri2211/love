@@ -28,6 +28,7 @@ LOOT_GRAPH = false
 WIKI = false                    -- --wiki writes the wiki's data and pictures and quits(see tools/wiki/dump.lua)
 RUN_TESTS = false               -- --test runs tests/lootTests and quits
 BALANCE_REPORT = false          -- --balance prints tests/balanceReport and quits
+TUNE_LEAP = false               -- --tune-leap changes the timing of the Knight Lord's sword live(see tools/leapTune)
 BOSS_FIGHT = nil                -- --boss <name> starts at that boss's lair, geared for it(see tools/bossFight)
 HELPER_TEST = false             -- --helper starts in a small base with a bound helper(see tools/helperTest)
 -- Multiplayer without the menu(see network/net.lua): --host <world> plays that world and listens for players,
@@ -47,6 +48,7 @@ for i, a in ipairs(arg or {}) do
     RUN_TESTS = RUN_TESTS or a == "--test"
     BALANCE_REPORT = BALANCE_REPORT or a == "--balance"
     HELPER_TEST = HELPER_TEST or a == "--helper"
+    TUNE_LEAP = TUNE_LEAP or a == "--tune-leap"
     local value = (arg or {})[i + 1]
     if a == "--boss" then
         BOSS_FIGHT = value or ""
@@ -86,6 +88,7 @@ if RELEASE then
     BALANCE_REPORT = false
     BOSS_FIGHT = nil
     HELPER_TEST = false
+    TUNE_LEAP = false
 end
 if not TESTING then
     DEBUG_GLYPH_WALL_KEY = nil

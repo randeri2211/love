@@ -970,6 +970,7 @@ knowledge.
     them first, and a third under half health. Get away from him.
   - **Leap** (at a player further away): he comes down where they were when he jumped, 70 damage 2.5 tiles to each side. The floor
     glows there. Run out from under him, his sword stays stuck for 0.9 seconds.
+    The sword comes down `leapHang` seconds after the top, in `leapSwing`: `--tune-leap` changes both live(tools/leapTune).
   - **Oath fires:** his sword goes into the floor, and fires (50 damage) come up through the hall 4 tiles apart, one of them under
     his player, then a second row in the gaps. Too high to jump: step 2 tiles, twice.
   - **Wall:** a cast circle, a wall of 4 mana blocks (25 hp each) comes up behind his player, then by turns:
@@ -1187,6 +1188,11 @@ Development: key N or the Stream Deck's `weather` command changes it. The host's
 - Heard for: casts by form, impacts by element, digging and breaking by material(a block's `sound`), creatures and
   players hurt and killed(their `voice`), jumps, arrows, blocked hits, bosses waking and casting, gates, thunder, rain,
   pickups, crafting, placing, levels, learned glyphs, opening a chest or station, menu clicks.
+- Every boss has its own sounds: one before an attack(`Boss.tellSound`) and one for what it fires(`castSound` on the spell,
+  sent along with the cast): grinding rock, a lava boom and roaring breath for the golem, crackling and gathering wind
+  for the storm, a cry and flying ice for the phoenix, a croak and a wet spit for the toad, armor, boots
+  and a sword that lands for the Knight Lord, a horse(snort, whinny, dull hooves, a stride at a time in
+  a charge) for the Unicorn. `Boss:footsteps` plays steps.
 - Loud within 6 tiles, gone at 30, from the side it happens on. Rain fades with depth, snow is silent.
 - Multiplayer: `Sound.at` on the host reaches every player near it, `Sound.to` only one. What each computer already
   shows by itself(impacts, circles, bolts) plays there with `Sound.near`, so nothing is heard twice.
