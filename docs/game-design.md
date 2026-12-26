@@ -468,7 +468,7 @@ Some set items and trinkets are boss drops. Which ones and why is decided once b
 | 5 | **Storage and home:** chests, spawn point or bed, the respawn timer | Basic sandbox loop (death itself is decided, see below). **Done:** chests (see Storage below) and the respawn timer. Still to come: a bed or spawn point |
 | 6 | **Spawner and enemy roster:** biome and depth buckets, night spawns, enemies that cast runes | Materials and bosses depend on enemy variety. **Done:** spawner(off screen, biome lists, cap, calmer days, temporary spawns), Scorched, Frostbitten and Rotting zombies. Still to come: day animals for hides, enemies that cast runes |
 | 7 | **Consumables:** potions from an alchemy station | Mana economy, and a second use for plants |
-| 8 | **Sound and onboarding** | Sound effects and music are in. Drawing runes is a skill, so it needs teaching |
+| 8 | **Sound and onboarding** | Sound effects, music and the first steps are in, with a walkthrough of the first drawn spell |
 
 ### Damage types (Done): element runes
 Elements are **modifier runes**, by the rule in `rune-marks.md`: a new behavior that makes sense on 2+ forms is a modifier rune.
@@ -831,8 +831,19 @@ Gaps found, and what was decided:
 | 3 | Enemies drop nothing | Slimes: **slime gel** (torches, early ink) and rarely a **slime core**. Skeletons: **bones**. Zombies: **rotten flesh** (healing potions, see Alchemy) |
 | 4 | The starting spellbook has spells using runes a new player doesnt know | **Done:** a flag (`TESTING_SPELLBOOK`): the full testing book while on, Bullet + Dig and Bullet + Damage when off |
 | 5 | No bed or spawn point, death has no weight | Open |
-| 6 | No guidance for the first steps | Open |
+| 6 | No guidance for the first steps | **Done:** First steps, below |
 | 7 | Long wood grind before the first wand | Tuning, open |
+
+**First steps (Done)** (`ui/goals`, `SpellEditor:lesson`): a new player gets one small goal at a time under the health bars:
+wood, Woodworking Station, Arcane Table, wand parts, wand, torches, Forge, Copper Core, a spell of their own.
+- **Goals look at the player**, they dont wait for events: any order works, and what is done or stands in a friend's base is
+  skipped. The missing ingredients come from the real recipes, so tuning a recipe changes the text too.
+- **A new world starts where wood grows** (`START_WOOD`, 40 columns to each side): another seed is drawn until one fits. Where a
+  player has no wood around, the first goal says which way and how far the trees are.
+- **The first spell** is walked through in the editor once the player has ink(New, a slot, trace Damage, place, write), each
+  step read from what is in the editor. Skip ends it.
+- Progress is kept with the character's knowledge(`knowledge.goals`), each joined player has their own. "Show first steps" in
+  the settings turns it off. A mod adds goals with `Goals.add`.
 
 **Ink (Done)** (`items/inks`, `Spell.inkPower`, `Spell:writeInk`, the spell editor): **every rune has its own ink**
 (its drawing's `ink`, the form's too). The editor works on a draft: a rune placed is pending, "Write with ..." gives every

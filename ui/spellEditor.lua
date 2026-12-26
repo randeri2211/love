@@ -25,6 +25,7 @@ local Strokes = require "magic.strokes"
 local Inventories = require "items.inventories"
 local Items = require "items.items"
 local Sheet = require "ui.sheet"
+local Goals = require "ui.goals"
 
 local SpellEditor = {}
 
@@ -48,6 +49,11 @@ local STAGE_HINT_COLOR = {0.62, 0.62, 0.74, 0.8}      -- Hints on the stage, dar
 local TARGET_COLOR = {0.4, 0.9, 1, 1}         -- Ring around the slot the drawing pad draws into
 local MARK_STROKE_COLOR = {0.55, 0.75, 1, 1}  -- Strokes in the mark ring
 local ERROR_COLOR = Theme.COLORS.bad
+
+-- The walkthrough of a first spell(see SpellEditor:lesson)
+local LESSON_RUNE = "Damage"         -- The rune it has the player trace, one known from the start
+local LESSON_COLOR = {1, 0.85, 0.45, 1}
+local LESSON_H = 58
 
 local EDITOR_DRAW_IN_TIME = 1.2    -- Seconds for the circle to draw itself when the editor opens
 
@@ -81,6 +87,8 @@ function SpellEditor:new(book)
     editor.sheet = Sheet:new("SpellEditorSheet")
     editor.spellScroll = 0          -- Spells scrolled past in the list
     editor.infoScroll = 0           -- Pixels the numbers are scrolled down
+    editor.spots = {}               -- Where the parts the walkthrough points at are on the page, {x, y, w, h}(see lesson)
+    editor.taught = Goals.teachesSpell(Players.localPlayer)     -- It walks the player through a first spell
     editor:openSpell(Spellbooks.selectedEntry(book))
 
     return editor
@@ -176,6 +184,7 @@ function SpellEditor:update()
         self:drawPad(sheet, PAD_X, pageH)
         self:canvas(sheet, STAGE_X, STAGE_W, pageH)
         self:info(sheet, INFO_X, pageW - INFO_X, pageH)
+        self:drawLesson(sheet)
         sheet:finish()
 
         -- The name box is Slab's, on top of the page(Id per spell so switching spells shows the right name)
@@ -193,6 +202,66 @@ function SpellEditor:wheel(dy)
         self.spellScroll = self.spellScroll - dy
     elseif self.hoveredList == "info" then
         self.infoScroll = self.infoScroll - dy * Sheet.LINE * 2
+    end
+end
+
+
+-- A first spell
+function SpellEditor:lesson()
+    -- What to do now for a first spell of the player's own, and where on the page. It follows what is in the editor, so going
+    -- back, clearing or trying something else is never wrong. Nil when there is nothing to teach
+    if not self.taught then
+        return nil
+    end
+    local drawn = #self.strokes >= #RUNE_REGISTRY[LESSON_RUNE].glyph      -- Not after the first of its lines
+    if self.wrote then
+        return "That is your spell. It is picked already: close this (" .. SPELL_EDITOR_KEY:upper() .. ") and cast it. A better drawing makes it stronger"
+    elseif self.spell:hasPending() then
+        return "The rune is in. Write the spell with your ink to keep it, or draw more runes first", "write"
+    elseif not self.lessonSpell then
+        return "Click New, for a spell of your own next to the ones you have", "new"
+    elseif self.target == nil or self.target.slot == "core" then
+        return "The middle is the form, a bullet. The slots around it change it: click an empty one", "slot"
+    elseif drawn and self.result ~= nil and self.result.name ~= nil and self.result.problem == nil then
+        return "It reads as " .. self.result.name .. ". Place it in the slot, or Clear and draw it better", "place"
+    elseif drawn then
+        return "It isnt read as a rune yet. Go on, or Clear it and follow the faint lines", "clear"
+    elseif self.guide == nil and #self.strokes == 0 then
+        return "Click the " .. LESSON_RUNE .. " rune to see how it is drawn", "rune"
+    end
+    return "Hold the left mouse button and draw over the faint lines, one after the other", "pad"
+end
+
+
+function SpellEditor:drawLesson(sheet)
+    -- The step on the stage, and a pulsing frame around what it is about
+    local text, spot = self:lesson()
+    if text == nil then
+        return
+    end
+    local x, y, w = STAGE_X + 8, 34, STAGE_W - 16
+    Theme.panel(x, y, w, LESSON_H, Theme.COLORS.overlay, LESSON_COLOR)
+    local _, lines = sheet.font:getWrap(text, w - 110)
+    for i, line in ipairs(lines) do
+        sheet:text(line, x + 10, y + 8 + (i - 1) * Sheet.LINE, LESSON_COLOR, nil, nil, true)
+    end
+    if sheet:button(self.wrote and "OK" or "Skip", x + w - 82, y + 14, 72, 28) then
+        Goals.skipLesson(Players.localPlayer)
+        self.taught = false
+    end
+
+    local pulse = 0.7 + 0.3 * math.sin(love.timer.getTime() * 5)
+    love.graphics.setColor(LESSON_COLOR[1], LESSON_COLOR[2], LESSON_COLOR[3], pulse)
+    love.graphics.setLineWidth(3)
+    if spot == "slot" then
+        for i, target in ipairs(self.targets) do
+            if target.slot ~= "core" and not target.spell.slots[target.slot] then
+                love.graphics.circle("line", target.x, target.y, target.radius + 5, 48)
+            end
+        end
+    elseif spot ~= nil and self.spots[spot] ~= nil then
+        local at = self.spots[spot]
+        love.graphics.rectangle("line", at[1] - 4, at[2] - 4, at[3] + 8, at[4] + 8)
     end
 end
 
@@ -236,8 +305,10 @@ function SpellEditor:spellList(sheet, x, w, bottom)
 
     -- Three buttons in a row, the last spell cant be deleted
     local third = math.floor((w - 12) / 3)
+    self.spots.new = {x, y, third, 28}
     if sheet:button("New", x, y, third, 28) then
         self:openSpell(Spellbooks.add(self.book, "Spell " .. self.book.nextId, Spell:new("Bullet", {})))
+        self.lessonSpell = true
     end
     if sheet:button("Copy", x + third + 6, y, third, 28) then
         self:openSpell(Spellbooks.duplicate(self.book, self.entry.id))
@@ -326,6 +397,9 @@ function SpellEditor:writing(sheet, x, y, w, bottom)
     y = y + Sheet.LINE + 4
     for i, ink in ipairs(inks) do
         if y + 28 <= bottom then
+            if i == 1 then
+                self.spots.write = {x, y, w, 28}
+            end
             if sheet:button(sheet:fit(Items.displayName(ink.name) .. " x" .. ink.count, w - 16), x, y, w, 28) then
                 self:scribe(ink.name)
                 return
@@ -341,6 +415,7 @@ function SpellEditor:drawPad(sheet, x, bottom)
     -- Draw a rune in the middle and its marks around it, then place it into the picked slot of the draft(written
     -- into the spellbook with an ink, see scribe)
     local y = sheet:heading("Draw a rune", x, 0, PAD_SIZE)
+    self.spots.pad = {x, y, PAD_SIZE, PAD_SIZE}
     self:handlePadMouse(sheet, x + PAD_SIZE / 2, y + PAD_SIZE / 2)
     self:drawPadPage(sheet, x, y)
     y = y + PAD_SIZE + 6
@@ -372,6 +447,8 @@ function SpellEditor:drawPad(sheet, x, bottom)
 
     local third = math.floor((PAD_SIZE - 12) / 3)
     local canPlace = self.target ~= nil and result ~= nil and result.name ~= nil and result.problem == nil
+    self.spots.place = {x, y, third, 28}
+    self.spots.clear = {x + (third + 6) * 2, y, third, 28}
     if sheet:button("Place", x, y, third, 28, {disabled = not canPlace, selected = canPlace}) then
         self:place(self.target, result.name, {quality = result.quality, marks = result.reading, strokes = self.strokes})
         self:clearDrawing()
@@ -413,6 +490,9 @@ function SpellEditor:runeReference(sheet, x, y, bottom)
     for i, rune in ipairs(runes) do
         local left, top = x + (i - 1) % columns * cell, y + math.floor((i - 1) / columns) * cell
         local cx, cy = left + cell / 2, top + cell / 2
+        if rune.name == LESSON_RUNE then
+            self.spots.rune = {left, top, cell, cell}
+        end
         if sheet:over(left, top, cell, cell) then
             hovered = rune
         end
@@ -883,6 +963,7 @@ function SpellEditor:scribe(ink)
     self.spell:writeInk(ink)
     self.entry.spell = Spell.fromData(self.spell:toData())
     self.changed = false
+    self.wrote = self.wrote or ink ~= nil
 end
 
 

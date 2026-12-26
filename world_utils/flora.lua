@@ -101,6 +101,14 @@ local function hash(seed, i, salt)
 end
 
 
+function Flora.growsWood(biome)
+    -- True where the trees drop wood(a desert only has cactus)
+    local species = biome.flora and biome.flora.tree and Flora.SPECIES[biome.flora.tree]
+    local trunk = species and BLOCK_REGISTRY[species.trunk]
+    return trunk ~= nil and trunk.drop and ITEM_REGISTRY[trunk.drop] ~= nil and ITEM_REGISTRY[trunk.drop].group == "Wood" or false
+end
+
+
 local function treeSpot(cell, seed, settings, biomeAt, surfaceRow, isBare)
     -- The tree of a spot: {column, ground row, species, height, rand}, or false when nothing grows there
     if cacheSeed ~= seed or cacheSettings ~= settings or cacheSize > 4096 then

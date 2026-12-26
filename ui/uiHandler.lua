@@ -17,6 +17,7 @@ local Chat = require "ui.chat"
 local Sound = require "world_utils.sound"
 local Sheet = require "ui.sheet"
 local SettingsRows = require "ui.settingsRows"
+local Goals = require "ui.goals"
 
 local UIHandler = {}
 
@@ -336,6 +337,7 @@ function UIHandler:update()
         MultiplayerMenu.update()
     elseif game_state == IN_WORLD_STATE then
         Chat.update()       -- The line to type in, when open(see ui/chat)
+        Goals.update(love.timer.getDelta())
         if self.showMap then
             self:map()
         end
@@ -410,6 +412,7 @@ function UIHandler:draw()
         end
         self.hud.inventoryOpen = self.characterScreen ~= nil
         self.hud:draw(Spellbooks.selectedEntry(Players.localPlayer.spellbook))
+        Goals.draw(self.hud)
         local boss = map.enemies:boss()
         if boss ~= nil then
             self.hud:drawBoss(boss)

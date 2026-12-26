@@ -2,6 +2,7 @@ local Sheet = require "ui.sheet"
 local Sound = require "world_utils.sound"
 local Music = require "world_utils.music"
 local Theme = require "ui.theme"
+local Goals = require "ui.goals"
 
 -- The settings on a page(see ui/sheet), in the pause menu and the controls screen(which the main menu opens too)
 local SettingsRows = {}
@@ -21,7 +22,7 @@ end
 
 
 function SettingsRows.draw(sheet, x, y, w)
-    -- The sound and music volumes, the look of the windows and the mute, returns the y under them
+    -- The sound and music volumes, the look of the windows, the mute and the first steps, returns the y under them
     y = volumeRow(sheet, "Sound", Sound.volume, Sound.setVolume, x, y, w)
     y = volumeRow(sheet, "Music", Music.volume, Music.setVolume, x, y, w)
     sheet:text("Look", x, y + 4)
@@ -32,6 +33,10 @@ function SettingsRows.draw(sheet, x, y, w)
     y = y + ROW_H
     if sheet:check("Mute in background", Sound.muteUnfocused, x, y) then
         Sound.setMuteUnfocused(not Sound.muteUnfocused)
+    end
+    y = y + Sheet.LINE + 4
+    if sheet:check("Show first steps", Goals.shown, x, y) then
+        Goals.setShown(not Goals.shown)
     end
     return y + Sheet.LINE
 end

@@ -19,6 +19,7 @@ local COLUMNS = 8
 local TIER_H = 30
 local LIST_X, LIST_W = 176, COLUMNS * CELL + 8     -- The grid, with room for its scroll bar
 local DETAIL_X = LIST_X + LIST_W + 22
+local AVAILABLE = "Crafting available"
 local CATEGORY_W, CATEGORY_H = 154, 26
 local SCROLL_STEP = 46      -- Pixels per mouse wheel step
 local NEED_H = 30           -- A row of an ingredient
@@ -170,7 +171,7 @@ function CraftingPanel:drawCategories(sheet, h)
             self.category, self.scroll, self.layoutAt = name, 0, nil
         end
     end
-    if sheet:check("Crafting available", self.craftableOnly, 0, h - Sheet.LINE) then
+    if sheet:check(AVAILABLE, self.craftableOnly, 0, h - Sheet.LINE) then
         self.craftableOnly, self.scroll, self.layoutAt = not self.craftableOnly, 0, nil
     end
 end
@@ -219,7 +220,7 @@ function CraftingPanel:drawGrid(sheet, h, holding)
     table.sort(names)
     local near = #names > 0 and "Near: " .. table.concat(names, ", ") or "No station nearby, by hand only"
     local _, lines = sheet.font:getWrap(near, LIST_W)
-    sheet:text(#lines > 1 and string.format("Near %d stations", #names) or near, LIST_X, h - Sheet.LINE, C.textDim)
+    sheet:text(#lines > 1 and string.format("Near %d stations", #names) or near, math.max(LIST_X, sheet.font:getWidth(AVAILABLE) + 40), h - Sheet.LINE, C.textDim)
 
     if self.hovered ~= nil then
         if Slab.IsMouseClicked(1) then

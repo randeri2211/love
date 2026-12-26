@@ -110,6 +110,7 @@ function love.load(args)
     fpsTimer = love.timer.getTime()
     Sound.loadSettings()
     Music.loadSettings()
+    require("ui.goals").loadSettings()
     Theme.load()
 
     uihandler = UIHandler:new()

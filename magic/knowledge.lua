@@ -5,7 +5,8 @@
 -- entities/boss), one won before its rune is found waits for it, so a guide never teaches a rune by itself
 -- The knowledge is plain data on the player({runes = {name = state}, found = {name = where}, read = {tower id = the rune
 -- its wall taught}, guides = {name = true},
--- reactions = {name = true}(element reactions it has seen, see magic/reactions), forgot}), saved with it
+-- reactions = {name = true}(element reactions it has seen, see magic/reactions), goals = {name = true}(first steps it has
+-- done, see ui/goals), forgot}), saved with it
 local Knowledge = {}
 
 Knowledge.UNKNOWN = "unknown"
@@ -14,7 +15,7 @@ Knowledge.TEMPLATED = "templated"
 
 
 function Knowledge.new()
-    return {runes = {}, found = {}, read = {}, guides = {}, reactions = {}, forgot = false}
+    return {runes = {}, found = {}, read = {}, guides = {}, reactions = {}, goals = {}, forgot = false}
 end
 
 
@@ -47,6 +48,11 @@ function Knowledge.fromData(data)
     for name, seen in pairs(type(data.reactions) == "table" and data.reactions or {}) do
         if type(name) == "string" and seen == true then
             knowledge.reactions[name] = true
+        end
+    end
+    for name, done in pairs(type(data.goals) == "table" and data.goals or {}) do
+        if type(name) == "string" and done == true then
+            knowledge.goals[name] = true
         end
     end
     knowledge.forgot = data.forgot == true

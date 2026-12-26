@@ -4661,6 +4661,137 @@ function Tests.looks()
 end
 
 
+function Tests.goals()
+    section = "first steps"
+    -- The goals a new player follows(see ui/goals), played in order from an empty bag
+    local Goals = require "ui.goals"
+    local Players = require "entities.players"
+    local Inventories = require "items.inventories"
+    local Tools = require "items.tools"
+    local Knowledge = require "magic.knowledge"
+    local Spell = require "magic.spell"
+    local SpellEditor = require "ui.spellEditor"
+    local desert = nil      -- A start with no trees around
+    for try = 1, 200 do
+        initVars()
+        map.seed = try      -- An older world, a new one never starts there
+        local away = Goals.toTrees(Players.localPlayer)
+        if away ~= 0 then
+            desert = Goals.list[1].step(Players.localPlayer)
+            check("on the side it says", desert:find(away < 0 and "left" or "right") ~= nil)
+            Players.localPlayer.body:setX(Players.localPlayer.body:getX() + away * TILE_SIZE)
+            check("and they grow there", Goals.toTrees(Players.localPlayer) == 0)
+            break
+        end
+    end
+    check("a desert start points to the trees", desert ~= nil and desert:find("Head ") ~= nil, tostring(desert))
+    local dry = 0
+    for world = 1, 60 do
+        initVars()
+        -- The ground itself, a desert's is sand
+        local mx, my = Players.localPlayer:mapCenter()
+        mx, my = math.floor(mx), math.floor(my) + 60
+        while my > 1 and (map:get(mx, my) == nil or map:get(mx, my).species ~= nil) do my = my - 1 end
+        dry = dry + ((Goals.toTrees(Players.localPlayer) ~= 0 or map:get(mx, my).name:find("Sand")) and 1 or 0)
+    end
+    check("a new world starts where wood grows", dry == 0, dry .. " of 60 didnt")
+    local player = Players.localPlayer
+    local bag = player.inventory
+    local function give(name, count) Inventories.add(bag, name, count or 1) end
+    local function at() local goal = Goals.next(player) return goal and goal.name end
+    local function step() return Goals.next(player).step(player) end
+    local mx, my = player:mapCenter()
+    mx, my = math.floor(mx), math.floor(my)
+    local function put(name, dx) map:set(mx + dx, my, map:newBlock(name, mx + dx, my)) end
+
+    check("it starts with a tree", at() == "wood")
+    give("OakWood", 4)
+    local text, have, need = step()
+    check("and counts the wood", have == 4 and need == 10, tostring(have))
+    give("OakWood", 6)
+    check("then the station", at() == "station" and step():find("Crafting") ~= nil, step())
+    Inventories.remove(bag, "OakWood", 10)
+    check("spending the wood doesnt go back", at() == "station")
+    text, have, need = step()
+    check("it says what is missing", have == 0 and need == 10 and text:find("wood") ~= nil, text)
+    give("WoodworkingStation")
+    check("a station in the bag is to be placed", step():find("right mouse") ~= nil, step())
+    put("WoodworkingStation", 1)
+    check("then the table", at() == "table")
+    put("ArcaneTable", 2)
+    check("then the parts", at() == "parts")
+    give("OakRod")
+    check("one by one", step():find("core") ~= nil, step())
+    give("WoodenCore") give("WoodenMote")
+    check("then the wand", at() == "wand" and step():find("Arcane Table") ~= nil)
+    local wand = Tools.build("Wand", {"OakRod", "WoodenCore", "WoodenMote"})
+    Inventories.addStack(bag, wand)
+    check("a wand in the bag is to be held", step():find("Shift") ~= nil, step())
+    player.equipment.mainHand = wand
+    check("then torches", at() == "torches")
+    give("Torch")
+    check("then the forge", at() == "forge")
+    local forge = map:newBlock("Forge", mx - 1, my)
+    map:set(mx - 1, my, forge)
+    check("then copper", at() == "copper")
+    text, have, need = step()
+    check("ore first", text:find("ore") ~= nil and need == 12, text)
+    give("CopperOre", 12)
+    check("then the forge smelts it", step():find("Put the ore") ~= nil, step())
+    forge.input, forge.fuel = {item = "CopperOre", count = 12}, false
+    check("which needs wood", step():find("wood") ~= nil, step())
+    forge.input, forge.output = false, {item = "CopperBar", count = 4}
+    check("and holds the bars", step():find("Take the bars") ~= nil, step())
+    give("CopperCore")
+    check("the core is swapped at the table", step():find("comes apart") ~= nil, step())
+    player.equipment.mainHand = Tools.build("Wand", {"OakRod", "CopperCore", "WoodenMote"})
+    check("then a spell", at() == "spell")
+    text, have, need = step()
+    check("which takes ink", have == 0 and need == 2 and text:find("Slime") ~= nil, text)
+
+    -- The editor walks through it
+    check("nothing is taught without ink", not Goals.teachesSpell(player))
+    give("SlimeInk")
+    local shown = Goals.shown
+    Goals.shown = true
+    local editor = SpellEditor:new(player.spellbook)
+    local function spot() local _, where = editor:lesson() return where end
+    check("a spell of your own first", spot() == "new")
+    editor.lessonSpell = true
+    check("then a slot", spot() == "slot")
+    editor.target = {spell = editor.spell, slot = 1, depth = 1}
+    check("then the rune", spot() == "rune")
+    editor.guide = "Damage"
+    check("then drawing it", spot() == "pad")
+    -- Drawn exactly over its lines
+    for i, stroke in ipairs(require("magic.strokes").fromGlyph(RUNE_REGISTRY.Damage.glyph)) do
+        local points = {}
+        for j, point in ipairs(stroke) do points[j] = {point[1] * 0.7, point[2] * 0.7} end
+        table.insert(editor.strokes, points)
+        editor:recognizeDrawing()
+        if i == 1 then
+            check("not after half the rune", spot() == "pad", tostring(spot()))
+        end
+    end
+    check("then placing it", spot() == "place", tostring(spot()))
+    editor:place(editor.target, "Damage", {quality = 1, strokes = {}})
+    editor:clearDrawing()
+    check("then writing it", spot() == "write")
+    editor:scribe("SlimeInk")
+    check("then it is done", editor.wrote and spot() == nil and editor:lesson() ~= nil)
+    check("that is the last goal", at() == nil, tostring(at()))
+    check("it isnt taught again", not SpellEditor:new(player.spellbook).taught)
+    check("what is done is kept", Knowledge.fromData(player.knowledge).goals.spell == true)
+
+    -- Any order: someone who holds a copper wand is past everything before it
+    initVars()
+    player = Players.localPlayer
+    player.equipment.mainHand = Tools.build("Wand", {"OakRod", "IronCore", "WoodenMote"})
+    check("a better wand skips to the spell", at() == "spell", tostring(at()))
+    Goals.shown = shown
+end
+
+
 function Tests.music()
     section = "music"
     -- Which piece plays where(see world_utils/music). Nothing is played in a test
@@ -8273,7 +8404,7 @@ function Tests.farmAutomaton()
 end
 
 
-local ORDER = {"registry", "chests", "drops", "sets", "accessories", "offHand", "rods", "events", "echo", "poses", "origins", "toolLook", "graph", "shiftClick", "enemyArmor", "enemyTools", "golem", "storm", "bossLoot", "castle", "phoenix", "marsh", "toad", "perks", "towerGlyphs", "guides", "reactions", "speedups", "players", "anchors", "foes", "credit", "actors", "sides", "networks", "commands", "smoothing", "multiplayerMenu", "network", "spellGhosts", "spellLook", "ownState", "screens", "windups", "chat", "session", "enemyLevels", "dayAndNight", "explored", "rootedFlora", "structuresAway", "structureLooks", "looks", "sounds", "music", "portForward", "server", "saves", "wikiText", "backgroundBlocks", "unicorn", "bossPush", "bossFights", "pathfinder", "boundAutomaton", "guardAutomaton", "automatonOrders", "farming", "trees", "meals", "alchemy", "nightSight", "farmAutomaton", "automatonJobs", "automatonPatrol", "bagScreen", "blockScreens", "blockCracks", "automatonUpkeep", "manaController", "remoteNode", "liveBlocks", "spellScreens", "closedWindowClicks", "digRule"}
+local ORDER = {"registry", "chests", "drops", "sets", "accessories", "offHand", "rods", "events", "echo", "poses", "origins", "toolLook", "graph", "shiftClick", "enemyArmor", "enemyTools", "golem", "storm", "bossLoot", "castle", "phoenix", "marsh", "toad", "perks", "towerGlyphs", "guides", "reactions", "speedups", "players", "anchors", "foes", "credit", "actors", "sides", "networks", "commands", "smoothing", "multiplayerMenu", "network", "spellGhosts", "spellLook", "ownState", "screens", "windups", "chat", "session", "enemyLevels", "dayAndNight", "explored", "rootedFlora", "structuresAway", "structureLooks", "looks", "sounds", "music", "portForward", "server", "saves", "wikiText", "backgroundBlocks", "unicorn", "bossPush", "bossFights", "pathfinder", "boundAutomaton", "guardAutomaton", "automatonOrders", "farming", "trees", "meals", "alchemy", "nightSight", "goals", "farmAutomaton", "automatonJobs", "automatonPatrol", "bagScreen", "blockScreens", "blockCracks", "automatonUpkeep", "manaController", "remoteNode", "liveBlocks", "spellScreens", "closedWindowClicks", "digRule"}
 
 
 function Tests.run()

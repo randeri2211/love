@@ -13,9 +13,11 @@ window.WIKI_TEXT = {
         {id: "start", title: "Getting started", text: `
 You begin with {{BASE_HP}} health, {{BASE_MANA}} mana, an empty bag and two spells: a digging bullet and a damage bullet. Everything else you find, build or learn.
 
+The box under your health bars shows the next small step, from your first wood to your first own spell. You can turn it off in the settings.
+
 ## Your first day
 A day lasts {{DAY_MINUTES}} minutes. [[Slime|Slimes]] and [[Beetle|beetles]] are out while the sun is up, and both are good practice. Use the daylight to get a wand.
-1. **Cut trees** with your digging bullet. Aim with the mouse and hold the left button. You need about 38 wood for everything below.
+1. **Cut trees** with your digging bullet. Aim at the ground block right under the trunk and hold the left mouse button: spells pass through the tree itself, and it falls when its ground is gone. Deserts have no wood, only cactus. You need about 38 wood for everything below.
 2. Open Crafting with \`R\` and make a [[WoodworkingStation]] by hand. Place it with the right mouse button and stand near it to use it.
 3. At the station, make an [[ArcaneTable]], a [[WoodenCore]], a [[WoodenMote]] and a rod, such as the [[OakRod]].
 4. Put the rod, core and mote together at the Arcane Table. That is your first [[Wand]].

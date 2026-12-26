@@ -1,3 +1,5 @@
+local Flora = require "world_utils.flora"
+local Biomes = require "world_utils.biomes"
 local Bars = require "components.bars"
 local Enemies = require "entities.enemies"
 local Automatons = require "entities.automatons"
@@ -13,6 +15,24 @@ local Map = {}
 -- in the chunk changes(Map:set marks it dirty), loose the blocks that draw themselves every frame(machines, mana blocks)
 local chunkDraws = setmetatable({}, {__mode = "k"})
 
+local function newSeed(settings)
+    -- A random world where wood grows around its start(column 0 of the land, see Map:mapToTile), the first thing a new player needs. Another seed is drawn
+    -- until one fits, the land of a seed is never changed for it
+    local seed
+    for try = 1, 200 do
+        seed = love.math.random(1, 1000000)
+        local wood = settings ~= nil
+        for away = -START_WOOD, START_WOOD, START_WOOD / 2 do
+            wood = wood and Flora.growsWood((Biomes.surface(away, seed, settings)))
+        end
+        if wood or settings == nil then
+            break
+        end
+    end
+    return seed
+end
+
+
 function Map:new(height, seed, settings)
     -- Infinite sideways map, a chunk is generated from the seed the first time it is visited,
     -- after that the whole chunk is saved and loaded as it is(generator changes only affect unvisited places)
@@ -21,7 +41,6 @@ function Map:new(height, seed, settings)
     setmetatable(map,self)
     self.__index = self
     map.height = height
-    map.seed = seed or love.math.random(1, 1000000)
     map.settings = settings
     map.time = 0        -- Seconds of game time, the time of day comes from it(see world_utils/worldClock)
     map.lightVersion = 0    -- Goes up with every block change, the light reads the map again(see world_utils/lighting)
@@ -30,6 +49,7 @@ function Map:new(height, seed, settings)
     end
     map.center = {x = math.floor(MAP_X * SPAWN_X + 0.5),
                     y = math.floor(map.height * SPAWN_Y + 0.5)}
+    map.seed = seed or newSeed(settings)
     map:emptyMap()
     return map
 end

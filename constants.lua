@@ -893,6 +893,7 @@ TOWER_CRYSTAL_LIGHT = {0.6, 0.4, 0.9}
 LAIR_MOON_LIGHT = {0.85, 0.75, 1}
 CAMPFIRE_LIGHT = {0.95, 0.6, 0.3}
 STRUCTURE_WALL_SHADE = 0.45     -- How dark the walls inside buildings are drawn(cave walls are WALL_SHADE)
+START_WOOD = 40         -- A new world has a biome with wood this many columns to each side of its start(see world_utils/map)
 TREE_CELL = 8           -- Columns per tree spot, each spot has at most one tree so canopies never touch
 TREE_SPACE = 5          -- Columns between planted trees, so their canopies never touch either
 ROOT_HP_SCALE = 2       -- A block with a tree or cactus growing on it takes this many times longer to break

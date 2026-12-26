@@ -18,12 +18,15 @@ local KEY_NAMES = {space = "Space", tab = "Tab", escape = "Esc", lshift = "Shift
 local MOUSE_NAMES = {"Left mouse", "Right mouse", "Middle mouse"}
 
 
-local function keyName(key)
+function Controls.keyName(key)
+    -- What is printed on a key
     if KEY_NAMES[key] ~= nil then
         return KEY_NAMES[key]
     end
     return key:upper()
 end
+
+local keyName = Controls.keyName
 
 
 function Controls.sections()
