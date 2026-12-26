@@ -1,4 +1,4 @@
--- Finds ways to walk through the world(see docs/game-design: Bound helpers), for a body that walks, jumps and drops
+-- Finds ways to walk through the world(see docs/game-design: Bound automatons), for a body that walks, jumps and drops
 -- It knows nothing about the map or the physics: a grid says which tiles are solid and which are platforms, so it can be
 -- tested on small drawn maps. Everything here is in tiles, y down like love, times in seconds
 -- A node is a place to stand: the tile the feet are in, with something to stand on under it and room for the body
@@ -6,7 +6,7 @@
 -- Nodes are joined by moves: a step to the side, a ride up or down a lift, or a jump(up, over a gap, off an edge,
 -- through a platform)
 -- A jump is a planned arc: checked against the blocks along it here, and followed exactly by the body(see
--- Pathfinder.arcAt and entities/helper), so a way that is found is a way it can go. Moves can go only one way: a deep
+-- Pathfinder.arcAt and entities/automaton), so a way that is found is a way it can go. Moves can go only one way: a deep
 -- drop has no way back, so Survey tells the places it can come back from apart
 local Pathfinder = {}
 Pathfinder.__index = Pathfinder

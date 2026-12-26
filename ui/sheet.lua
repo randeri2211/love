@@ -41,6 +41,7 @@ function Sheet:begin(w, h, blocked)
     self.x, self.y = x + Sheet.PAD_X, y + Sheet.PAD_Y      -- Where the page is on screen
     local mx, my = Slab.GetMousePosition()
     self.mx, self.my = mx - self.x, my - self.y
+    self.ox, self.oy = 0, 0
     if blocked == nil then
         blocked = uihandler ~= nil and (uihandler.showControls or uihandler.showPauseMenu or uihandler.showQuitConfirm)
     end
@@ -55,6 +56,14 @@ function Sheet:begin(w, h, blocked)
 end
 
 
+function Sheet:shift(x, y)
+    -- What follows is placed from that point of the page on(0, 0 for all of it again), for a page inside a page
+    love.graphics.translate(x - self.ox, y - self.oy)
+    self.mx, self.my = self.mx + self.ox - x, self.my + self.oy - y
+    self.ox, self.oy = x, y
+end
+
+
 function Sheet:finish()
     love.graphics.pop()
     Slab.Image(self.id, {Image = self.canvas})
@@ -63,7 +72,7 @@ end
 
 function Sheet:clip(x, y, w, h)
     -- Only this part of the page is drawn on, until unclip
-    love.graphics.setScissor(x + Sheet.PAD_X, y + Sheet.PAD_Y, w, math.max(0, h))
+    love.graphics.setScissor(x + self.ox + Sheet.PAD_X, y + self.oy + Sheet.PAD_Y, w, math.max(0, h))
 end
 
 

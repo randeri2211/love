@@ -174,7 +174,7 @@ function CharacterScreen:blockPanel()
     -- screen. A panel is made with Panel:new(screen) and drawn with panel:update(x, y, w, h, block); it can
     -- also have size(block, grid) for a size of its own(else PANEL_W x PANEL_H, grid = {w, cell, columns} of the
     -- inventory) and hoveredStack(block) for its tooltip, wheel(dy) to scroll, drawWorld(block) to show things in the world, and while
-    -- panel.marking is true mark(block) is called instead of the whole screen and clicks in the world are its own
+    -- panel.marking is set mark(block) is called instead of the whole screen and clicks in the world are its own
     local block = self.block
     if block == nil or block.panel == nil then
         return nil
@@ -194,9 +194,9 @@ end
 
 
 function CharacterScreen:marking()
-    -- True while the open block's panel takes clicks in the world(a helper's patrol points), its windows are away then
+    -- True while the open block's panel takes clicks in the world(an automaton's patrol points), its windows are away then
     local panel = self:blockPanel()
-    return panel ~= nil and panel.marking == true
+    return panel ~= nil and panel.marking ~= nil and panel.marking ~= false
 end
 
 
@@ -211,9 +211,13 @@ end
 
 function CharacterScreen:blockInReach()
     -- True while the open block is still in the map and within interaction distance(a little more, so it doesnt flicker)
+    -- While a place in the world is picked(an automaton's spot) its owner can walk there with a block of theirs that allows it
     local block = self.block
     if map:get(block.mx, block.my) ~= block then
         return false
+    end
+    if self:marking() and block.runsAnywhere then
+        return true
     end
     local px, py = self.owner:mapCenter()
     return distance(px, py + 1, block.mx, block.my) <= INTERACT_DISTANCE + 1

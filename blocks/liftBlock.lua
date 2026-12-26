@@ -3,7 +3,7 @@ local HPBar = require "components.hpBar"
 local Players = require "entities.players"
 
 -- A lift: in the column over it, up to LIFT_HEIGHT tiles or the first solid block, nothing falls. A player floats there
--- and goes up with JUMP_KEY or AIM_UP_KEY and down with AIM_DOWN_KEY(see Player:move), helpers ride it on their routes
+-- and goes up with JUMP_KEY or AIM_UP_KEY and down with AIM_DOWN_KEY(see Player:move), automatons ride it on their routes
 -- (see world_utils/pathfinder). Platforms in the column are passed through, so floors can have one across it
 -- Every computer moves its own player, and the column is only read from the blocks, so nothing about it is sent
 local LiftBlock = Block:new()

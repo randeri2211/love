@@ -23,7 +23,7 @@ end
 
 
 local function playerAt(x, y)
-    -- The living player or guarding helper whose body a point is inside, nil for none
+    -- The living player or guarding automaton whose body a point is inside, nil for none
     local function inside(each)
         if each:isDead() then
             return false
@@ -36,9 +36,9 @@ local function playerAt(x, y)
             return each
         end
     end
-    for i, helper in ipairs(map.helpers ~= nil and map.helpers.list or {}) do
-        if helper:isGuard() and inside(helper) then
-            return helper
+    for i, automaton in ipairs(map.automatons ~= nil and map.automatons.list or {}) do
+        if automaton:isGuard() and inside(automaton) then
+            return automaton
         end
     end
     return nil

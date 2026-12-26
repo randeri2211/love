@@ -6,26 +6,26 @@ local Processing = require "items.processing"
 local Sound = require "world_utils.sound"
 local EnemyCasting = require "magic.enemyCasting"
 
--- A bound helper's work(see docs/game-design: Bound helpers): between its rounds it does the first of its stone's jobs
--- (stone.jobs) there is something to do for. It finishes what it is at before it looks again, only guarding goes in
--- between: at once when it comes first, else when there is no work before it(helper.busy) or it was hurt
--- Crafting(see items/orders) does its stone's orders, the first one that can be done now
+-- A bound automaton's work(see docs/game-design: Bound automatons): between its rounds it does the first of its core's jobs
+-- (core.jobs) there is something to do for. It finishes what it is at before it looks again, only guarding goes in
+-- between: at once when it comes first, else when there is no work before it(automaton.busy) or it was hurt
+-- Crafting(see items/orders) does its core's orders, the first one that can be done now
 -- Every item is a real one: it walks to a chest and takes the ingredients, walks to the station and makes the thing
 -- there, and walks to a chest with it. What a station does over time it only brings to it with its fuel, and comes back
--- for the result. What it carries is kept by its stone(stone.carried), so nothing is lost when it falls or the world is
+-- for the result. What it carries is kept by its core(core.carried), so nothing is lost when it falls or the world is
 -- saved: whatever it carries without a job for it, it puts away first
 -- Its farm work: a spell with Grow or Harvest it was taught is cast at the crops in its area that
 -- need it(the tend stage), in the order it was taught them. What it harvests goes straight in what it carries
--- helper.job = {stage = "fetch"|"work"|"collect"|"put", order, make, needs = {input with the count in all...}, times,
--- station, rank}, rank is where its kind of work comes in the stone's jobs. helper.orderStates = {{text, kind = "good"|"bad"|
--- "wait"}...} is what its stone's screen says of each order, helper.jobStates the same by kind of job
-local HelperWork = {}
+-- automaton.job = {stage = "fetch"|"work"|"collect"|"put", order, make, needs = {input with the count in all...}, times,
+-- station, rank}, rank is where its kind of work comes in the core's jobs. automaton.orderStates = {{text, kind = "good"|"bad"|
+-- "wait"}...} is what its core's screen says of each order, automaton.jobStates the same by kind of job
+local AutomatonWork = {}
 
 local AGAIN = 1             -- Seconds until it looks for something to do again
 local HANDLE = 0.4          -- Seconds it takes to put something in or out
 local AVOID = 10            -- Seconds it leaves alone what it found no way to
 local TRIES = 6             -- Times it sets out for one place before it counts as no way
--- What its stone's screen says while it is at it
+-- What its core's screen says while it is at it
 local FARM_SAYS = {harvest = "Harvesting", grow = "Making crops grow"}
 local LANDS = 0.9           -- Seconds a spell has to get to its crop
 local SAYS = {fetch = "Fetching what it needs", work = "Making it", collect = "Getting it from the station", put = "Putting it away"}
@@ -45,7 +45,7 @@ local function touches(tx, ty, block)
     -- Whether it can use a block standing at a tile
     local x, y = (tx + 0.5) * TILE_SIZE, (ty + 1) * TILE_SIZE - PLAYER_HEIGHT / 2
     local bx, by = centerOf(block)
-    if distance(x, y, bx, by) > HELPER_REACH * TILE_SIZE then
+    if distance(x, y, bx, by) > AUTOMATON_REACH * TILE_SIZE then
         return false
     end
     local hit = map:castRay(x, y, bx, by)
@@ -53,15 +53,15 @@ local function touches(tx, ty, block)
 end
 
 
-local function placeFor(helper, block)
+local function placeFor(automaton, block)
     -- The nearest place to use a block from, nil for none
-    local tx, ty = helper:locate()
+    local tx, ty = automaton:locate()
     local spots = {}
     local bx, by = centerOf(block)
     local btx, bty = bx / TILE_SIZE, by / TILE_SIZE
-    for i, spot in ipairs(helper.stone.survey.spots) do
-        if math.abs(spot.tx + 0.5 - btx) <= HELPER_REACH + 1 and math.abs(spot.ty + 0.5 - bty) <= HELPER_REACH + 1
-            and helper.stone.finder:onFloor(spot.tx, spot.ty) and touches(spot.tx, spot.ty, block) then
+    for i, spot in ipairs(automaton.core.survey.spots) do
+        if math.abs(spot.tx + 0.5 - btx) <= AUTOMATON_REACH + 1 and math.abs(spot.ty + 0.5 - bty) <= AUTOMATON_REACH + 1
+            and automaton.core.finder:onFloor(spot.tx, spot.ty) and touches(spot.tx, spot.ty, block) then
             table.insert(spots, {spot = spot, far = math.abs(spot.tx - tx) + math.abs(spot.ty - ty)})
         end
     end
@@ -70,41 +70,41 @@ local function placeFor(helper, block)
 end
 
 
-local function goTo(helper, block, dt)
+local function goTo(automaton, block, dt)
     -- "there" when it stands by a block and has had the time to use it, "going" on the way, "never" for no way
-    local job = helper.job
-    local tx, ty = helper:locate()
+    local job = automaton.job
+    local tx, ty = automaton:locate()
     if job.at ~= block then
         job.at, job.tries, job.handle = block, 0, HANDLE
     end
-    if touches(tx, ty, block) and helper.stone.finder:onFloor(tx, ty) then
-        helper:face(centerOf(block) >= helper.body:getX() and "right" or "left")
+    if touches(tx, ty, block) and automaton.core.finder:onFloor(tx, ty) then
+        automaton:face(centerOf(block) >= automaton.body:getX() and "right" or "left")
         job.handle = job.handle - dt
         return job.handle <= 0 and "there" or "going"
     end
     job.tries = job.tries + 1
     if job.tries <= TRIES then
-        for i, each in ipairs(placeFor(helper, block)) do
+        for i, each in ipairs(placeFor(automaton, block)) do
             if i > 4 then
                 break
             end
-            local route = helper.stone.finder:route(tx, ty, each.spot.tx, each.spot.ty, helper.stone:area())
+            local route = automaton.core.finder:route(tx, ty, each.spot.tx, each.spot.ty, automaton.core:area())
             if route ~= nil and #route > 0 then
-                helper.route, helper.goal = route, each.spot
+                automaton.route, automaton.goal = route, each.spot
                 return "going"
             end
         end
     end
-    helper.avoid[block] = helper.age + AVOID
+    automaton.avoid[block] = automaton.age + AVOID
     return "never"
 end
 
 
-local function open(helper, blocks)
+local function open(automaton, blocks)
     -- The ones it hasnt just found no way to
     local list = {}
     for i, block in ipairs(blocks or {}) do
-        if (helper.avoid[block] or 0) <= helper.age then
+        if (automaton.avoid[block] or 0) <= automaton.age then
             table.insert(list, block)
         end
     end
@@ -160,15 +160,15 @@ local function intoSlot(slot, carried, input, count)
 end
 
 
-local function drop(helper, item, count)
-    local x, y = helper.body:getWorldCenter()
+local function drop(automaton, item, count)
+    local x, y = automaton.body:getWorldCenter()
     map.drops:spawn(item, count, x, y, false)
 end
 
 
-local function makeOne(helper, make)
+local function makeOne(automaton, make)
     -- One batch of a recipe out of what it carries, false when something is missing after all
-    local carried = helper.stone.carried
+    local carried = automaton.core.carried
     local used = Inventories.fromData(nil, carried.size)
     for i, input in ipairs(make.inputs) do
         if move(carried, used, input, input.count) < input.count then
@@ -182,30 +182,30 @@ local function makeOne(helper, make)
     end
     local left = Inventories.add(carried, make.output, make.count)
     if left > 0 then
-        drop(helper, make.output, left)
+        drop(automaton, make.output, left)
     end
     return true
 end
 
 
 -- Finding something to do
-local function sourcesOf(helper, order, places)
+local function sourcesOf(automaton, order, places)
     -- The chests an order takes from, nil when its chest is gone
     if order.from then
         local chest = Orders.chestAt(places, order.from)
-        return chest and open(helper, {chest}) or nil
+        return chest and open(automaton, {chest}) or nil
     end
-    return open(helper, places.chests)
+    return open(automaton, places.chests)
 end
 
 
-local function targetOf(helper, order, places, item)
+local function targetOf(automaton, order, places, item)
     -- The chest an order brings an item to: its own, else one with some of it already, else any. nil and why for none
     if order.to then
         local chest = Orders.chestAt(places, order.to)
         if chest == nil then
             return nil, "The chest it goes to is gone"
-        elseif #open(helper, {chest}) == 0 then
+        elseif #open(automaton, {chest}) == 0 then
             return nil, "No way to " .. (chest.customName or "the chest it goes to")
         elseif not Inventories.canAdd(chest.inventory, item) then
             return nil, (chest.customName or "The chest it goes to") .. " is full"
@@ -213,7 +213,7 @@ local function targetOf(helper, order, places, item)
         return chest
     end
     local any = nil
-    for i, chest in ipairs(open(helper, places.chests)) do
+    for i, chest in ipairs(open(automaton, places.chests)) do
         if Inventories.canAdd(chest.inventory, item) then
             if Inventories.count(chest.inventory, item) > 0 then
                 return chest
@@ -240,9 +240,9 @@ local function isHarvest(item)
 end
 
 
-local function inOrders(stone, item)
+local function inOrders(core, item)
     -- Whether one of its orders makes or takes it, wood can be both harvest and ingredient
-    for i, order in ipairs(stone.orders) do
+    for i, order in ipairs(core.orders) do
         local make = Orders.find(order.make)
         if make.output == item then
             return true
@@ -257,33 +257,33 @@ local function inOrders(stone, item)
 end
 
 
-local function homeOf(helper, item, places)
+local function homeOf(automaton, item, places)
     -- Where something it carries goes: what an order makes to that order's chest, an ingredient back where it is from
-    local stone = helper.stone
-    if stone.harvestTo and isHarvest(item) then
-        return targetOf(helper, {to = stone.harvestTo}, places, item)
+    local core = automaton.core
+    if core.harvestTo and isHarvest(item) then
+        return targetOf(automaton, {to = core.harvestTo}, places, item)
     end
-    for i, order in ipairs(stone.orders) do
+    for i, order in ipairs(core.orders) do
         if Orders.find(order.make).output == item then
             local gone = order.to and Orders.chestAt(places, order.to) == nil
             if not gone then
-                return targetOf(helper, order, places, item)
+                return targetOf(automaton, order, places, item)
             end
         end
     end
-    for i, order in ipairs(stone.orders) do
+    for i, order in ipairs(core.orders) do
         for j, input in ipairs(order.from and Orders.find(order.make).inputs or {}) do
             local chest = Orders.counts({item = item, count = 1}, input) and Orders.chestAt(places, order.from) or nil
-            if chest ~= nil and #open(helper, {chest}) > 0 and Inventories.canAdd(chest.inventory, item) then
+            if chest ~= nil and #open(automaton, {chest}) > 0 and Inventories.canAdd(chest.inventory, item) then
                 return chest
             end
         end
     end
-    return targetOf(helper, {to = false}, places, item)
+    return targetOf(automaton, {to = false}, places, item)
 end
 
 
-local function stationJob(helper, order, make, station, sources, most)
+local function stationJob(automaton, order, make, station, sources, most)
     -- What there is to do at a station that works on its own: {job} or {text, kind}
     local process = make.process
     local name = Items.displayName(station.name)
@@ -297,7 +297,7 @@ local function stationJob(helper, order, make, station, sources, most)
         return nil, "Waiting for the " .. name .. ", it has " .. Items.displayName(out.item) .. " in it", "wait"
     end
     local starved = loaded > 0 and station.state == "Needs fuel"
-    if out and (loaded == 0 or starved or out.count >= HELPER_BATCH * make.count) then
+    if out and (loaded == 0 or starved or out.count >= AUTOMATON_BATCH * make.count) then
         return {stage = "collect", needs = {}, times = 0}
     end
     if input and input.item ~= process.input.item then
@@ -319,7 +319,7 @@ local function stationJob(helper, order, make, station, sources, most)
         if have < missing then
             return nil, string.format("Needs %d %s", each, Items.displayName(process.input.item)), "bad"
         end
-        times = math.min(HELPER_BATCH, most, 1 + math.floor((have - missing) / each))
+        times = math.min(AUTOMATON_BATCH, most, 1 + math.floor((have - missing) / each))
         if times <= 0 then
             return nil, "Enough, it keeps " .. order.keep, "good"
         end
@@ -350,16 +350,16 @@ local function stationJob(helper, order, make, station, sources, most)
 end
 
 
-local function jobFor(helper, order, places)
+local function jobFor(automaton, order, places)
     -- The next thing to do for an order, or nil with what its screen says and how bad that is
     local make = Orders.find(order.make)
-    local sources = sourcesOf(helper, order, places)
+    local sources = sourcesOf(automaton, order, places)
     if sources == nil then
         return nil, "The chest it takes from is gone", "bad"
     elseif #sources == 0 then
         return nil, order.from and "No way to the chest it takes from" or "No chest it can get to", "bad"
     end
-    local to, why = targetOf(helper, order, places, make.output)
+    local to, why = targetOf(automaton, order, places, make.output)
     if to == nil then
         return nil, why, "bad"
     end
@@ -369,7 +369,7 @@ local function jobFor(helper, order, places)
         if stations == nil then
             return nil, "No " .. name .. " in its area", "bad"
         end
-        stations = open(helper, stations)
+        stations = open(automaton, stations)
         if #stations == 0 then
             return nil, "No way to the " .. name, "bad"
         end
@@ -397,7 +397,7 @@ local function jobFor(helper, order, places)
     if make.process ~= nil then
         local text, kind
         for i, station in ipairs(stations) do
-            local job, why, how = stationJob(helper, order, make, station, sources, most)
+            local job, why, how = stationJob(automaton, order, make, station, sources, most)
             if job ~= nil then
                 job.station, job.order, job.make = station, order, make
                 return job
@@ -412,7 +412,7 @@ local function jobFor(helper, order, places)
     if most <= 0 then
         return nil, "Enough, it keeps " .. order.keep, "good"
     end
-    local times = math.min(HELPER_BATCH, most, math.max(1, math.floor(#helper.stone.carried.slots / 2 * Items.maxStack(make.output) / make.count)))
+    local times = math.min(AUTOMATON_BATCH, most, math.max(1, math.floor(#automaton.core.carried.slots / 2 * Items.maxStack(make.output) / make.count)))
     local inventories = inventoriesOf(sources)
     for i, input in ipairs(make.inputs) do
         local can = math.floor(Orders.have(inventories, input) / input.count)
@@ -430,7 +430,7 @@ end
 
 
 -- Farming
-local function castFrom(helper, x, y, crop, spell)
+local function castFrom(automaton, x, y, crop, spell)
     -- Whether a spell cast by a body at x, y gets to a crop: it is in reach with nothing solid in between, from where
     -- the circle would be
     local cx, cy = centerOf(crop)
@@ -440,7 +440,7 @@ local function castFrom(helper, x, y, crop, spell)
         return false        -- Under it or behind the circle
     end
     local params = spell:getParams()
-    local reach = HELPER_TEND_REACH * TILE_SIZE
+    local reach = AUTOMATON_TEND_REACH * TILE_SIZE
     if spell.core == "Area" then
         reach = math.min(reach, params.areaRadius * 1.9)      -- It appears in front of the circle and reaches this far
     elseif spell.core == "Laser" then
@@ -453,27 +453,27 @@ local function castFrom(helper, x, y, crop, spell)
 end
 
 
-local function farmJob(helper, places, kind)
-    -- The next crop to cast at for harvesting or growing, or nil with what its stone's screen says and how bad that is
+local function farmJob(automaton, places, kind)
+    -- The next crop to cast at for harvesting or growing, or nil with what its core's screen says and how bad that is
     if #places.crops == 0 then
         return nil, "No crops in its area", "wait"
     end
-    local x, y = helper.body:getWorldCenter()
+    local x, y = automaton.body:getWorldCenter()
     local room = 0
-    for i, slot in ipairs(helper.stone.carried.slots) do
+    for i, slot in ipairs(automaton.core.carried.slots) do
         room = room + (slot and 0 or 1)
     end
     local waiting, how = nil, nil
-    for i, farm in ipairs(helper.farming) do
+    for i, farm in ipairs(automaton.farming) do
         local params = farm.spell:getParams()
         local tends = {grow = kind == "grow" and params.grow or 0, harvest = kind == "harvest" and params.harvest or 0}
         local best, bestFar = nil, math.huge
         if farm.kind ~= kind then
             -- Another job's
-        elseif kind == "grow" and params.harvest > 0 and not helper.stone:does("harvest") then
+        elseif kind == "grow" and params.harvest > 0 and not automaton.core:does("harvest") then
             waiting, how = waiting or "Its spell harvests too, and that is turned off", how or "bad"
         else
-            for j, crop in ipairs(kind == "harvest" and room < 2 and {} or open(helper, places.crops)) do
+            for j, crop in ipairs(kind == "harvest" and room < 2 and {} or open(automaton, places.crops)) do
                 if crop:wants(tends) then
                     local cx, cy = centerOf(crop)
                     local far = distance(x, y, cx, cy)
@@ -483,10 +483,10 @@ local function farmJob(helper, places, kind)
                 end
             end
         end
-        if best ~= nil and farm.spell:canCast(helper) then
+        if best ~= nil and farm.spell:canCast(automaton) then
             return {stage = "tend", crop = best, spell = farm.spell, kind = kind, tends = tends, needs = {}, casts = 0}, FARM_SAYS[kind], "good"
         elseif best ~= nil then
-            waiting = waiting or (params.complexity > helper.combatStats.maxComplexity and "Its spell is too complex for it now"
+            waiting = waiting or (params.complexity > automaton.combatStats.maxComplexity and "Its spell is too complex for it now"
                 or "Waiting for mana")
             how = how or "wait"
         end
@@ -495,12 +495,12 @@ local function farmJob(helper, places, kind)
 end
 
 
-local function craftJob(helper, places)
-    -- The first order that can be done, or nil. Fills helper.orderStates
-    local stone = helper.stone
+local function craftJob(automaton, places)
+    -- The first order that can be done, or nil. Fills automaton.orderStates
+    local core = automaton.core
     local found, bad, states = nil, 0, {}
-    for i, order in ipairs(stone.orders) do
-        local job, text, kind = jobFor(helper, order, places)
+    for i, order in ipairs(core.orders) do
+        local job, text, kind = jobFor(automaton, order, places)
         if job ~= nil and found == nil then
             found, job.index = job, i
             states[i] = {text = "Next", kind = "wait"}
@@ -511,9 +511,9 @@ local function craftJob(helper, places)
             bad = bad + (kind == "bad" and 1 or 0)
         end
     end
-    helper.orderStates = states
-    local none = found == nil and bad > 0 and bad == #stone.orders
-    if #stone.orders == 0 then
+    automaton.orderStates = states
+    local none = found == nil and bad > 0 and bad == #core.orders
+    if #core.orders == 0 then
         return nil, "No orders, give it some on the Crafting page", "wait"
     end
     return found, found ~= nil and "Making things" or none and "Cant do its orders, see the Crafting page" or "Nothing to make now",
@@ -521,31 +521,31 @@ local function craftJob(helper, places)
 end
 
 
-local function carriedRank(stone)
+local function carriedRank(core)
     -- Where putting away what it carries comes in the jobs: with the work it is from. nil with empty hands
     local rank = nil
-    for i, slot in ipairs(stone.carried.slots) do
+    for i, slot in ipairs(core.carried.slots) do
         if slot then
             local harvest = isHarvest(slot.item)
-            rank = math.min(rank or math.huge, harvest and stone:rank("harvest") or math.huge,
-                (not harvest or inOrders(stone, slot.item)) and stone:rank("craft") or math.huge)
+            rank = math.min(rank or math.huge, harvest and core:rank("harvest") or math.huge,
+                (not harvest or inOrders(core, slot.item)) and core:rank("craft") or math.huge)
         end
     end
     return rank
 end
 
 
-local function nextJob(helper)
-    -- What to do now: the first of the stone's jobs there is something to do for, after what it carries is put away
-    -- Fills helper.jobStates and helper.orderStates
-    local stone = helper.stone
-    local places = Orders.places(stone)
-    helper.places, helper.stuck, helper.jobStates = places, false, {}
+local function nextJob(automaton)
+    -- What to do now: the first of the core's jobs there is something to do for, after what it carries is put away
+    -- Fills automaton.jobStates and automaton.orderStates
+    local core = automaton.core
+    local places = Orders.places(core)
+    automaton.places, automaton.stuck, automaton.jobStates = places, false, {}
     local first = nil
-    local carrying, putJob, holds = carriedRank(stone), nil, nil
-    for i, slot in ipairs(carrying and stone.carried.slots or {}) do
+    local carrying, putJob, holds = carriedRank(core), nil, nil
+    for i, slot in ipairs(carrying and core.carried.slots or {}) do
         if slot then
-            local chest, why = homeOf(helper, slot.item, places)
+            local chest, why = homeOf(automaton, slot.item, places)
             if chest ~= nil then
                 putJob = {stage = "put", needs = {}, rank = carrying}
             else
@@ -554,25 +554,25 @@ local function nextJob(helper)
             break
         end
     end
-    for i, entry in ipairs(stone.jobs) do
+    for i, entry in ipairs(core.jobs) do
         local kind = entry.kind
         local job, text, how = nil, nil, nil
         if kind == "craft" and not entry.on then
-            helper.orderStates = {}
-            for j, order in ipairs(stone.orders) do
-                helper.orderStates[j] = {text = "Crafting is turned off", kind = "wait"}
+            automaton.orderStates = {}
+            for j, order in ipairs(core.orders) do
+                automaton.orderStates[j] = {text = "Crafting is turned off", kind = "wait"}
             end
         elseif kind == "craft" and holds ~= nil then
-            helper.orderStates, helper.stuck = {}, true
-            for j, order in ipairs(stone.orders) do
-                helper.orderStates[j] = {text = holds, kind = "bad"}
+            automaton.orderStates, automaton.stuck = {}, true
+            for j, order in ipairs(core.orders) do
+                automaton.orderStates[j] = {text = holds, kind = "bad"}
             end
             text, how = holds, "bad"
         elseif kind == "craft" then
-            job, text, how = craftJob(helper, places)
-            helper.stuck = how == "bad"
-        elseif kind ~= "guard" and stone:does(kind) then
-            job, text, how = farmJob(helper, places, kind)
+            job, text, how = craftJob(automaton, places)
+            automaton.stuck = how == "bad"
+        elseif kind ~= "guard" and core:does(kind) then
+            job, text, how = farmJob(automaton, places, kind)
             if kind == "harvest" and holds ~= nil and job == nil then
                 text, how = holds, "bad"
             end
@@ -585,13 +585,13 @@ local function nextJob(helper)
                 text, how = "Next", "wait"
             end
         end
-        helper.jobStates[kind] = text ~= nil and {text = text, kind = how} or nil
+        automaton.jobStates[kind] = text ~= nil and {text = text, kind = how} or nil
     end
     if putJob ~= nil and not (first ~= nil and first.kind == "harvest" and first.rank <= carrying) then
         return putJob       -- A whole field first, then to the chest
     end
     if first ~= nil then
-        helper.stuck = helper.stuck and holds ~= nil
+        automaton.stuck = automaton.stuck and holds ~= nil
     end
     return first
 end
@@ -601,11 +601,11 @@ end
 local STAGES = {}
 
 
-function STAGES.fetch(helper, job, dt)
+function STAGES.fetch(automaton, job, dt)
     -- Chest by chest, until it has everything or no chest has more
-    local carried = helper.stone.carried
+    local carried = automaton.core.carried
     local missing = nil
-    local sources = sourcesOf(helper, job.order, helper.places) or {}
+    local sources = sourcesOf(automaton, job.order, automaton.places) or {}
     for i, need in ipairs(job.needs) do
         local short = need.count - Orders.have({carried}, need)
         if short > 0 and missing == nil then
@@ -621,7 +621,7 @@ function STAGES.fetch(helper, job, dt)
         job.stage = "work"
         return true
     end
-    local how = goTo(helper, missing.chest, dt)
+    local how = goTo(automaton, missing.chest, dt)
     if how == "never" then
         return false
     elseif how == "there" then
@@ -638,13 +638,13 @@ function STAGES.fetch(helper, job, dt)
 end
 
 
-function STAGES.work(helper, job, dt)
-    local make, carried = job.make, helper.stone.carried
+function STAGES.work(automaton, job, dt)
+    local make, carried = job.make, automaton.core.carried
     if job.station ~= nil then
         if map:peek(job.station.mx, job.station.my) ~= job.station then
             return false
         end
-        local how = goTo(helper, job.station, dt)
+        local how = goTo(automaton, job.station, dt)
         if how ~= "there" then
             return how == "going"
         end
@@ -662,56 +662,56 @@ function STAGES.work(helper, job, dt)
         return false
     end
     job.working = (job.working or 0) + dt
-    if job.working < HELPER_CRAFT_TIME then
+    if job.working < AUTOMATON_CRAFT_TIME then
         return true
     end
     job.working = 0
-    if not makeOne(helper, make) then
+    if not makeOne(automaton, make) then
         return false
     end
-    helper.made = (helper.made or 0) + make.count
+    automaton.made = (automaton.made or 0) + make.count
     job.times = job.times - 1
-    local x, y = helper.body:getWorldCenter()
+    local x, y = automaton.body:getWorldCenter()
     Sound.at("craft", x, y)
     return job.times > 0
 end
 
 
-function STAGES.collect(helper, job, dt)
+function STAGES.collect(automaton, job, dt)
     local station = job.station
     if map:peek(station.mx, station.my) ~= station then
         return false
     end
-    local how = goTo(helper, station, dt)
+    local how = goTo(automaton, station, dt)
     if how ~= "there" then
         return how == "going"
     end
     local out = station.output
     if out then
-        local left = Inventories.addStack(helper.stone.carried, out)
+        local left = Inventories.addStack(automaton.core.carried, out)
         station.output = left > 0 and {item = out.item, count = left, data = out.data} or false
     end
     return false
 end
 
 
-function STAGES.put(helper, job, dt)
+function STAGES.put(automaton, job, dt)
     -- Everything it carries that goes in the same chest
-    local carried = helper.stone.carried
+    local carried = automaton.core.carried
     local first = nil
     for i, slot in ipairs(carried.slots) do
         first = first or slot or nil
     end
-    local chest = first and homeOf(helper, first.item, helper.places) or nil
+    local chest = first and homeOf(automaton, first.item, automaton.places) or nil
     if chest == nil or map:peek(chest.mx, chest.my) ~= chest then
         return false
     end
-    local how = goTo(helper, chest, dt)
+    local how = goTo(automaton, chest, dt)
     if how ~= "there" then
         return how == "going"
     end
     for i, slot in ipairs(carried.slots) do
-        if slot and homeOf(helper, slot.item, helper.places) == chest then
+        if slot and homeOf(automaton, slot.item, automaton.places) == chest then
             Inventories.moveSlot(carried, i, chest.inventory)
         end
     end
@@ -720,10 +720,10 @@ function STAGES.put(helper, job, dt)
 end
 
 
-function STAGES.tend(helper, job, dt)
+function STAGES.tend(automaton, job, dt)
     -- Goes where it can cast at a crop from, casts, and sees whether it did something
     local crop = job.crop
-    if helper.casting ~= nil then
+    if automaton.casting ~= nil then
         return true
     end
     if job.lands ~= nil then
@@ -734,110 +734,110 @@ function STAGES.tend(helper, job, dt)
     elseif (job.lands or 0) > 0 then
         return true
     end
-    if job.casts >= HELPER_TEND_TRIES then
-        helper.avoid[crop] = helper.age + AVOID
+    if job.casts >= AUTOMATON_TEND_TRIES then
+        automaton.avoid[crop] = automaton.age + AVOID
         return false
     end
-    local tx, ty = helper:locate()
-    local finder = helper.stone.finder
-    local x, y = helper.body:getWorldCenter()
+    local tx, ty = automaton:locate()
+    local finder = automaton.core.finder
+    local x, y = automaton.body:getWorldCenter()
     local cx, cy = centerOf(crop)
-    if finder:onFloor(tx, ty) and castFrom(helper, x, y, crop, job.spell) then
-        if not job.spell:canCast(helper) then
+    if finder:onFloor(tx, ty) and castFrom(automaton, x, y, crop, job.spell) then
+        if not job.spell:canCast(automaton) then
             return false
         end
-        helper:face(cx >= x and "right" or "left")
+        automaton:face(cx >= x and "right" or "left")
         job.casts, job.lands = job.casts + 1, LANDS
-        EnemyCasting.begin(helper, job.spell, {x = cx, y = cy})
+        EnemyCasting.begin(automaton, job.spell, {x = cx, y = cy})
         return true
     end
     job.walks = (job.walks or 0) + 1
     local spots = {}
-    for i, spot in ipairs(job.walks <= TRIES and helper.stone.survey.spots or {}) do
+    for i, spot in ipairs(job.walks <= TRIES and automaton.core.survey.spots or {}) do
         local sx, sy = (spot.tx + 0.5) * TILE_SIZE, (spot.ty + 1) * TILE_SIZE - PLAYER_HEIGHT / 2
-        if math.abs(sx - cx) <= HELPER_TEND_REACH * TILE_SIZE and math.abs(sy - cy) <= HELPER_TEND_REACH * TILE_SIZE
-            and finder:onFloor(spot.tx, spot.ty) and castFrom(helper, sx, sy, crop, job.spell) then
+        if math.abs(sx - cx) <= AUTOMATON_TEND_REACH * TILE_SIZE and math.abs(sy - cy) <= AUTOMATON_TEND_REACH * TILE_SIZE
+            and finder:onFloor(spot.tx, spot.ty) and castFrom(automaton, sx, sy, crop, job.spell) then
             table.insert(spots, {spot = spot, far = math.abs(spot.tx - tx) + math.abs(spot.ty - ty)})
         end
     end
     table.sort(spots, function(a, b) return a.far < b.far end)
     for i = 1, math.min(4, #spots) do
         local spot = spots[i].spot
-        local route = finder:route(tx, ty, spot.tx, spot.ty, helper.stone:area())
+        local route = finder:route(tx, ty, spot.tx, spot.ty, automaton.core:area())
         if route ~= nil and #route > 0 then
-            helper.route, helper.goal = route, spot
+            automaton.route, automaton.goal = route, spot
             return true
         end
     end
-    helper.avoid[crop] = helper.age + AVOID
+    automaton.avoid[crop] = automaton.age + AVOID
     return false
 end
 
 
-function HelperWork.stop(helper)
-    helper.job, helper.lookForWork = nil, 0
+function AutomatonWork.stop(automaton)
+    automaton.job, automaton.lookForWork = nil, 0
 end
 
 
-function HelperWork.step(helper, dt, before)
-    -- Between two moves: true while it is at work(else it walks its rounds, see Helper:choose)
-    -- before is asked first, with enemies still to be looked at: only the work its stone has before guarding
-    local stone = helper.stone
-    local guard = before and stone:rank("guard") or math.huge
+function AutomatonWork.step(automaton, dt, before)
+    -- Between two moves: true while it is at work(else it walks its rounds, see Automaton:choose)
+    -- before is asked first, with enemies still to be looked at: only the work its core has before guarding
+    local core = automaton.core
+    local guard = before and core:rank("guard") or math.huge
     if before then
-        helper.busy = false
+        automaton.busy = false
         local any = false
-        for i, job in ipairs(stone.jobs) do
-            any = any or (i < guard and stone:does(job.kind))
+        for i, job in ipairs(core.jobs) do
+            any = any or (i < guard and core:does(job.kind))
         end
         if not any then
             return false
         end
     end
-    if #stone.orders == 0 and #(helper.farming or {}) == 0 and Inventories.isEmpty(stone.carried) then
-        helper.job, helper.stuck, helper.orderStates, helper.jobStates = nil, false, nil, nil
+    if #core.orders == 0 and #(automaton.farming or {}) == 0 and Inventories.isEmpty(core.carried) then
+        automaton.job, automaton.stuck, automaton.orderStates, automaton.jobStates = nil, false, nil, nil
         return false
     end
-    local tx, ty = helper:locate()
-    if stone.survey == nil or tx == nil or not stone.survey.safe[Pathfinder.key(tx, ty)] then
+    local tx, ty = automaton:locate()
+    if core.survey == nil or tx == nil or not core.survey.safe[Pathfinder.key(tx, ty)] then
         return false
     end
-    helper.lost = 0
-    helper.avoid = helper.avoid or setmetatable({}, {__mode = "k"})
-    local job = helper.job
-    if job ~= nil and (job.order ~= nil and not (stone:hasOrder(job.order) and stone:does("craft")) or job.kind ~= nil and not stone:does(job.kind)) then
-        job, helper.job = nil, nil      -- Its owner changed their mind
+    automaton.lost = 0
+    automaton.avoid = automaton.avoid or setmetatable({}, {__mode = "k"})
+    local job = automaton.job
+    if job ~= nil and (job.order ~= nil and not (core:hasOrder(job.order) and core:does("craft")) or job.kind ~= nil and not core:does(job.kind)) then
+        job, automaton.job = nil, nil      -- Its owner changed their mind
     end
     if job == nil or job.rank > guard then
-        helper.lookForWork = (helper.lookForWork or 0) - dt
-        if helper.lookForWork <= 0 then
-            helper.lookForWork = AGAIN
-            local found = nextJob(helper)
+        automaton.lookForWork = (automaton.lookForWork or 0) - dt
+        if automaton.lookForWork <= 0 then
+            automaton.lookForWork = AGAIN
+            local found = nextJob(automaton)
             if job == nil or (found ~= nil and found.rank < guard) then
                 job = found         -- Something it was at stays for after the fight
             end
-            helper.job = job
+            automaton.job = job
         end
         if job == nil or job.rank > guard then
             return false
         end
     end
-    helper.busy = before == true
-    local states = helper.orderStates
+    automaton.busy = before == true
+    local states = automaton.orderStates
     if job.index ~= nil and states ~= nil and states[job.index] ~= nil then
         states[job.index].text, states[job.index].kind = SAYS[job.stage], "good"
     end
-    if not STAGES[job.stage](helper, job, dt) then
-        HelperWork.stop(helper)
-        return before == true or helper.route ~= nil      -- It looks for more before it turns to an enemy
+    if not STAGES[job.stage](automaton, job, dt) then
+        AutomatonWork.stop(automaton)
+        return before == true or automaton.route ~= nil      -- It looks for more before it turns to an enemy
     end
     return true
 end
 
 
-function HelperWork.carries(helper)
+function AutomatonWork.carries(automaton)
     -- The item it shows in its hands, nil for none
-    for i, slot in ipairs(helper.stone.carried.slots) do
+    for i, slot in ipairs(automaton.core.carried.slots) do
         if slot then
             return slot.item
         end
@@ -845,4 +845,4 @@ function HelperWork.carries(helper)
     return nil
 end
 
-return HelperWork
+return AutomatonWork

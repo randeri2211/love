@@ -318,7 +318,12 @@ end
 
 
 local function near(who, x, y)
-    -- A joined player only changes blocks within its reach(a little more, the block can be big)
+    -- A joined player only changes blocks within its reach(a little more, the block can be big), their Mana Controller from
+    -- anywhere: they walk to the spots they pick for its cores(see CharacterScreen:blockInReach)
+    local block = blockAt(x, y)
+    if block ~= nil and block.runsAnywhere and block.mayUse ~= nil and block:mayUse(who) then
+        return true
+    end
     local px, py = who:mapCenter()
     return distance(px, py + 1, x, y) < INTERACT_DISTANCE + 3
 end

@@ -55,7 +55,7 @@ Enemies go up a level every {{LEVEL_DISTANCE}} tiles from the start and every {{
 ## Where to go next
 - Look for a [[RuinedCamp]]. They are common, and their chests hold a head start.
 - Try the caves for a [[SlimePit]] and its ore.
-- Collect iron. A [[ManaBattery]] stores the mana you do not use, and the machines around it run on that.
+- Collect iron. A [[ManaBattery]] stores the mana you do not use, and the machines around it run on that. It needs a [[ManaController]] near it, the heart of your mana network, which you can build before you have iron.
 `},
         {id: "farming", title: "Farming", text: `
 Crops are cooked into meals, and a meal makes you stronger for a while. You never have to eat.
@@ -94,13 +94,17 @@ At first only one rune of your spell counts on a brew. You get one more every {{
 
 Drink from the hotbar like a meal. All potions share one wait of {{POTION_REST}} seconds, and they work next to a meal. Start with the [[HealingPotion]]: zombies drop what it needs, and wheat grows anywhere.
 
-## Keeping helpers
-Your first helper is free. Every other one takes 1 mana a second from your mana network, so put its Binding Stone near a [[ManaBattery]]. Without mana the stone calls its helper back until there is some again. It keeps its gear and what it carried.
+## Keeping automatons
+Automatons live in your [[ManaController]]. Put a [[CopperAutomatonCore]] in one of its slots and an automaton comes at once. The first slot is open from the start, another opens every {{MANA_CONTROLLER_SLOT_LEVELS}} levels, up to {{MANA_CONTROLLER_SLOTS}}. You can have one controller.
 
-Start with a [[CopperBindingStone]]. An [[IronBindingStone]] and an [[ArcaniteBindingStone]] let the helper go further, take more crafting orders and carry more. They don't make it stronger: your level, its gear and its spell do that. The stone forgets its settings when you pick it up.
+An automaton works around the controller until you press "Move its area" and click another place. That place has to be near something of your mana network, so a line of [[ManaConduit|conduits]] lets it work further away. It works while you are near that place or a [[ChunkAnchor]] keeps it running.
 
-## A helper in the field
-Teach a Binding Stone's helper a spell with Grow or Harvest, and it looks after the crops and trees in its area. With Harvest it cuts wild trees there too. Choose the chest for its harvest in the stone's screen.
+Your first automaton is free. Every other one takes {{AUTOMATON_UPKEEP}} mana a second from your network. Without mana it is called back until there is some again. It keeps its gear and what it carried.
+
+An [[IronAutomatonCore]] and an [[ArcaniteAutomatonCore]] let the automaton go further, take more crafting orders and carry more. They don't make it stronger: your level, its gear and its spell do that. A core forgets its settings when you take it out, and what the automaton carried drops next to the controller.
+
+## An automaton in the field
+Teach an automaton a spell with Grow or Harvest, and it looks after the crops and trees in its area. With Harvest it cuts wild trees there too. Choose the chest for its harvest in the controller's screen.
 
 The screen also lists its jobs: Guard, Harvest, Grow and Craft. Move the most important one to the top and turn off what you don't want. With another job above Guard, it only fights when that work is done or when something hurts it.
 

@@ -108,7 +108,7 @@ end
 function Processing.update(station, dt)
     -- One step of a station's work: power, chests, fuel and progress. Sets station.state for its screen and tooltip
     local cx, cy = station.x + station.width / 2, station.y + station.height / 2
-    local node = ManaNetwork.nodeNear(cx, cy)
+    local node, off = ManaNetwork.nodeNear(cx, cy)
     local powered = node ~= nil and ManaNetwork.stored(node) > 0
     station.powered = powered
     if powered then
@@ -134,7 +134,7 @@ function Processing.update(station, dt)
         return
     end
     if process.needsMana and not powered then
-        station.progress, station.state = 0, "Needs a mana network"
+        station.progress, station.state = 0, off and "Needs your Mana Controller" or "Needs a mana network"
         return
     end
 

@@ -30,7 +30,7 @@ RUN_TESTS = false               -- --test runs tests/lootTests and quits
 BALANCE_REPORT = false          -- --balance prints tests/balanceReport and quits
 TUNE_LEAP = false               -- --tune-leap changes the timing of the Knight Lord's sword live(see tools/leapTune)
 BOSS_FIGHT = nil                -- --boss <name> starts at that boss's lair, geared for it(see tools/bossFight)
-HELPER_TEST = false             -- --helper starts in a small base with a bound helper(see tools/helperTest)
+AUTOMATON_TEST = false          -- --automaton starts in a small base with a bound automaton(see tools/automatonTest)
 -- Multiplayer without the menu(see network/net.lua): --host <world> plays that world and listens for players,
 -- --join <address> connects to a host, --name <name> and --port <number> go with either
 LAUNCH_HOST, LAUNCH_JOIN, LAUNCH_NAME, LAUNCH_PORT = nil, nil, nil, nil
@@ -47,7 +47,7 @@ for i, a in ipairs(arg or {}) do
     WIKI = WIKI or a == "--wiki"
     RUN_TESTS = RUN_TESTS or a == "--test"
     BALANCE_REPORT = BALANCE_REPORT or a == "--balance"
-    HELPER_TEST = HELPER_TEST or a == "--helper"
+    AUTOMATON_TEST = AUTOMATON_TEST or a == "--automaton"
     TUNE_LEAP = TUNE_LEAP or a == "--tune-leap"
     local value = (arg or {})[i + 1]
     if a == "--boss" then
@@ -87,7 +87,7 @@ if RELEASE then
     RUN_TESTS = false
     BALANCE_REPORT = false
     BOSS_FIGHT = nil
-    HELPER_TEST = false
+    AUTOMATON_TEST = false
     TUNE_LEAP = false
 end
 if not TESTING then
@@ -782,6 +782,9 @@ MANA_DEEP_COLOR = {0.1, 0.16, 0.55}     -- The mana color from its depths to its
 MANA_BRIGHT_COLOR = {0.55, 0.9, 1}
 MANA_BATTERY_CAPACITY = 10000   -- Mana a battery holds
 MANA_BATTERY_HP = 30
+MANA_CONTROLLER_CAPACITY = 1000 -- And a Mana Controller(see blocks/manaController)
+MANA_CONTROLLER_SLOTS = 6       -- Automaton Cores it can hold, the first slot is open from the start
+MANA_CONTROLLER_SLOT_LEVELS = 10    -- Another opens every this many levels of its owner
 MANA_NETWORK_REACH = 5          -- Tiles a battery reaches(from its edge)
 MANA_BEAM_WIDTH = 6             -- Pixels across a network beam
 MANA_BEAM_LINGER = 0.25         -- Seconds a beam stays after mana stopped moving through it
@@ -919,53 +922,53 @@ CAULDRON_REST = 1               -- Seconds between two brews
 NIGHT_SIGHT_COLOR = {0.75, 0.95, 0.85}
 NIGHT_SIGHT_LIGHT = 0.65        -- How bright the plain potion's is at its drinker
 NIGHT_SIGHT_DECAY = 0.97        -- What is left of it after every tile of air
-HELPER_CATEGORY = 7     -- Bound helpers, they only collide with blocks too
+AUTOMATON_CATEGORY = 7  -- Bound automatons, they only collide with blocks too
 
 -- Lifts(see blocks/liftBlock)
 LIFT_HEIGHT = 12                -- Tiles over a lift its column goes
 LIFT_SPEED = 6 * TILE_SIZE
 LIFT_COLOR = {0.45, 0.85, 1}
 
--- Bound helpers(see entities/helper and blocks/bindingStone)
-HELPER_HP = 100
-HELPER_BUILD = {intelligence = 3, constitution = 3, concentration = 2}     -- Where its level's stat points go
-HELPER_LEVEL_SHARE = 0.5        -- Its level is this part of its owner's
-HELPER_SPELLS = 1               -- Spells it can be taught: what it does is a choice, one helper cant guard and farm and more
-HELPER_HEAL = 3                 -- Health a second it gets back after HELPER_HEAL_WAIT seconds without a hit
-HELPER_HEAL_WAIT = 5
-HELPER_MANA_REGEN = 3           -- Mana a second it gets on its own
-HELPER_MANA_FILL = 8            -- Mana a second its owner's network gives it, when a node is in reach of its stone
-HELPER_UPKEEP = 1               -- Mana a second its owner's network pays to keep it, the owner's first helper is free
-HELPER_WAKE = 10                -- Seconds of upkeep a network needs before a helper called back for mana returns
-HELPER_REFORM = 20              -- Seconds after it falls before its stone makes it again
-HELPER_LOOK = 0.25              -- Seconds between looks for enemies
-HELPER_KEEP = 5                 -- Tiles a guard likes to keep from an enemy
-HELPER_HURRY = 1.9              -- How much faster it walks away from an enemy than on its rounds
-HELPER_CAST_REST = 0.25         -- Seconds a guard waits between casts(enemies wait ENEMY_CAST_REST)
-HELPER_BEAM_PUSH = 0.2          -- Least knockback of a guard's held laser, it stands still and has to keep them off
-HELPER_TEND_REACH = 6           -- Furthest it casts Grow and Harvest from, in tiles
-HELPER_TEND_TRIES = 3           -- Casts at one crop that do nothing before it leaves it alone for a while
-HELPER_JOBS = {"guard", "harvest", "grow", "craft"}     -- The order a new Binding Stone has them in(see blocks/bindingStone)
-HELPER_FIGHT_BACK = 4           -- Seconds after a hit it fights whatever its first job is
-HELPER_BATCH = 10               -- Most times it makes something before it brings it away
-HELPER_CRAFT_TIME = 1.5         -- Seconds it takes to make something once
-HELPER_REACH = 2.2              -- Tiles from the middle of its body it reaches a chest or station
-HELPER_SPEED = 3.5 * TILE_SIZE
-HELPER_JUMP = 4.4               -- The highest jump in tiles, about the player's
-HELPER_DROP = 12                -- The deepest fall it takes on purpose
-HELPER_SKIN = "helper"          -- A figure of carved stone, like the stone it is bound to
-HELPER_COLOR = {0.45, 0.85, 1}
-HELPER_WALK_CYCLE = 0.8
-HELPER_RADIUS = 14              -- Tiles from its stone it goes at first, set in the stone's screen up to the stone's range(see STONES in blocks/bindingStone)
-HELPER_MIN_RADIUS = 4
-HELPER_REST = {0.6, 2.5}        -- Seconds it waits somewhere before it goes on
-HELPER_LOST_TIME = 3            -- Seconds without a way home before its stone calls it back
-HELPER_POINTS = 8               -- Places it can be told to walk between(see BindingStone:mark)
-HELPER_LEARN_DELAY = 0.4        -- Seconds after the last change to its area before it is looked over again
-HELPER_SURVEY_NODES = 4         -- Places it looks over each step
+-- Bound automatons(see entities/automaton and entities/automatonCore)
+AUTOMATON_HP = 100
+AUTOMATON_BUILD = {intelligence = 3, constitution = 3, concentration = 2}  -- Where its level's stat points go
+AUTOMATON_LEVEL_SHARE = 0.5     -- Its level is this part of its owner's
+AUTOMATON_SPELLS = 1            -- Spells it can be taught: what it does is a choice, one automaton cant guard and farm and more
+AUTOMATON_HEAL = 3              -- Health a second it gets back after AUTOMATON_HEAL_WAIT seconds without a hit
+AUTOMATON_HEAL_WAIT = 5
+AUTOMATON_MANA_REGEN = 3        -- Mana a second it gets on its own
+AUTOMATON_MANA_FILL = 8         -- Mana a second its owner's network gives it, when a node is in reach of its core's spot
+AUTOMATON_UPKEEP = 1            -- Mana a second its owner's network pays to keep it, the owner's first automaton is free
+AUTOMATON_WAKE = 10             -- Seconds of upkeep a network needs before an automaton called back for mana returns
+AUTOMATON_REFORM = 20           -- Seconds after it falls before its core makes it again
+AUTOMATON_LOOK = 0.25           -- Seconds between looks for enemies
+AUTOMATON_KEEP = 5              -- Tiles a guard likes to keep from an enemy
+AUTOMATON_HURRY = 1.9           -- How much faster it walks away from an enemy than on its rounds
+AUTOMATON_CAST_REST = 0.25      -- Seconds a guard waits between casts(enemies wait ENEMY_CAST_REST)
+AUTOMATON_BEAM_PUSH = 0.2       -- Least knockback of a guard's held laser, it stands still and has to keep them off
+AUTOMATON_TEND_REACH = 6        -- Furthest it casts Grow and Harvest from, in tiles
+AUTOMATON_TEND_TRIES = 3        -- Casts at one crop that do nothing before it leaves it alone for a while
+AUTOMATON_JOBS = {"guard", "harvest", "grow", "craft"}  -- The order a new core has them in(see entities/automatonCore)
+AUTOMATON_FIGHT_BACK = 4        -- Seconds after a hit it fights whatever its first job is
+AUTOMATON_BATCH = 10            -- Most times it makes something before it brings it away
+AUTOMATON_CRAFT_TIME = 1.5      -- Seconds it takes to make something once
+AUTOMATON_REACH = 2.2           -- Tiles from the middle of its body it reaches a chest or station
+AUTOMATON_SPEED = 3.5 * TILE_SIZE
+AUTOMATON_JUMP = 4.4            -- The highest jump in tiles, about the player's
+AUTOMATON_DROP = 12             -- The deepest fall it takes on purpose
+AUTOMATON_SKIN = "automaton"       -- A figure of carved stone
+AUTOMATON_COLOR = {0.45, 0.85, 1}
+AUTOMATON_WALK_CYCLE = 0.8
+AUTOMATON_RADIUS = 14           -- Tiles from its core's spot it goes at first, set in the controller's screen up to the core's range(see items/automatonCores)
+AUTOMATON_MIN_RADIUS = 4
+AUTOMATON_REST = {0.6, 2.5}     -- Seconds it waits somewhere before it goes on
+AUTOMATON_LOST_TIME = 3         -- Seconds without a way home before its core calls it back
+AUTOMATON_POINTS = 8            -- Places it can be told to walk between(see AutomatonCore:mark)
+AUTOMATON_LEARN_DELAY = 0.4     -- Seconds after the last change to its area before it is looked over again
+AUTOMATON_SURVEY_NODES = 4      -- Places it looks over each step
 -- Its body for the route search, in tiles(see world_utils/pathfinder)
-HELPER_BODY = {width = PLAYER_WIDTH / TILE_SIZE, height = PLAYER_HEIGHT / TILE_SIZE, speed = HELPER_SPEED / TILE_SIZE,
-    gravity = GRAVITY / TILE_SIZE, rise = HELPER_JUMP, drop = HELPER_DROP, liftSpeed = LIFT_SPEED / TILE_SIZE, liftHeight = LIFT_HEIGHT}
+AUTOMATON_BODY = {width = PLAYER_WIDTH / TILE_SIZE, height = PLAYER_HEIGHT / TILE_SIZE, speed = AUTOMATON_SPEED / TILE_SIZE,
+    gravity = GRAVITY / TILE_SIZE, rise = AUTOMATON_JUMP, drop = AUTOMATON_DROP, liftSpeed = LIFT_SPEED / TILE_SIZE, liftHeight = LIFT_HEIGHT}
 
 IN_WORLD_STATE = "IN_WORLD"
 PICK_WORKD_STATE = "PICK_WORLD"

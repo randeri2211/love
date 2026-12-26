@@ -1,6 +1,8 @@
 local ManaNetwork = require "world_utils.manaNetwork"
 local Items = require "items.items"
 local Sound = require "world_utils.sound"
+local Popups = require "world_utils.popups"
+local Players = require "entities.players"
 
 -- Placing blocks from the selected hotbar slot at a spot in the world
 -- Building.target says what would happen at a spot, placing and the preview both use it so they always agree
@@ -19,7 +21,7 @@ local function overlapsBody(x1, y1, x2, y2)
     p_world:queryBoundingBox(x1 + 1, y1 + 1, x2 - 1, y2 - 1, function(fixture)
         local category = fixture:getCategory()
         if category == PLAYER_CATEGORY or category == ENEMY_CATEGORY or category == ITEM_CATEGORY
-            or category == HELPER_CATEGORY then
+            or category == AUTOMATON_CATEGORY then
             blocked = true
             return false    -- Stop looking
         end
@@ -77,7 +79,7 @@ function Building.target(player, x, y)
     end
 
     local class = BLOCK_REGISTRY[target.block]
-    local problem = class.placeProblem ~= nil and not outside and class.placeProblem(mx, my, class) or nil    -- A crop needs soil
+    local problem = class.placeProblem ~= nil and not outside and class.placeProblem(mx, my, class, player) or nil    -- A crop needs soil
     local px, py = player.body:getWorldCenter()
     if outside then
         target.reason = "Outside the world"
@@ -107,6 +109,13 @@ function Building.place(player, x, y)
     -- Places the selected block at love x, y and uses one from the hotbar, true when it was placed
     local target = Building.target(player, x, y)
     if target == nil or not target.ok then
+        -- A joined player's computer doesnt see their controller from far away and shows the spot as free
+        local now = love.timer.getTime()
+        if target ~= nil and BLOCK_REGISTRY[target.block].networkController and player ~= Players.localPlayer
+            and now >= (player.refusedAt or 0) then
+            player.refusedAt = now + TOO_HARD_TIME
+            Popups.add(target.reason, target.box[1], target.box[2], BLOCK_COLOR)
+        end
         return false
     end
     -- Plants in the way are cleared first, dropping what they give

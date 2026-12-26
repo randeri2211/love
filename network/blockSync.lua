@@ -64,7 +64,7 @@ Net.on("blocks", function(message)
 end)
 
 
--- A chest's name goes to everyone at once: whoever isnt looking into the chest sees it too(a bound helper's screen)
+-- A chest's name goes to everyone at once: whoever isnt looking into the chest sees it too(a bound automaton's screen)
 ChestBlock.onNamed = function(chest)
     if Net.role == "host" then
         Net.broadcast({type = "named", x = chest.mx, y = chest.my, name = chest.customName})

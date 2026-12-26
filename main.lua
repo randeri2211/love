@@ -137,8 +137,8 @@ function love.load(args)
         end
         return
     end
-    if HELPER_TEST then
-        require("tools.helperTest").start()     -- A small base with a bound helper(see tools/helperTest)
+    if AUTOMATON_TEST then
+        require("tools.automatonTest").start()     -- A small base with a bound automaton(see tools/automatonTest)
         return
     end
     launchMultiplayer()
@@ -248,7 +248,7 @@ local function gameStep(dt)
     if Net.role ~= "client" then
         ManaNetwork.update(dt)      -- A full player's regen fills the batteries around them(see world_utils/manaNetwork)
         Simulation.update(dt)       -- Network chunks keep running while the player is away(see world_utils/simulation)
-        map.helpers:update()        -- Moved by their stones just now, the others freeze(see entities/helpers)
+        map.automatons:update()        -- Moved by their stones just now, the others freeze(see entities/automatons)
         map.enemies:update(dt)
         Spawner.update(dt)      -- New enemies around the player, far spawned ones go(see world_utils/spawner)
     else
@@ -401,7 +401,7 @@ function love.draw()
             end
             spells:draw()
             map.enemies:drawCasting()
-            map.helpers:drawCasting()
+            map.automatons:drawCasting()
             map.enemies:drawEcho()     -- Only while the Echo Charm is worn(see Enemies:drawEcho)
             OreSight.draw()     -- Only while the Prospector's Loupe is worn(see world_utils/oreSight)
             for i, each in ipairs(Players.all) do
@@ -411,7 +411,7 @@ function love.draw()
             PlayerSync.drawNames()
             local screen = uihandler.characterScreen
             if screen ~= nil then
-                screen:drawWorld()      -- A helper's patrol points while its stone is open
+                screen:drawWorld()      -- An automaton's patrol points while its stone is open
             end
             if not paused and Slab.IsVoidHovered() and not (screen ~= nil and screen:marking()) then
                 local mx, my = mouseToLove()

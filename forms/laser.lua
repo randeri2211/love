@@ -201,7 +201,7 @@ function Laser:updateHeld(dt)
     end
     local caster = self.player
     local cx, cy = caster.body:getWorldCenter()
-    -- Where it aims: a caster that aims on its own(a bound helper at its enemy, see Helper:aimPoint) says where,
+    -- Where it aims: a caster that aims on its own(a bound automaton at its enemy, see Automaton:aimPoint) says where,
     -- and lets go when it has nothing to aim at, a player at the point its command aims at(the mouse)
     local mx, my
     if self.aim ~= nil then

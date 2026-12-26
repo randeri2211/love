@@ -1,5 +1,5 @@
 local Enemies = require "entities.enemies"
-local Helpers = require "entities.helpers"
+local Automatons = require "entities.automatons"
 local Generator = require "world_utils.generator"
 local Drops = require "world_utils.drops"
 local Projectiles = require "world_utils.projectiles"
@@ -38,9 +38,8 @@ end
 function Map:emptyMap()
     -- Forgets every chunk, the map starts over from its seed
     self.enemies = Enemies:new()
-    self.helpers = Helpers.new()        -- Bound helpers(see entities/helpers)
-    self.watchers = {}          -- Told about every block placed or removed: watchers[owner] = fn(x, y)(see BindingStone:plan)
-    self.freeHelpers = {}       -- By owner's name, the stone whose helper needs no upkeep(see BindingStone:isFree)
+    self.automatons = Automatons.new()        -- Bound automatons(see entities/automatons)
+    self.watchers = {}          -- Told about every block placed or removed: watchers[owner] = fn(x, y)(see AutomatonCore:plan)
     self.hurt = {}              -- Damaged blocks and the seconds since each was hit(see healBlocks)
     self.lifts = {}             -- Loaded lifts, their columns are drawn(see drawGlow)
     if self.drops ~= nil then
@@ -936,7 +935,7 @@ function Map:draw()
     self:drawCracks(cracked)
 
     self.drops:draw()
-    self.helpers:draw()
+    self.automatons:draw()
     map.enemies:draw()
     self.projectiles:draw()
 end
@@ -972,8 +971,8 @@ local function inFront(block)
             look(enemy, function() enemy:draw() end)
         end
     end
-    for i, helper in ipairs(map.helpers.list) do
-        look(helper, function() helper:draw() end)
+    for i, automaton in ipairs(map.automatons.list) do
+        look(automaton, function() automaton:draw() end)
     end
     return found
 end

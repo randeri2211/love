@@ -148,6 +148,7 @@ add("Mana network", function()
     for tx = -38, 38, 4 do
         put(tx, top - 6, "ManaConduit")
     end
+    put(-29, top, "ManaController"):placeParts()
 end)
 
 add("10 guards, 20 enemies", function()
@@ -156,11 +157,17 @@ add("10 guards, 20 enemies", function()
     local b = put(-2, top, "ManaBattery")
     b:placeParts()
     b.mana = MANA_BATTERY_CAPACITY
-    for i = 0, 9 do
-        local stone = put(-20 + i * 4 + (i >= 5 and 4 or 0), top, "IronBindingStone")
-        stone.boundTo = Players.localPlayer.name
-        stone:teach("Guard", Spell:new("Bullet", {"Damage"}))
-        put(-20 + i * 4 + (i >= 5 and 4 or 0), top - 5, "ManaConduit")
+    local controller = put(1, top, "ManaController")
+    controller:placeParts()
+    for i = 0, 9 do     -- More than it has slots for
+        local tx = -20 + i * 4 + (i >= 5 and 4 or 0)
+        local core = controller:putIn(i + 1, "IronAutomatonCore")
+        core:setSpot(loveToMap(tx * TILE_SIZE, top * TILE_SIZE))
+        core:teach("Guard", Spell:new("Bullet", {"Damage"}))
+        local conduit = put(tx, top - 5, "ManaConduit")
+        for j, block in ipairs({conduit, b, controller}) do
+            block.networkOwner = Players.localPlayer.name
+        end
     end
     for i = 1, 20 do
         enemy(i % 2 == 0 and "Slime" or "Zombie", (i % 2 == 0 and -36 or 36) + (i % 5), top - 2)
@@ -170,14 +177,12 @@ end, function(dt)
     for i, e in pairs(map.enemies.enemies) do
         e.hpBar.currentHP = e.hpBar.maxHP
     end
-    for block in pairs(map.tickers) do
-        if block.helper then
-            block.helper.hpBar.currentHP = block.helper.hpBar.maxHP
-        end
+    for i, automaton in ipairs(map.automatons.list) do
+        automaton.hpBar.currentHP = automaton.hpBar.maxHP
     end
     for node in pairs(map.manaNodes) do
         if node.mana ~= nil then
-            node.mana = MANA_BATTERY_CAPACITY
+            node.mana = node.capacity or MANA_BATTERY_CAPACITY
         end
     end
 end)
@@ -188,6 +193,7 @@ add("Anchors, 75 far chunks", function()
     local b = put(0, top, "ManaBattery")
     b:placeParts()
     b.mana = MANA_BATTERY_CAPACITY
+    put(-4, top, "ManaController"):placeParts()
     -- Three anchors far to the right on a line of conduits, each running 5 x 5 chunks with slimes in them
     for tx = 5, 900, 5 do
         local ty = Generator.surfaceRow(tx, map.seed, map.settings) - 1

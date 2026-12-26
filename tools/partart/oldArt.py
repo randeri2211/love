@@ -1,6 +1,6 @@
 """Redraws the oldest art, finer(edit the pngs by hand after): tiles/<name>.png and icons/<name>.png in assets/art32, which are drawn
 over the cells of blocks.png and items.png(see sheetWithOwnArt in assets/assetLoader), the one tile machines and the battery in
-machines/, and skins/helper.png. Running it again overwrites them, name some to draw only those: oldArt.py forge helper.
+machines/, and skins/automaton.png. Running it again overwrites them, name some to draw only those: oldArt.py forge automaton.
 Run it from the project folder with a Python that has Pillow."""
 import math, random, sys
 from PIL import Image
@@ -637,11 +637,11 @@ def core():
     p.outline().save("icons/core")
 
 
-# The helper: a figure of carved stone its Binding Stone holds together, light in its joints, a rune in its chest
+# The automaton: a figure of carved stone its Automaton Core holds together, light in its joints, a rune in its chest
 ROCK = [(40, 46, 62), (62, 72, 92), (88, 102, 124), (118, 136, 158), (158, 178, 196)]
 
 
-def helper():
+def automaton():
     mask = Image.open(ART + "skins/humanoid_template.png").convert("RGBA").load()
     p, r = Pic(92, 48), random.Random(3)
     cells = {"head": (0, 0, 32, 32), "torso": (32, 0, 32, 44), "upper": (64, 0, 12, 24), "fore": (64, 24, 12, 24), "leg": (76, 0, 16, 48)}
@@ -699,11 +699,11 @@ def helper():
         for y in range(38, 47):
             if p.has(x, y) and p.px[x, y][:3] != (26, 30, 44):
                 p.dot(x, y, ROCK[3 if y == 38 else 1 if y > 43 else 2])
-    p.im.save(ART + "skins/helper.png")
+    p.im.save(ART + "skins/automaton.png")
 
 
 ALL = [woodworking, forge, altar, lairStone, torch, tallGrass, scribesDesk, manaBattery, chunkAnchor, manaConduit, bar, gel, bone, flesh, ink,
-    hay, shard, dust, wing, scroll, helmet, chestplate, leggings, boots, trinket, core, helper]
+    hay, shard, dust, wing, scroll, helmet, chestplate, leggings, boots, trinket, core, automaton]
 CHESTS = {"woodenChest": (WOOD, GOLD, GOLD), "ironChest": (STONE, STEEL, GOLD), "arcaniteChest": (NAVY, CYAN, CYAN, CYAN)}
 wanted = sys.argv[1:]
 for draw in ALL:

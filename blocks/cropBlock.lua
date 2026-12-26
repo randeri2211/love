@@ -135,7 +135,7 @@ end
 
 
 function CropBlock:tend(tends, who)
-    -- A spell touched it(see magic/tending). who cast it, a helper keeps what it harvests
+    -- A spell touched it(see magic/tending). who cast it, an automaton keeps what it harvests
     if tends.harvest > 0 and self:isRipe() then
         self:harvest(tends, who)
     end
@@ -183,9 +183,9 @@ end
 function CropBlock:harvest(tends, who)
     -- Picked by magic: it is planted again for free, so it only gives more seeds now and then
     local more = love.math.random() < (tends.harvest - 1) * HARVEST_MORE and 1 or 0
-    local helper = who ~= nil and who.receive ~= nil and who or nil     -- A player picks theirs up from the ground
-    self:hand(helper, self:produce(), amount(self.crop.count) + more)
-    self:hand(helper, self.crop.seeds, love.math.random() < HARVEST_SEED_CHANCE and 1 or 0)
+    local automaton = who ~= nil and who.receive ~= nil and who or nil     -- A player picks theirs up from the ground
+    self:hand(automaton, self:produce(), amount(self.crop.count) + more)
+    self:hand(automaton, self.crop.seeds, love.math.random() < HARVEST_SEED_CHANCE and 1 or 0)
     self.grown, self.at, self.quick, self.quickUntil, self.changed = 0, map.time or 0, 1, 0, false
     Sound.at("breakDirt", self.x, self.y, {volume = 0.5, pitch = 1.4})
     map:blockChanged(self.mx, self.my)

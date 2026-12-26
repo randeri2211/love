@@ -79,7 +79,7 @@ function AnchorPanel:update(x, y, windowW, windowH, anchor)
             total = total + battery.mana
         end
         top = sheet:row("Its network", math.floor(total), left, top, w, MANA_TEXT)
-        top = sheet:wrapped(powered and "Running" or "No mana: only its own chunk runs", left, top, w, powered and GOOD_COLOR or BAD_COLOR)
+        top = sheet:wrapped(powered and "Running" or ManaNetwork.isOn(anchor) and "No mana: only its own chunk runs" or "Needs your Mana Controller: only its own chunk runs", left, top, w, powered and GOOD_COLOR or BAD_COLOR)
         sheet:wrapped("The minimap (" .. MINIMAP_KEY:upper() .. ") shows the chunks that keep running", left, top + 6, w, HINT_COLOR)
         sheet:finish()
     Slab.EndWindow()

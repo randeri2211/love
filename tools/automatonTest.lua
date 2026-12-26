@@ -7,14 +7,14 @@ local Tools = require "items.tools"
 local Orders = require "items.orders"
 local WorldClock = require "world_utils.worldClock"
 
--- Trying the bound helper(see entities/helper) without playing up to it: --helper starts a new world with a small base,
--- a Binding Stone whose helper guards it and makes things from the chest upstairs, blocks and gear in the bag, and night so enemies come
+-- Trying the bound automaton(see entities/automaton) without playing up to it: --automaton starts a new world with a small base,
+-- a Mana Controller whose automaton guards it and makes things from the chest upstairs, blocks and gear in the bag, and night so enemies come
 -- The world has no name, so it is never saved
-local HelperTest = {}
+local AutomatonTest = {}
 local NIGHT = 0.86          -- The time of day it starts at(see WorldClock.phase)
 
--- # stone bricks, - platform, L lift, B binding stone, t torch, C and O chests, W and F stations, d dirt with w, m and p crops on it, everything else is cleared. The last row is the ground
-HelperTest.BASE = {
+-- # stone bricks, - platform, L lift, B Mana Controller(two tiles each way), t torch, C and O chests, W and F stations, d dirt with w, m and p crops on it, everything else is cleared. The last row is the ground
+AutomatonTest.BASE = {
     "##############################",
     "#............................#",
     "#............................#",
@@ -28,24 +28,25 @@ HelperTest.BASE = {
     "#.....t............t........t#",
     "#............................#",
     "....###.........##............",
-    "...#####wwwBmmm####pppF.......",
-    "########ddd#ddd####ddd##L#####",
+    "...#####wwwB.mmm###pppF.......",
+    "########ddd##ddd###ddd##L#####",
 }
-local LEGEND = {["#"] = "StoneBricks", ["-"] = "Platform", L = "Lift", B = "IronBindingStone", t = "Torch",
+local LEGEND = {["#"] = "StoneBricks", ["-"] = "Platform", L = "Lift", B = "ManaController", t = "Torch",
     C = "WoodenChest", O = "WoodenChest", W = "WoodworkingStation", F = "Forge",
     d = "Dirt", w = "WheatCrop", m = "ManarootCrop", p = "PepperCrop"}
-local ITEMS = {{"Platform", 50}, {"Lift", 10}, {"StoneBricks", 100}, {"CopperBindingStone", 1}, {"IronBindingStone", 1}, {"ArcaniteBindingStone", 1}, {"Torch", 20},
+local ITEMS = {{"Platform", 50}, {"Lift", 10}, {"StoneBricks", 100}, {"CopperAutomatonCore", 1}, {"IronAutomatonCore", 1}, {"ArcaniteAutomatonCore", 1}, {"Torch", 20},
     {"IronHelmet", 1}, {"IronChestplate", 1}, {"IronLeggings", 1}, {"IronBoots", 1}, {"ManaBattery", 2}, {"ManaConduit", 10},
     {"WheatSeeds", 10}, {"ManarootSeeds", 10}, {"PepperSeeds", 10}, {"Acorn", 5}, {"PineCone", 5}, {"WillowCutting", 5}, {"CookingPot", 1}, {"Cauldron", 1}, {"RottenFlesh", 15}, {"Wheat", 9}, {"SlimeGel", 15}, {"Cactus", 6}, {"Manaroot", 8}, {"Bread", 2}, {"ManaStew", 2}, {"SpicyStew", 2}}
 local STORED = {{"IronOre", 40}, {"CopperOre", 40}, {"OakWood", 150}, {"Stone", 100}, {"ArcaneDust", 20}}   -- In the first chest
-local LEVEL = 10            -- The player's, and half of it the helper's
-local POINTS = {{-6, -2}, {12, 0}, {8, -6}}     -- What its helper walks between when it has nothing to do, tiles from the stone
-local ORDERS = {{"IronBar", 20}, {"WoodenChest", 3}}      -- What its helper is told to make, and how many to keep
+local LEVEL = 10            -- The player's, and half of it the automaton's
+local POINTS = {{-6, -2}, {12, 0}, {8, -6}}     -- What its automaton walks between when it has nothing to do, tiles from its spot
+local ORDERS = {{"IronBar", 20}, {"WoodenChest", 3}}      -- What its automaton is told to make, and how many to keep
 local COMERS = {{-14, 3}, {-18, 3}, {44, 3}}        -- Zombies that are on their way at the start: tile from the left wall, level
-local STORED_MANA = 3000    -- In the battery next to the second stone
-local SECOND = 26           -- The second stone: tile from the left wall, on the ground floor
+local STORED_MANA = 3000    -- In the battery
+local CORE = "IronAutomatonCore"
+local SECOND = 26           -- The second core's spot: tile from the left wall, on the ground floor, next to the battery
 local SAPLING = {-3, "OakSapling"}    -- Outside: tile from the left wall, about to be a tree
--- The player's spells. A helper knows one: the first stone's guards with the first, the second stone's farms with the second
+-- The player's spells. An automaton knows one: the first core's guards with the first, the second core's farms with the second
 local BOOK = {
     {"Damage laser", {"Laser", {"Damage", "Damage"}}},
     {"Tend the field", {"Area", {"Harvest", "Grow"}}},
@@ -57,9 +58,9 @@ local BOOK = {
 }
 
 
-function HelperTest.build(rows, left, top, owner)
-    -- Makes a drawn base in the world, its top left tile at left, top. Returns its binding stones
-    local stones = {}
+function AutomatonTest.build(rows, left, top, owner)
+    -- Makes a drawn base in the world, its top left tile at left, top. Returns its Mana Controllers
+    local controllers = {}
     for i, row in ipairs(rows) do
         for j = 1, #row do
             local char = row:sub(j, j)
@@ -79,22 +80,25 @@ function HelperTest.build(rows, left, top, owner)
                     end
                 end
                 if char == "B" then
-                    block.boundTo = owner or false
-                    table.insert(stones, block)
+                    block.networkOwner = owner
+                    table.insert(controllers, block)
                 end
             end
         end
     end
-    return stones
+    for i, controller in ipairs(controllers) do     -- Over the cleared tiles around it
+        controller:placeParts()
+    end
+    return controllers
 end
 
 
-function HelperTest.start(calm)
-    -- calm leaves the helper without a job and the enemies out(for the tests)
+function AutomatonTest.start(calm)
+    -- calm leaves the automaton without a job and the enemies out(for the tests). Returns the cores in its controller
     initVars()
     currentWorld = nil
     local player = Players.localPlayer
-    local rows = HelperTest.BASE
+    local rows = AutomatonTest.BASE
     local left = 6
     local top = math.floor(map:surfaceY(left + 15) / TILE_SIZE) - (#rows - 1)
     for x = left - 3, left + #rows[1] + 2 do        -- Open sky over it, whole ground under it
@@ -103,7 +107,9 @@ function HelperTest.start(calm)
             map:set(mx, my, y >= top + #rows - 1 and map:newBlock("Dirt", mx, my) or nil)
         end
     end
-    local stones = HelperTest.build(rows, left, top, player.name)
+    player.name = player.name or "Player"
+    local controller = AutomatonTest.build(rows, left, top, player.name)[1]
+    local cores = {controller:putIn(1, CORE)}
     local mx, my = left + SAPLING[1] + map.center.x + 1, map.center.y + 1 - (top + #rows - 2)
     local sapling = map:newBlock(SAPLING[2], mx, my)
     map:set(mx, my, sapling)
@@ -116,27 +122,30 @@ function HelperTest.start(calm)
     if calm then
         manageHitbox()
         game_state = IN_WORLD_STATE
-        return stones
+        return cores
     end
+    Levels.setLevel(player, LEVEL, {intelligence = 2, constitution = 2, concentration = 1})
     local sx = left + SECOND + map.center.x + 1
-    local second = map:newBlock("IronBindingStone", sx, my)
-    second.boundTo = player.name or false
-    map:set(sx, my, second)
-    stones[1].free = true
-    local battery = map:newBlock("ManaBattery", sx + 2, my)      -- The second helper has an upkeep
-    battery.mana = STORED_MANA
+    local battery = map:newBlock("ManaBattery", sx + 2, my)      -- The second automaton has an upkeep
+    battery.mana, battery.networkOwner = STORED_MANA, player.name
     map:set(sx + 2, my, battery)
     battery:placeParts()
-    table.insert(stones, second)
-    Levels.setLevel(player, LEVEL, {intelligence = 2, constitution = 2, concentration = 1})
+    for tx = controller.mx + 5, sx, 4 do         -- Joined to the controller
+        local conduit = map:newBlock("ManaConduit", tx, my + 3)
+        conduit.networkOwner = player.name
+        map:set(tx, my + 3, conduit)
+    end
+    controller.ownerLevel = LEVEL
+    cores[2] = controller:putIn(2, CORE)
+    cores[2]:setSpot(sx, my)
     local wand = Tools.roll("Wand", LEVEL)
     if wand then
         Inventories.addStack(player.inventory, wand)
     end
     for i, each in ipairs(BOOK) do
         local entry = Spellbooks.add(player.spellbook, each[1], Spell:new(each[2][1], each[2][2]))
-        if stones[i] ~= nil then
-            stones[i]:teach(entry.name, entry.spell)
+        if cores[i] ~= nil then
+            cores[i]:teach(entry.name, entry.spell)
         end
     end
     for i, each in ipairs(ORDERS) do
@@ -144,14 +153,14 @@ function HelperTest.start(calm)
             if make.output == each[1] then
                 local order = Orders.new(make)
                 order.keep = each[2]
-                table.insert(stones[1].orders, order)
+                table.insert(cores[1].orders, order)
                 break
             end
         end
     end
     for i, point in ipairs(POINTS) do
-        local cx, cy = stones[1]:tilePos()
-        stones[1]:mark(cx + point[1], cy + point[2])
+        local cx, cy = cores[1]:tilePos()
+        cores[1]:mark(cx + point[1], cy + point[2])
     end
     map.time = NIGHT * WorldClock.dayLength()
     for i, comer in ipairs(COMERS) do
@@ -163,7 +172,7 @@ function HelperTest.start(calm)
     end
     manageHitbox()
     game_state = IN_WORLD_STATE
-    return stones
+    return cores
 end
 
-return HelperTest
+return AutomatonTest

@@ -11,6 +11,7 @@ local ManaConduit = Block:new()
 ManaConduit.solid = false
 ManaConduit.needsSupport = true
 ManaConduit.manaNode = true
+ManaConduit.netLive = {"networkOn"}     -- What the host tells everyone as it changes(see network/liveSync)
 ManaConduit.light = MANA_CONDUIT_LIGHT
 ManaConduit.CRYSTAL = {6, 2, 4, 6}     -- The crystal in its 16 x 16 picture at the 16 pixel layout: x, y, width, height
 
@@ -91,9 +92,10 @@ end
 function ManaConduit:tooltip()
     -- With the Ley Goggles on, what ley line it stands on and what its network gets from ley lines
     local text = "Mana Conduit\n" .. INTERACT_KEY:upper() .. " to pick up"
+    local ManaNetwork = require "world_utils.manaNetwork"
+    text = text .. ManaNetwork.offHint(self)
     local LeyLines = require "world_utils.leyLines"
     if LeyLines.seen() then
-        local ManaNetwork = require "world_utils.manaNetwork"
         local line = ManaNetwork.leyLineAt(self)
         text = text .. "\n" .. (line and string.format("On a %s ley line (+%g/s)", line.kind, line.rate) or "Not on a ley line")
         text = text .. string.format("\nIts network: +%g mana/s", ManaNetwork.leyRate(self))

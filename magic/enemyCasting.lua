@@ -9,9 +9,9 @@ local binser = require "libraries.binser.binser"
 -- builds a circle in front of itself part by part(MagicCircle.timeline: the ring spirals in, then every rune in flow order,
 -- trigger children in between), and when it is done the spell goes off toward the player
 -- Only a full freeze breaks a cast(Statuses.isFrozen), the mana is paid when the spell goes off
--- A bound helper that guards casts the same way at its enemy(see entities/helper), with times of its own(castRingTime,
+-- A bound automaton that guards casts the same way at its enemy(see entities/automaton), with times of its own(castRingTime,
 -- castRuneTime, castRestTime)
--- An enemy's Laser is one short flash, one with holdsLasers(a helper) keeps it on its target and lets go itself
+-- An enemy's Laser is one short flash, one with holdsLasers(an automaton) keeps it on its target and lets go itself
 -- An enemy keeps enemy.spells(a list, the first one it can cast is used) and enemy.casting({spell, timeline, clock, ring, rune})
 -- while it builds, ring and rune the seconds each takes. A joined computer's copy of it shows the same circle, from
 -- where the host last said(netState, applyNetState), whatever kind of enemy it is
@@ -79,7 +79,7 @@ end
 
 
 function EnemyCasting.begin(enemy, spell, at)
-    -- Starts the circle of a spell. at is the point it goes to, its foe when left out(a helper casts at crops)
+    -- Starts the circle of a spell. at is the point it goes to, its foe when left out(an automaton casts at crops)
     local speed = enemy.combatStats and enemy.combatStats.castSpeed or 1
     local ring, rune = (enemy.castRingTime or CAST_RING_TIME) / speed, (enemy.castRuneTime or CAST_RUNE_TIME) / speed
     enemy.casting = {spell = spell, timeline = MagicCircle.timeline(spell, ring, rune), clock = 0, ring = ring, rune = rune, at = at}
@@ -158,7 +158,7 @@ function EnemyCasting.update(enemy, dt)
                     tx, ty = who.body:getWorldCenter()
                 end
                 enemy.castBuilt = true      -- The circle is already built, the cast circle doesnt draw in again
-                enemy.channelCast = enemy.holdsLasers == true and casting.at == nil and casting.spell.core == "Laser"     -- See Helper:beaming
+                enemy.channelCast = enemy.holdsLasers == true and casting.at == nil and casting.spell.core == "Laser"     -- See Automaton:beaming
                 casting.spell:shoot(enemy, cx, cy, tx - cx, ty - cy)
                 enemy.castBuilt, enemy.channelCast = nil, nil
             end

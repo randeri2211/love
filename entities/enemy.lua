@@ -222,16 +222,16 @@ function Enemy:hitManaBlocks(dt)
 end
 
 function Enemy:foe()
-    -- The player this enemy is after, or a bound helper that guards(not for a boss): the nearest living one, looked for
+    -- The player this enemy is after, or a bound automaton that guards(not for a boss): the nearest living one, looked for
     -- again every ENEMY_RETARGET_TIME and as soon as it dies or leaves, so it doesnt flip between two every frame
     -- With nobody alive it keeps the one it had(enemies already wait over a dead player, see each enemy's update)
     local foe = self.foePlayer
     local now = love.timer.getTime()
-    if foe == nil or foe:isDead() or now >= (self.retargetAt or 0) or not (foe.helper or Players.isPlayer(foe)) then
+    if foe == nil or foe:isDead() or now >= (self.retargetAt or 0) or not (foe.automaton or Players.isPlayer(foe)) then
         local x, y = self.body:getWorldCenter()
         local nearest, d = Players.nearest(x, y)
         if not self.boss then
-            local guard, guardD = map.helpers:nearestGuard(x, y)
+            local guard, guardD = map.automatons:nearestGuard(x, y)
             if guard ~= nil and guardD < (d or math.huge) then
                 nearest = guard
             end

@@ -10,7 +10,7 @@ local ManaNetwork = require "world_utils.manaNetwork"
 -- A simulated chunk stays loaded and has hitboxes of its own(a hitbox area like an awake enemy's), so enemies, drops,
 -- arrows and spells in it move and collide as usual. Nothing spawns there, the spawner stays around the player
 -- Blocks with an update(map.tickers) run every frame near the player or in a simulated chunk, not in a chunk that is only
--- loaded
+-- loaded. One with runsAnywhere always does(a Mana Controller, its automatons work far from it)
 local Simulation = {}
 
 local windows = {}      -- Chunk keys that have a hitbox area now
@@ -93,10 +93,17 @@ function Simulation.update(dt)
     local near = Map.playerChunks()
     for block in pairs(map.tickers) do
         local key, cx, cy = Map.chunkKey(block.mx, block.my)
-        if chunks[key] ~= nil or Map.nearAnyChunk(cx, cy, near) then
+        if block.runsAnywhere or chunks[key] ~= nil or Map.nearAnyChunk(cx, cy, near) then
             block:update(dt)
         end
     end
+end
+
+
+function Simulation.runsAt(mx, my)
+    -- Whether blocks in a map cell run now(see update)
+    local key, cx, cy = Map.chunkKey(mx, my)
+    return map.simChunks[key] ~= nil or Map.nearAnyChunk(cx, cy, Map.playerChunks())
 end
 
 

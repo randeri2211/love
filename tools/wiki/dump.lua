@@ -26,7 +26,7 @@ local GLYPH_SIZE = 96
 local CREATURE_SIZE = 420       -- Pixels of the canvas a creature is drawn in, cut down to it after
 local LEVELS = {1, 5, 10, 20}   -- Enemy levels the health and damage are shown for
 local BIOME_VIEW = {40, 22}     -- Tiles of a biome's picture
-local HIDDEN = {DebugCaster = true, Enemy = true, Enemy1 = true, Helper = true}    -- Only for testing, or not in the game yet
+local HIDDEN = {DebugCaster = true, Enemy = true, Enemy1 = true, Automaton = true}    -- Only for testing, or not in the game yet
 Dump.HIDDEN = HIDDEN
 
 

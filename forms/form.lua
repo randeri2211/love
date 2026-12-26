@@ -120,7 +120,7 @@ function Form:isCaster(entity)
     -- A spell never hits the one who cast it, everything else(the players, every enemy) it can
     -- A spell a mana block sent off passes through that block too, or it would set the block off again and again
     -- A player's spell passes through the other players unless the world has friendly fire, a caster allied with the
-    -- players(a bound helper) through every player(see Players.spares)
+    -- players(a bound automaton) through every player(see Players.spares)
     -- Enemies' spells hit other enemies, but a boss can spare its own(spares, see KnightLord:spares)
     local caster = self.player
     return entity ~= nil and (entity == caster or entity == self.fromBlock

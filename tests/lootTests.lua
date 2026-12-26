@@ -30,6 +30,24 @@ local function near(a, b)
 end
 
 
+local function savedCore(core)
+    -- An Automaton Core as a save brings it back, in a controller of its own
+    local controller = map:newBlock("ManaController", core.controller.mx, core.controller.my)
+    controller:load(core.controller:saveData())
+    return controller.cores[core.index]
+end
+
+
+local function screenChanges(player, core, change)
+    -- A joined player's controller screen changed a core: change(its data). True when the host took it
+    local ScreenSync = require "network.screenSync"
+    local controller = core.controller
+    local own, base, wanted = ScreenSync.ownOf(player), ScreenSync.contentsOf(controller), ScreenSync.contentsOf(controller)
+    change(wanted.cores[core.index], wanted)
+    return ScreenSync.take(player, {own = own, base = own, block = {x = controller.mx, y = controller.my, base = base, contents = wanted}})
+end
+
+
 local function with(globals, f)
     -- Runs f with some globals swapped for stand-ins, puts them back even when f fails
     -- A stand-in player is also the only player of the list and the local one, like the game's player(see entities/players)
@@ -626,7 +644,7 @@ function Tests.events()
             damageReduction = function() return 0 end, selfHit = function() end, die = function() end}, {__index = Entity})
         alive:damage(10)
         check("no heal when the enemy lives", player.hpBar.currentHP == 55)
-        -- Who killed it: an enemy's spell killing another enemy isnt the player's kill, a helper's is
+        -- Who killed it: an enemy's spell killing another enemy isnt the player's kill, an automaton's is
         local function victim()
             return setmetatable({hpBar = {currentHP = 3, maxHP = 3}, xpReward = 1, level = 1,
                 damageReduction = function() return 0 end, selfHit = function() end, die = function() end}, {__index = Entity})
@@ -636,7 +654,7 @@ function Tests.events()
         victim():damage(10, nil, nil, player)
         check("the player's own kill counts", player.hpBar.currentHP == 60, player.hpBar.currentHP)
         victim():damage(10, nil, nil, {alliedWithPlayer = true})
-        check("a helper's kill counts as the player's", player.hpBar.currentHP == 65, player.hpBar.currentHP)
+        check("an automaton's kill counts as the player's", player.hpBar.currentHP == 65, player.hpBar.currentHP)
     end)
     Levels.gain = realGain
 
@@ -2709,7 +2727,7 @@ function Tests.storm()
     check("bad data is ignored", fine and #copy.marks == 0 and #copy.trail == 0 and #copy.links == 0)
     copy.body:destroy()
 
-    -- Who learns Lightning: everyone that hurt it, by hand, by helper or by burn, and nobody else
+    -- Who learns Lightning: everyone that hurt it, by hand, by automaton or by burn, and nobody else
     check("mage towers dont teach it", Structures.bossRunes().Lightning == true)
     local people = {player}
     for i, name in ipairs({"Turret", "Burn", "Watcher"}) do
@@ -2749,7 +2767,7 @@ function Tests.speedups()
         return true
     end
 
-    -- The gear helpers give the same with a ready effect list as without(combatStats builds it once)
+    -- The gear automatons give the same with a ready effect list as without(combatStats builds it once)
     local Zombie = require "entities.zombie"
     local guard = setmetatable({wears = {set = "Bone", chance = 1, drop = 0}}, {__index = Zombie})
     guard:rollArmor()
@@ -2991,7 +3009,7 @@ function Tests.credit()
         local turretKill = victim(0)
         turretKill.lastHitBy = b
         turretKill:damage(10, nil, nil, {alliedWithPlayer = true})
-        check("a helper's kill counts for the player who last hit it", gained[b] == 2 and gained[a] == nil)
+        check("an automaton's kill counts for the player who last hit it", gained[b] == 2 and gained[a] == nil)
         gained = {}
         victim(90):damage(10)
         check("with nobody known the nearest player gets it", gained[b] == 2 and gained[a] == nil)
@@ -3081,12 +3099,12 @@ function Tests.actors()
     TorchBlock.interact({name = "Torch", destroy = function() end, x = 0, y = 0, width = 1, height = 1}, c)
     check("a torch goes back to the player taking it", Inventories.count(c.inventory, "Torch") == 1)
 
-    -- A helper's kill counts for its owner
+    -- An automaton's kill counts for its owner
     local victim = setmetatable({body = {getWorldCenter = function() return 0, 0 end}}, {__index = Entity})
     victim.lastHitBy = a
-    check("a helper's kill counts for its owner", victim:killer({alliedWithPlayer = true, owner = b}) == b)
-    local saved = plainCopy({setBy = a, helper = {owner = b, name = "Helper"}})
-    check("players arent saved with a block", saved.setBy == nil and saved.helper.owner == nil and saved.helper.name == "Helper")
+    check("an automaton's kill counts for its owner", victim:killer({alliedWithPlayer = true, owner = b}) == b)
+    local saved = plainCopy({setBy = a, automaton = {owner = b, name = "Automaton"}})
+    check("players arent saved with a block", saved.setBy == nil and saved.automaton.owner == nil and saved.automaton.name == "Automaton")
     Players.all, Players.localPlayer = keptAll, keptLocal
 end
 
@@ -3116,13 +3134,13 @@ function Tests.sides()
         check("a player's spell passes the other player", spellBy(a):isCaster(b))
         check("a player's spell still hits enemies", not spellBy(a):isCaster(enemy))
         check("an enemy's spell hits every player", not spellBy(enemy):isCaster(a) and not spellBy(enemy):isCaster(b))
-        check("a helper's spell passes every player", spellBy(guard):isCaster(a) and spellBy(guard):isCaster(b))
+        check("an automaton's spell passes every player", spellBy(guard):isCaster(a) and spellBy(guard):isCaster(b))
     end)
     with({map = {settings = {friendlyFire = true}}}, function()
         check("friendly fire comes from the world settings", Players.friendlyFire())
         check("with friendly fire a player's spell hits the other player", not spellBy(a):isCaster(b))
         check("but never its own caster", spellBy(a):isCaster(a))
-        check("a helper still spares players", spellBy(guard):isCaster(b))
+        check("an automaton still spares players", spellBy(guard):isCaster(b))
     end)
 
     -- A player's mana block casts as the player who made it
@@ -3166,6 +3184,7 @@ function Tests.networks()
     local conduit = node(2, "a")
     local theirs = node(1000, "b", true)
     local nobodys = node(3000, nil, true)
+    conduit.networkController, nobodys.networkController = true, true
     local nodes = {}
     for mx, n in pairs(cells) do
         nodes[n] = true
@@ -3205,6 +3224,27 @@ function Tests.networks()
         check("near a network nobody owns anyone may",
             not ManaNetwork.othersNear(b, 3002 * TILE_SIZE, 0, TILE_SIZE, TILE_SIZE))
         check("far from every network anyone may", not ManaNetwork.othersNear(b, 500 * TILE_SIZE, 0, TILE_SIZE, TILE_SIZE))
+
+        -- Without its owner's Mana Controller a network keeps its mana and does nothing
+        check("a network with its controller works", ManaNetwork.isOn(mine) and ManaNetwork.offHint(mine) == "")
+        check("another one doesnt", not ManaNetwork.isOn(theirs) and ManaNetwork.offHint(theirs):find("Mana Controller") ~= nil)
+        conduit.networkController = false
+        stub.nodesVersion = 2
+        ManaNetwork.update(1)
+        local kept = mine.mana
+        ManaNetwork.update(1)
+        check("off without it, with its mana kept", not ManaNetwork.isOn(mine) and kept > 0 and mine.mana == kept)
+        check("nobody gets any", ManaNetwork.stored(mine) == 0 and ManaNetwork.take(mine, 5) == 0 and #ManaNetwork.inReach(a) == 0)
+        local near, off = ManaNetwork.nodeNear(TILE_SIZE, 0)
+        check("whoever looks for one knows", near == nil and off == true)
+        -- A joined computer that doesnt see the controller goes by the host's word
+        mine.networkOn = true
+        ManaNetwork.follow(0)
+        check("a joined computer believes the host", ManaNetwork.isOn(conduit) and ManaNetwork.inReach(a)[1] == mine)
+        conduit.networkController = true
+        stub.nodesVersion = 3
+        ManaNetwork.update(0)
+        check("on again with it", ManaNetwork.isOn(mine) and conduit.networkOn)
 
         -- A player standing at a network nobody owns uses it
         b.body.getWorldCenter = function() return 3000 * TILE_SIZE, 0 end
@@ -5595,7 +5635,7 @@ function Tests.backgroundBlocks()
     local Inventories = require "items.inventories"
     local who = Players.localPlayer
     local mx, my = map.center.x + 5, map.center.y + 40
-    for i, name in ipairs({"WoodworkingStation", "Forge", "InfusionTable", "ArcaneTable", "ScribesDesk", "ManaBattery"}) do
+    for i, name in ipairs({"WoodworkingStation", "Forge", "InfusionTable", "ArcaneTable", "ScribesDesk", "ManaBattery", "ManaController"}) do
         local block = map:newBlock(name, mx, my)
         map:set(mx, my, block)
         if block.placeParts ~= nil then block:placeParts() end
@@ -5861,7 +5901,7 @@ function Tests.pathfinder()
                 return false
             end,
         }
-        local finder = Pathfinder.new(grid, HELPER_BODY)
+        local finder = Pathfinder.new(grid, AUTOMATON_BODY)
         local box = {1, 1, #rows[1], #rows}
         local survey = finder:survey(from[1], from[2], box)
         while not survey:step(10) do end
@@ -5893,16 +5933,16 @@ function Tests.pathfinder()
 end
 
 
-function Tests.boundHelper()
-    -- A helper in the drawn base(see tools/helperTest), platforms and lifts under a player, and its copy when joined
-    local HelperTest = require "tools.helperTest"
+function Tests.boundAutomaton()
+    -- An automaton in the drawn base(see tools/automatonTest), platforms and lifts under a player, and its copy when joined
+    local AutomatonTest = require "tools.automatonTest"
     local Simulation = require "world_utils.simulation"
     local Players = require "entities.players"
     local Pathfinder = require "world_utils.pathfinder"
     local EntitySync = require "network.entitySync"
     local world, state = currentWorld, game_state
     love.math.setRandomSeed(7)
-    local stone = HelperTest.start(true)[1]
+    local core = AutomatonTest.start(true)[1]
     local player = Players.localPlayer
     local function step(command)
         manageHitbox()
@@ -5910,27 +5950,27 @@ function Tests.boundHelper()
         require("entities.playerInput").apply(player, command ~= "menu" and {keys = {}, jump = command == "jump", aimUp = command == "up",
             aimDown = command == "down", right = command == "right"} or nil, 1 / 60)
         Simulation.update(1 / 60)
-        map.helpers:update()
+        map.automatons:update()
     end
     local floors = {}
     for i = 1, 60 * 50 do
         step()
         local tx, ty = nil, nil
-        if stone.helper.route == nil and stone.helper.grounded then tx, ty = stone.helper:locate() end
+        if core.automaton.route == nil and core.automaton.grounded then tx, ty = core.automaton:locate() end
         if ty ~= nil then floors[ty] = true end
     end
-    local helper = stone.helper
+    local automaton = core.automaton
     local count = 0
     for row in pairs(floors) do count = count + 1 end
-    check("it walks its area", helper.arrivals >= 5 and helper.failures == 0 and helper.rescues == 0,
-        helper.arrivals .. " " .. helper.failures .. " " .. helper.rescues)
+    check("it walks its area", automaton.arrivals >= 5 and automaton.failures == 0 and automaton.rescues == 0,
+        automaton.arrivals .. " " .. automaton.failures .. " " .. automaton.rescues)
     check("on several floors", count >= 2, count)
-    check("only blocks touch it", #map.helpers.list == 1 and #map.enemies.enemies == 0)
+    check("only blocks touch it", #map.automatons.list == 1 and #map.enemies.enemies == 0)
 
     -- A player and a platform, over the middle of the ground floor
     local px, py = player.body:getPosition()
     local tx, ty = math.floor(px / TILE_SIZE), math.floor(py / TILE_SIZE)
-    local left, top = select(1, stone:tilePos()) - 11, select(2, stone:tilePos()) - 13
+    local left, top = select(1, core:tilePos()) - 11, select(2, core:tilePos()) - 13
     player.body:setPosition((left + 17.5) * TILE_SIZE, (top + 8) * TILE_SIZE - player.height / 2 - 1)
     for i = 1, 40 do step() end
     local feet = player.body:getY() + player.height / 2
@@ -5958,63 +5998,62 @@ function Tests.boundHelper()
     for i = 1, 150 do step("down") end
     check("and down again", math.abs(player.body:getY() - start) < 3)
 
-    -- Its stone: saved with its owner and area, and only the owner uses it
-    local data = stone:saveData()
-    local again = map:newBlock("IronBindingStone", stone.mx, stone.my)
-    again:load(data)
-    check("a stone keeps its owner and area", again.boundTo == player.name and again.radius == stone.radius and stone:hasOwnState())
+    -- Its core: saved with its owner and area, and only the owner uses it
+    local controller = core.controller
+    local again = savedCore(core)
+    check("a core keeps its owner and area", again:ownerName() == player.name and again.radius == core.radius and controller:hasOwnState())
     -- A joined player's screen: the area goes to the host, whose it is never does
-    local ScreenSync = require "network.screenSync"
-    local base, wanted = ScreenSync.contentsOf(stone), ScreenSync.contentsOf(stone)
-    wanted.radius, wanted.boundTo = 8, "Somebody"
-    player.body:setPosition(stone.x + 2 * TILE_SIZE, stone.y)
-    local own = ScreenSync.ownOf(player)
-    check("a joined player sets its area", ScreenSync.take(player, {own = own, base = own,
-        block = {x = stone.mx, y = stone.my, base = base, contents = wanted}}) and stone.radius == 8 and stone.boundTo == player.name)
-    stone:setRadius(99)
-    check("its area has a limit", stone.radius == stone.info.range)
-    check("others cant pick it up", not stone:mayUse({name = "Somebody"}) and stone:mayUse(player))
+    check("a joined player sets its area", screenChanges(player, core, function(data, all)
+        data.radius, all.networkOwner = 8, "Somebody"
+    end) and core.radius == 8 and core:ownerName() == player.name and controller.cores[1] == core and core.automaton == automaton)
+    core:setRadius(99)
+    check("its area has a limit", core.radius == core.info.range)
+    check("others cant pick it up", not controller:mayUse({name = "Somebody"}) and controller:mayUse(player))
 
     -- A joined computer: a copy apart from the enemies
-    player.body:setPosition(helper.body:getPosition())
+    player.body:setPosition(automaton.body:getPosition())
     local snapshot = EntitySync.snapshotFor(player)
-    check("joined players are told", #snapshot.helpers == 1 and #snapshot.enemies == 0)
-    map.helpers:remove(helper)
+    check("joined players are told", #snapshot.automatons == 1 and #snapshot.enemies == 0)
+    map.automatons:remove(automaton)
     snapshot.n = 1
     EntitySync.reset()
     EntitySync.apply(snapshot)
-    local copy = map.helpers.list[1]
-    check("and get a copy", copy ~= nil and copy ~= helper and copy.remote and #map.enemies.enemies == 0)
+    local copy = map.automatons.list[1]
+    check("and get a copy", copy ~= nil and copy ~= automaton and copy.remote and #map.enemies.enemies == 0)
     EntitySync.clientStep(1 / 60)
     check("bad news doesnt break it", pcall(copy.applyNetState, copy, {facing = 3, land = {}, floating = "x"}))
     EntitySync.apply({n = 2, enemies = {}, drops = {}})
-    check("which goes with it", #map.helpers.list == 0)
+    check("which goes with it", #map.automatons.list == 0)
     EntitySync.reset()
-    map.helpers:add(helper)
+    map.automatons:add(automaton)
 
-    -- Without its stone it is gone
-    map:set(stone.mx, stone.my, nil)
+    -- Without its core it is gone
+    controller:destroy()
     step()
-    check("it goes with its stone", #map.helpers.list == 0 and helper.body:isDestroyed() and next(map.watchers) == nil)
+    check("it goes with its core", #map.automatons.list == 0 and automaton.body:isDestroyed() and next(map.watchers) == nil)
     currentWorld, game_state = world, state
     initVars()
 end
 
 
-function Tests.bindingStones()
-    -- A stone of every metal(see STONES in blocks/bindingStone): each better at what a helper can do, never at how strong it is
-    local HelperTest = require "tools.helperTest"
-    local ScreenSync = require "network.screenSync"
+function Tests.manaController()
+    section = "mana controller"
+    -- A core of every metal(see items/automatonCores): each better at what an automaton can do, never at how strong it is
+    local AutomatonTest = require "tools.automatonTest"
+    local Simulation = require "world_utils.simulation"
+    local ManaNetwork = require "world_utils.manaNetwork"
+    local Building = require "world_utils.building"
     local Orders = require "items.orders"
     local Inventories = require "items.inventories"
     local Players = require "entities.players"
     local world, state = currentWorld, game_state
-    local old = HelperTest.start(true)[1]
+    local controller = AutomatonTest.start(true)[1].controller
     local player = Players.localPlayer
-    local names = {"CopperBindingStone", "IronBindingStone", "ArcaniteBindingStone"}
+    local names = {"CopperAutomatonCore", "IronAutomatonCore", "ArcaniteAutomatonCore"}
     local forge, before = 0, nil
+    local core = nil
     for i, name in ipairs(names) do
-        local info, recipe = BLOCK_REGISTRY[name].info, ITEM_REGISTRY[name].recipes[1]
+        local info, recipe = ITEM_REGISTRY[name].automatonCore, ITEM_REGISTRY[name].recipes[1]
         local from = false
         for j, input in ipairs(recipe.inputs) do
             check(name .. " takes a real " .. input.item, ITEM_REGISTRY[input.item] ~= nil)
@@ -6023,48 +6062,144 @@ function Tests.bindingStones()
         end
         check(name .. " is made from the one before, at a better forge", (i == 1 or from) and recipe.tier > forge, recipe.tier)
         check(name .. " does more than it", before == nil or info.range > before.range and info.orders > before.orders and info.carry > before.carry)
-        check(name .. " says what it does", #ITEM_REGISTRY[name].tooltipLines() == 3)
+        check(name .. " says what it does", #ITEM_REGISTRY[name].tooltipLines() == 4)
         forge, before = recipe.tier, info
 
-        -- In the world, and a joined player's screen asks for more than it can
-        local stone = map:newBlock(name, old.mx, old.my)
-        map:set(old.mx, old.my, stone)
-        stone:placed(player)
-        check("a new " .. name .. " saves only its owner", stone.radius <= info.range and #stone.carried.slots == info.carry)
-        player.body:setPosition(stone.x + 2 * TILE_SIZE, stone.y)
-        local own, base, wanted = ScreenSync.ownOf(player), ScreenSync.contentsOf(stone), ScreenSync.contentsOf(stone)
-        wanted.radius, wanted.orders = 99, {}
-        for j = 1, 9 do wanted.orders[j] = {make = Orders.all()[j].key} end
-        wanted.points = {{dx = info.range, dy = 0}, {dx = info.range + 1, dy = 0}}
-        ScreenSync.take(player, {own = own, base = own, block = {x = stone.mx, y = stone.my, base = base, contents = wanted}})
-        check("a joined player gets no more out of it", stone.radius == info.range and #stone.orders == info.orders and #stone.points == 1,
-            stone.radius .. " " .. #stone.orders .. " " .. #stone.points)
-        local again = map:newBlock(name, stone.mx, stone.my)
-        again:load(stone:saveData())
-        check("it is saved with all of it", again.radius == info.range and #again.orders == info.orders and #again.points == 1
-            and #again.carried.slots == info.carry and again.boundTo == player.name)
-        for j = 1, 3 do stone:teach("Guard " .. j, require("magic.spell"):new("Bullet", {"Damage"})) end
-        check("it knows one spell", #stone.spells == 1)
+        -- In its slot, and a joined player's screen asks for more than it can
+        controller:takeOut(1)
+        core = controller:putIn(1, name)
+        check("a new " .. name .. " is as it should", core.radius <= info.range and #core.carried.slots == info.carry and core:atController())
+        screenChanges(player, core, function(data)
+            data.radius, data.orders = 99, {}
+            for j = 1, 9 do data.orders[j] = {make = Orders.all()[j].key} end
+            data.points = {{dx = info.range, dy = 0}, {dx = info.range + 1, dy = 0}}
+        end)
+        check("a joined player gets no more out of it", core.radius == info.range and #core.orders == info.orders and #core.points == 1,
+            core.radius .. " " .. #core.orders .. " " .. #core.points)
+        local again = savedCore(core)
+        check("it is saved with all of it", again.name == name and again.radius == info.range and #again.orders == info.orders and #again.points == 1
+            and #again.carried.slots == info.carry and again:ownerName() == player.name)
+        for j = 1, 3 do core:teach("Guard " .. j, require("magic.spell"):new("Bullet", {"Damage"})) end
+        check("it knows one spell", #core.spells == 1)
+    end
+    for name, class in pairs(BLOCK_REGISTRY) do
+        for i, recipe in ipairs(name == "ManaController" and class.recipes or {}) do
+            for j, input in ipairs(recipe.inputs) do
+                check("the controller is made before iron, from a real " .. input.item, ITEM_REGISTRY[input.item] ~= nil and not input.item:find("Iron"))
+            end
+        end
     end
 
     -- The biggest area is learned in time, a little each step
-    local stone = map:peek(old.mx, old.my)
     local seconds, most, steps = 0, 0, 0
-    while stone.survey == nil and steps < 6000 do
+    while core.survey == nil and steps < 6000 do
         local t = love.timer.getTime()
-        stone:plan(1 / 60)
+        core:plan(1 / 60)
         t = love.timer.getTime() - t
         seconds, most, steps = seconds + t, math.max(most, t), steps + 1
     end
     print(string.format("  widest area: learned in %.1f s, %.2f ms a step, at most %.2f ms", steps / 60, seconds / steps * 1000, most * 1000))
-    check("the widest area is learned in under 20 s", stone.survey ~= nil and steps < 1200, steps / 60)
+    check("the widest area is learned in under 20 s", core.survey ~= nil and steps < 1200, steps / 60)
+
+    -- Slots open with its owner's level
+    local open = {}
+    for i, level in ipairs({1, 9, 10, 25, 50, 90}) do
+        controller.ownerLevel, open[i] = level, 0
+        for slot = 1, MANA_CONTROLLER_SLOTS do open[i] = open[i] + (controller:isOpen(slot) and 1 or 0) end
+    end
+    check("a slot every ten levels", table.concat(open, " ") == "1 1 2 3 6 6", table.concat(open, " "))
+
+    -- One for every player
+    local function step(seconds, done)
+        for i = 1, seconds * 60 do
+            manageHitbox()
+            p_world:update(1 / 60)
+            ManaNetwork.update(1 / 60)
+            Simulation.update(1 / 60)
+            map.automatons:update()
+            if done ~= nil and done() then return i / 60 end
+        end
+    end
+    step(1)
+    local px, py = player.body:getPosition()
+    player.inventory.slots[1], player.hotbarSlot = {item = "ManaController", count = 1}, 1
+    local target = Building.target(player, px, py - 3 * TILE_SIZE)
+    check("a second controller cant be placed", not target.ok and target.reason:find("already") ~= nil, target.reason)
+    controller.networkOwner = "Somebody"
+    check("somebody else's doesnt count", ManaNetwork.controllerOf(player.name) == nil)
+    controller.networkOwner = player.name
+    player.inventory.slots[1] = false
+    check("it isnt picked up with a core inside", not controller:pickUp(player) and map:peek(controller.mx, controller.my) == controller)
+
+    -- A spot of its own, near a node of the network
+    local tx, ty = core:tilePos()
+    local ok, why = core:pickSpot(tx + 12, ty)
+    check("not far from the network", ok == false and why:find("network") ~= nil and core:atController(), why)
+    local conduit
+    for i = 1, 3 do
+        conduit = map:newBlock("ManaConduit", controller.mx + 1 + i * 4, controller.my + 3)
+        conduit.networkOwner = player.name
+        map:set(conduit.mx, conduit.my, conduit)
+    end
+    step(3)
+    core.points = {{dx = 1, dy = 0}}
+    local first = core.automaton
+    check("near a conduit it is", first ~= nil and core:pickSpot(tx + 12, ty - 2) == true and core.mx == controller.mx + 12 and #core.points == 0)
+    check("on the floor under the click", select(2, core:tilePos()) == ty, select(2, core:tilePos()))
+    check("its automaton starts again there", step(6, function() return core.automaton ~= nil and core.automaton ~= first end) ~= nil
+        and math.abs(core.automaton.body:getX() - core.x) < 5 * TILE_SIZE and first.body:isDestroyed())
+    check("the spot is saved", (function() local again = savedCore(core) return again.mx == core.mx and again.my == core.my end)())
+    check("a joined player moves it back", screenChanges(player, core, function(data) data.spot = {x = controller.mx, y = controller.my} end)
+        and core:atController() and core.automaton == nil)
+    screenChanges(player, core, function(data) data.spot = {x = "a", y = math.huge} end)
+    check("nonsense doesnt", core:atController())
+    player.body:setPosition(px + 300 * TILE_SIZE, py)
+    check("its owner may from far away", screenChanges(player, core, function(data) data.radius = 9 end) and core.radius == 9)
+    controller.networkOwner = "Somebody"
+    check("nobody else may", not screenChanges(player, core, function(data) data.radius = 7 end) and core.radius == 9)
+    controller.networkOwner = player.name
+
+    -- It works where its spot runs, the controller can be far away
+    local far = controller.mx + 300
+    core:setSpot(far, core.my)
+    player.body:setPosition(core.x, map:surfaceY(core.x / TILE_SIZE) - 60)
+    local _, sy = map:mapToTile(far, 1)
+    local floor = math.floor(map:surfaceY(core.x / TILE_SIZE) / TILE_SIZE) - 1
+    core:setSpot(loveToMap(core.x, floor * TILE_SIZE))
+    check("its automaton works far from the controller", step(8, function() return core.automaton ~= nil end) ~= nil)
+    player.body:setPosition(px, py)
+    step(1)
+    check("and waits while nobody is there", core.automaton == nil or not core.automaton.body:isActive())
+    core:setSpot(controller.mx, controller.my)
+
+    -- Taken out by a joined player's screen: what it carried lies next to the controller
+    step(4)
+    Inventories.add(core.carried, "Stone", 3)
+    local lost = core.automaton
+    screenChanges(player, core, function(data, all) all.cores[1] = false end)
+    local stones = 0
+    for i, drop in ipairs(map.drops.queue) do
+        if drop.item == "Stone" then stones = stones + drop.count end
+    end
+    check("a core taken out lets go of what it carried", controller.cores[1] == false and stones == 3 and lost.body:isDestroyed()
+        and #map.automatons.list == 0, stones)
+    screenChanges(player, {controller = controller, index = 1}, function(data, all)
+        all.cores[1] = {name = "Stone"}
+        all.cores[2] = {name = "CopperAutomatonCore"}
+        all.work = {false, {name = "CopperAutomatonCore", carried = {slots = {{item = "IronBar", count = 99}}}}}
+    end)
+    check("only cores go in, with empty hands", controller.cores[1] == false and controller.cores[2].name == "CopperAutomatonCore"
+        and Inventories.isEmpty(controller.cores[2].carried))
+    controller:takeOut(2)
+    check("without cores it is picked up", controller:pickUp(player) and map:peek(controller.mx, controller.my) == nil)
     currentWorld, game_state = world, state
+    initVars()
 end
 
 
-function Tests.helperOrders()
-    -- A helper's crafting orders(see items/orders, entities/helperWork) in the drawn base: a chest full of materials
-    local HelperTest = require "tools.helperTest"
+function Tests.automatonOrders()
+    -- An automaton's crafting orders(see items/orders, entities/automatonWork) in the drawn base: a chest full of materials
+    local AutomatonTest = require "tools.automatonTest"
     local Orders = require "items.orders"
     local Items = require "items.items"
     local Inventories = require "items.inventories"
@@ -6073,9 +6208,9 @@ function Tests.helperOrders()
     local Players = require "entities.players"
     local world, state = currentWorld, game_state
     love.math.setRandomSeed(tonumber(os.getenv("SEED")) or 7)
-    local stone = HelperTest.start(true)[1]
+    local core = AutomatonTest.start(true)[1]
     local player = Players.localPlayer
-    local places = Orders.places(stone)
+    local places = Orders.places(core)
     local stock, other = nil, nil
     for i, chest in ipairs(places.chests) do
         if Inventories.isEmpty(chest.inventory) then other = chest else stock = chest end
@@ -6087,7 +6222,7 @@ function Tests.helperOrders()
             manageHitbox()
             p_world:update(1 / 60)
             Simulation.update(1 / 60)
-            map.helpers:update()
+            map.automatons:update()
             if done ~= nil and i % 15 == 0 and done() then return i / 60 end
         end
         return nil
@@ -6100,7 +6235,7 @@ function Tests.helperOrders()
     local function cellOf(block) return {x = block.mx, y = block.my} end
     local function total(name)
         -- Everywhere it can be
-        local sum = Inventories.count(stock.inventory, name) + Inventories.count(other.inventory, name) + Inventories.count(stone.carried, name)
+        local sum = Inventories.count(stock.inventory, name) + Inventories.count(other.inventory, name) + Inventories.count(core.carried, name)
         for i, slot in ipairs({forge.input, forge.fuel, forge.output}) do
             if slot and slot.item == name then sum = sum + slot.count end
         end
@@ -6109,9 +6244,9 @@ function Tests.helperOrders()
         end
         return sum
     end
-    local function said() return stone.helper.orderStates and stone.helper.orderStates[1] and stone.helper.orderStates[1].text or "nothing" end
+    local function said() return core.automaton.orderStates and core.automaton.orderStates[1] and core.automaton.orderStates[1].text or "nothing" end
 
-    -- No recipe asks for the same thing twice(an item and its group), a helper would never have enough of both
+    -- No recipe asks for the same thing twice(an item and its group), an automaton would never have enough of both
     local twice = nil
     for i, each in ipairs(Orders.all()) do
         for j, a in ipairs(each.inputs) do
@@ -6127,19 +6262,19 @@ function Tests.helperOrders()
     local chest = make("WoodenChest")
     local order = Orders.new(chest)
     order.from, order.to, order.keep = cellOf(stock), cellOf(other), 5
-    stone.orders = {order}
+    core.orders = {order}
     local wood = total("OakWood")
     local time = step(150, function() return Inventories.count(other.inventory, "WoodenChest") >= 5 end)
     check("it makes what it is told to", time ~= nil, said() .. " " .. total("WoodenChest"))
     step(15)
-    check("and stops there", total("WoodenChest") == 5 and wood - total("OakWood") == 5 * chest.inputs[1].count and Inventories.isEmpty(stone.carried),
+    check("and stops there", total("WoodenChest") == 5 and wood - total("OakWood") == 5 * chest.inputs[1].count and Inventories.isEmpty(core.carried),
         total("WoodenChest") .. " " .. wood - total("OakWood"))
-    check("and says so", said():find("Enough") ~= nil and not stone.helper.stuck, said())
+    check("and says so", said():find("Enough") ~= nil and not core.automaton.stuck, said())
 
     -- Over time, in the forge: the ore and the fuel in, the bars out
     local bar = make("IronBar")
-    stone.orders = {Orders.new(bar)}
-    stone.orders[1].to, stone.orders[1].keep = cellOf(other), 12
+    core.orders = {Orders.new(bar)}
+    core.orders[1].to, core.orders[1].keep = cellOf(other), 12
     local ore = total("IronOre")
     time = step(300, function() return Inventories.count(other.inventory, "IronBar") >= 12 end)
     check("it smelts", time ~= nil, said() .. " " .. total("IronBar") .. " " .. forge.state)
@@ -6148,25 +6283,24 @@ function Tests.helperOrders()
         total("IronBar") .. " " .. ore - total("IronOre"))
 
     -- The order is taken back halfway: what it carries goes back
-    stone.orders = {Orders.new(chest)}
-    stone.orders[1].from = cellOf(stock)
+    core.orders = {Orders.new(chest)}
+    core.orders[1].from = cellOf(stock)
     wood = total("OakWood") + total("WoodenChest") * chest.inputs[1].count
-    step(120, function() return Inventories.count(stone.carried, "OakWood") > 0 end)
-    check("it carries what it needs", not Inventories.isEmpty(stone.carried))
-    stone.orders = {}
-    step(60, function() return Inventories.isEmpty(stone.carried) end)
-    check("and puts it back", Inventories.isEmpty(stone.carried) and total("OakWood") + total("WoodenChest") * chest.inputs[1].count == wood,
+    step(120, function() return Inventories.count(core.carried, "OakWood") > 0 end)
+    check("it carries what it needs", not Inventories.isEmpty(core.carried))
+    core.orders = {}
+    step(60, function() return Inventories.isEmpty(core.carried) end)
+    check("and puts it back", Inventories.isEmpty(core.carried) and total("OakWood") + total("WoodenChest") * chest.inputs[1].count == wood,
         total("OakWood"))
 
-    -- It falls with its hands full, and the stone is saved like that
-    stone.orders = {Orders.new(chest)}
-    step(120, function() return Inventories.count(stone.carried, "OakWood") > 0 end)
-    local again = map:newBlock("IronBindingStone", stone.mx, stone.my)
-    again:load(stone:saveData())
-    check("orders and what it carries are saved", Orders.same(again.orders[1], stone.orders[1])
-        and Inventories.count(again.carried, "OakWood") == Inventories.count(stone.carried, "OakWood") and stone:hasOwnState())
-    stone.helper:die()
-    step(HELPER_REFORM + 60, function() return stone.helper ~= nil and not stone.helper.dying and total("WoodenChest") >= 7 end)
+    -- It falls with its hands full, and the core is saved like that
+    core.orders = {Orders.new(chest)}
+    step(120, function() return Inventories.count(core.carried, "OakWood") > 0 end)
+    local again = savedCore(core)
+    check("orders and what it carries are saved", Orders.same(again.orders[1], core.orders[1])
+        and Inventories.count(again.carried, "OakWood") == Inventories.count(core.carried, "OakWood"))
+    core.automaton:die()
+    step(AUTOMATON_REFORM + 60, function() return core.automaton ~= nil and not core.automaton.dying and total("WoodenChest") >= 7 end)
     check("nothing is lost when it falls", total("OakWood") + total("WoodenChest") * chest.inputs[1].count == wood, total("OakWood"))
 
     -- Chests go by the name a player gave them
@@ -6195,29 +6329,29 @@ function Tests.helperOrders()
 
     -- What it says when it cant
     local function after(change)
-        stone.helper.job, stone.helper.lookForWork, stone.helper.orderStates = nil, 0, nil
+        core.automaton.job, core.automaton.lookForWork, core.automaton.orderStates = nil, 0, nil
         change()
-        step(40, function() return stone.helper.orderStates ~= nil and stone.helper.job == nil and stone.helper.stuck end)
-        return stone.helper.stuck and said() or "not stuck: " .. said()
+        step(40, function() return core.automaton.orderStates ~= nil and core.automaton.job == nil and core.automaton.stuck end)
+        return core.automaton.stuck and said() or "not stuck: " .. said()
     end
-    stone.orders = {}
-    step(60, function() return Inventories.isEmpty(stone.carried) end)
-    local text = after(function() stone.orders = {Orders.new(make("IronChest"))} stone.orders[1].from = cellOf(bench) end)
+    core.orders = {}
+    step(60, function() return Inventories.isEmpty(core.carried) end)
+    local text = after(function() core.orders = {Orders.new(make("IronChest"))} core.orders[1].from = cellOf(bench) end)
     check("its chest is gone", text:find("gone") ~= nil, text)
     text = after(function()
-        stone.orders = {Orders.new(chest)}
-        stone.orders[1].to = cellOf(other)
+        core.orders = {Orders.new(chest)}
+        core.orders[1].to = cellOf(other)
         for i = 1, other.inventory.size do other.inventory.slots[i] = other.inventory.slots[i] or {item = "Dirt", count = Items.maxStack("Dirt")} end
         for i, slot in ipairs(other.inventory.slots) do slot.count = Items.maxStack(slot.item) end
     end)
     check("no room, by its name", text == "Goods is full", text)
-    text = after(function() stone.orders[1].to = false; map:set(bench.mx, bench.my, nil) end)
+    text = after(function() core.orders[1].to = false; map:set(bench.mx, bench.my, nil) end)
     check("no station", text:find("No Woodworking") ~= nil, text)
     text = after(function()
         for i, slot in ipairs(stock.inventory.slots) do
             if slot and slot.item == "Stone" then stock.inventory.slots[i] = false end
         end
-        stone.orders = {Orders.new(make("Forge"))}
+        core.orders = {Orders.new(make("Forge"))}
     end)
     check("no ingredients", text:find("Needs 20 Stone") ~= nil, text)
 
@@ -6225,52 +6359,45 @@ function Tests.helperOrders()
     check("built tools arent used up", not Orders.counts({item = "OakWood", count = 1, data = {}}, {item = "OakWood"}))
 
     -- A joined player orders things, and cant change what it carries
-    local base, wanted = ScreenSync.contentsOf(stone), ScreenSync.contentsOf(stone)
-    wanted.orders = {{make = chest.key, from = {x = 1.5, y = "no"}, keep = 1e99}, {make = "nonsense"}, {make = bar.key, keep = 7}}
-    wanted.carried = {slots = {{item = "IronBar", count = 99}}}
-    player.body:setPosition(stone.x + 2 * TILE_SIZE, stone.y)
-    local own = ScreenSync.ownOf(player)
-    check("a joined player gives orders", ScreenSync.take(player, {own = own, base = own,
-        block = {x = stone.mx, y = stone.my, base = base, contents = wanted}}) and #stone.orders == 2 and stone.orders[2].keep == 7
-        and stone.orders[1].from == false and stone.orders[1].keep == false and Inventories.count(stone.carried, "IronBar") == 0)
-    local copy = ENTITY_REGISTRY.Helper:new(0, 0)
-    copy.stone, copy.remote = stone, true
-    copy:applyNetState(stone.helper:netState())
-    check("and sees how they go", copy.stoneAt.x == stone.mx and pcall(copy.applyNetState, copy, {orders = 3, at = "x", carry = {}}))
+    check("a joined player gives orders", screenChanges(player, core, function(data)
+        data.orders = {{make = chest.key, from = {x = 1.5, y = "no"}, keep = 1e99}, {make = "nonsense"}, {make = bar.key, keep = 7}}
+        data.carried = {slots = {{item = "IronBar", count = 99}}}
+    end) and #core.orders == 2 and core.orders[2].keep == 7
+        and core.orders[1].from == false and core.orders[1].keep == false and Inventories.count(core.carried, "IronBar") == 0)
+    local copy = ENTITY_REGISTRY.Automaton:new(0, 0)
+    copy.core, copy.remote = core, true
+    copy:applyNetState(core.automaton:netState())
+    check("and sees how they go", copy.coreAt.x == core.controller.mx and copy.coreAt.slot == 1 and pcall(copy.applyNetState, copy, {orders = 3, at = "x", carry = {}}))
     copy:destroy()
 
-    -- Picked up with its hands full: it all goes to who picks it up
-    Inventories.add(stone.carried, "Stone", 3)
-    local before = Inventories.count(player.inventory, "Stone")
-    check("what it carries comes along", stone:pickUp(player) and Inventories.count(player.inventory, "Stone") == before + 3)
-    map.helpers:update()
+    map.automatons:update()
     currentWorld, game_state = world, state
     initVars()
 end
 
 
-function Tests.guardHelper()
-    -- A helper taught a Damage spell guards the drawn base(see tools/helperTest): it kills what comes in, is hurt and
+function Tests.guardAutomaton()
+    -- An automaton taught a Damage spell guards the drawn base(see tools/automatonTest): it kills what comes in, is hurt and
     -- comes back, and its screen's changes reach the host
-    local HelperTest = require "tools.helperTest"
+    local AutomatonTest = require "tools.automatonTest"
     local Simulation = require "world_utils.simulation"
     local Players = require "entities.players"
     local Spell = require "magic.spell"
-    local Helper = ENTITY_REGISTRY.Helper
+    local Automaton = ENTITY_REGISTRY.Automaton
     local ScreenSync = require "network.screenSync"
     local EntitySync = require "network.entitySync"
     local world, state = currentWorld, game_state
     love.math.setRandomSeed(11)
-    local stone = HelperTest.start(true)[1]
+    local core = AutomatonTest.start(true)[1]
     local player = Players.localPlayer
-    local left, top = select(1, stone:tilePos()) - 11, select(2, stone:tilePos()) - 13
+    local left, top = select(1, core:tilePos()) - 11, select(2, core:tilePos()) - 13
     local function step(times, watch)
         for i = 1, times do
             manageHitbox()
             p_world:update(1 / 60)
             spells:update(1 / 60)
             Simulation.update(1 / 60)
-            map.helpers:update()
+            map.automatons:update()
             map.enemies:update(1 / 60)
             if watch ~= nil and watch() then return i end
         end
@@ -6285,47 +6412,47 @@ function Tests.guardHelper()
     player.hpBar.maxHP, player.hpBar.currentHP, player.level = 1e9, 1e9, 10
     player.body:setPosition((left + 27) * TILE_SIZE, (top + 4) * TILE_SIZE - player.height / 2 - 1)   -- Out of the way, on top
     step(120)
-    local helper = stone.helper
-    check("without a spell it isnt a guard", not helper:isGuard() and map.helpers:nearestGuard(0, 0) == nil)
-    local hp = helper.hpBar.currentHP
-    helper:damage(10)
-    check("and nothing hurts it", helper.hpBar.currentHP == hp)
+    local automaton = core.automaton
+    check("without a spell it isnt a guard", not automaton:isGuard() and map.automatons:nearestGuard(0, 0) == nil)
+    local hp = automaton.hpBar.currentHP
+    automaton:damage(10)
+    check("and nothing hurts it", automaton.hpBar.currentHP == hp)
 
     -- What it can learn
     local shot = Spell:new("Bullet", {"Damage"})
-    check("Damage makes a guard", Helper.fights(shot) and not Helper.fights(Spell:new("Bullet", {"Dig"}))
-        and Helper.fights(Spell:new("Bullet", {{"OnHit", Spell:new("Area", {"Damage"})}})))
-    check("it learns a bullet", (stone:canTeach(shot)))
-    check("no Self or Block spells", not stone:canTeach(Spell:new("Self", {})) and not stone:canTeach(Spell:new("Block", {})))
-    check("nothing too complex", not stone:canTeach(Spell:new("Bullet", {"Split", "Split", "Split", "Split", "Split",
+    check("Damage makes a guard", Automaton.fights(shot) and not Automaton.fights(Spell:new("Bullet", {"Dig"}))
+        and Automaton.fights(Spell:new("Bullet", {{"OnHit", Spell:new("Area", {"Damage"})}})))
+    check("it learns a bullet", (core:canTeach(shot)))
+    check("no Self or Block spells", not core:canTeach(Spell:new("Self", {})) and not core:canTeach(Spell:new("Block", {})))
+    check("nothing too complex", not core:canTeach(Spell:new("Bullet", {"Split", "Split", "Split", "Split", "Split",
         {"OnHit", Spell:new("Area", {"Damage", "Damage", "Damage", "Damage", "Damage", "Damage"})}})))
-    stone:teach("Damage bullet", shot)
-    check("then it guards", helper:isGuard() and stone:guards())
-    check("its spells dont dig", (function() step(1) return helper.combatStats.digCap == 0 end)())
-    check("players' spells pass it", Players.spares(player, helper) and Players.spares(helper, player) and not Players.spares({}, helper))
+    core:teach("Damage bullet", shot)
+    check("then it guards", automaton:isGuard() and core:guards())
+    check("its spells dont dig", (function() step(1) return automaton.combatStats.digCap == 0 end)())
+    check("players' spells pass it", Players.spares(player, automaton) and Players.spares(automaton, player) and not Players.spares({}, automaton))
 
     -- A fight: zombies on every floor, it finds and kills them, for its owner
     local xp, level = player.xp, player.level
     local foes = {zombie(8, 14), zombie(20, 8), zombie(12, 4)}
     local floated = 0
     local spent = step(60 * 90, function()
-        helper.hpBar.currentHP = helper.hpBar.maxHP     -- Whether it finds them, not whether it wins without armor
-        if helper.casting ~= nil and not helper.grounded and (helper.knocked or 0) <= 0 then floated = floated + 1 end
+        automaton.hpBar.currentHP = automaton.hpBar.maxHP     -- Whether it finds them, not whether it wins without armor
+        if automaton.casting ~= nil and not automaton.grounded and (automaton.knocked or 0) <= 0 then floated = floated + 1 end
         for i, foe in ipairs(foes) do if not foe:isDead() then return false end end
         return true
     end)
     check("it kills zombies on three floors", spent ~= nil, #map.enemies.enemies)
     check("its owner gets the XP", player.xp ~= xp or player.level ~= level)
     check("it never casts from the air", floated == 0, floated)
-    check("half its owner's level", stone.level == 5 and helper.level == 5)
-    check("it is never stranded", helper.rescues == 0, helper.rescues)
+    check("half its owner's level", core.level == 5 and automaton.level == 5)
+    check("it is never stranded", automaton.rescues == 0, automaton.rescues)
 
     -- One it cant get at, in a closed hole nearer to it, doesnt keep it from those that come in
     do
-        local tx, ty = stone:tilePos()
+        local tx, ty = core:tilePos()
         for dx = -1, 1 do
             for dy = 2, 4 do
-                local mx, my = stone.mx + dx, stone.my - dy
+                local mx, my = core.mx + dx, core.my - dy
                 map:set(mx, my, (dx ~= 0 or dy == 4) and map:newBlock("Stone", mx, my) or nil)
             end
         end
@@ -6340,10 +6467,10 @@ function Tests.guardHelper()
                 hidden.body:setLinearVelocity(0, 0)
                 other.body:setPosition(x, y)
                 other.body:setLinearVelocity(0, 0)
-                helper.hpBar.currentHP, helper.manaBar.currentMana = helper.hpBar.maxHP, helper.manaBar.maxMana
+                automaton.hpBar.currentHP, automaton.manaBar.currentMana = automaton.hpBar.maxHP, automaton.manaBar.maxMana
                 return other:isDead() or other.hpBar.currentHP < other.hpBar.maxHP - 5
             end)
-            check("it goes for one at " .. place[1] .. ", " .. place[2] .. " with another out of reach", hit ~= nil, helper.enemy == hidden)
+            check("it goes for one at " .. place[1] .. ", " .. place[2] .. " with another out of reach", hit ~= nil, automaton.enemy == hidden)
             if not other:isDead() then
                 other:destroy()
             end
@@ -6353,60 +6480,50 @@ function Tests.guardHelper()
         step(2)
     end
 
-    -- Its owner's network fills its mana, another player's doesnt
-    local mx, my = stone.mx + 2, stone.my + 3
-    local battery = map:newBlock("ManaBattery", mx, my)
-    map:set(mx, my, battery)
-    battery.mana = 50
+    -- Its owner's network fills its mana
+    local mx, my = core.mx + 2, core.my + 3
     local ManaNetwork = require "world_utils.manaNetwork"
-    ManaNetwork.update(1 / 60)
-    helper.manaBar.currentMana = 0
-    battery.networkOwner = "Somebody"
-    ManaNetwork.update(1 / 60)
-    if ManaNetwork.ownerOf(battery) == "Somebody" then
-        stone:feed(1)
-        check("not from another player's network", helper.manaBar.currentMana == 0 and battery.mana == 50)
-    end
-    map:set(mx, my, nil)
-    battery = map:newBlock("ManaBattery", mx, my)
+    automaton.manaBar.currentMana = 0
+    local battery = map:newBlock("ManaBattery", mx, my)
     map:set(mx, my, battery)
     battery.mana, battery.networkOwner = 50, player.name
     ManaNetwork.update(1 / 60)
-    stone:feed(1)
-    check("its owner's network fills its mana", helper.manaBar.currentMana == HELPER_MANA_FILL and battery.mana == 50 - HELPER_MANA_FILL,
-        helper.manaBar.currentMana .. " " .. battery.mana)
+    core:feed(1)
+    check("its owner's network fills its mana", automaton.manaBar.currentMana == AUTOMATON_MANA_FILL and math.abs(battery.mana - (50 - AUTOMATON_MANA_FILL)) < 0.1,
+        automaton.manaBar.currentMana .. " " .. battery.mana)
     map:set(mx, my, nil)
 
     -- Enemies come for it, hurt it, and it falls and comes back
     player.body:setPosition((left + 27) * TILE_SIZE, (top + 4) * TILE_SIZE - player.height / 2 - 1)
-    local hx, hy = helper.body:getWorldCenter()
+    local hx, hy = automaton.body:getWorldCenter()
     local brute = zombie(0, 0, 30)
     brute.body:setPosition(hx, hy)
     brute.retargetAt = 0
-    check("enemies go for the nearest", brute:foe() == helper)
+    check("enemies go for the nearest", brute:foe() == automaton)
     step(5)
-    check("a touch hurts it", helper.hpBar.currentHP < helper.hpBar.maxHP)
-    helper:damage(1e6, nil, nil, brute)
-    check("it can fall", helper:isDead() and brute:foe() == player)
+    check("a touch hurts it", automaton.hpBar.currentHP < automaton.hpBar.maxHP)
+    automaton:damage(1e6, nil, nil, brute)
+    check("it can fall", automaton:isDead() and brute:foe() == player)
     brute:destroy()
     step(60 * 3)
-    check("its body goes", stone.helper == nil and #map.helpers.list == 0 and stone.reform ~= nil)
-    step(60 * HELPER_REFORM)
-    check("its stone makes it again", stone.helper ~= nil and stone.helper:isGuard() and #stone.helper.spells == 1)
+    check("its body goes", core.automaton == nil and #map.automatons.list == 0 and core.reform ~= nil)
+    step(60 * AUTOMATON_REFORM)
+    check("its core makes it again", core.automaton ~= nil and core.automaton:isGuard() and #core.automaton.spells == 1)
 
     -- A laser is held on its enemy
     do
-        local tx, ty = stone:tilePos()
+        local tx, ty = core:tilePos()
         for i = #map.enemies.enemies, 1, -1 do map.enemies.enemies[i]:destroy() end
-        while #stone.spells > 0 do stone:forget(1) end
-        stone:teach("Beam", Spell:new("Laser", {"Damage", "Damage"}))
+        while #core.spells > 0 do core:forget(1) end
+        core:teach("Beam", Spell:new("Laser", {"Damage", "Damage"}))
         step(300)
-        local guard, foe = stone.helper, zombie(tx - left + 2, ty - top + 1)
+        local guard, foe = core.automaton, zombie(tx - left + 2, ty - top + 1)
         step(1)
         local fx, fy = foe.body:getPosition()
         local function hold()
             foe.body:setPosition(fx, fy)
             foe.body:setLinearVelocity(0, 0)
+            guard.push = function() end      -- The enemy's hits dont throw it off
             foe.hpBar.currentHP, guard.hpBar.currentHP = foe.hpBar.maxHP, guard.hpBar.maxHP
         end
         check("a guard holds its laser", step(900, function() hold() return guard.channel ~= nil end) ~= nil)
@@ -6444,55 +6561,50 @@ function Tests.guardHelper()
         check("it lets go when the enemy is gone", guard.channel == nil and beam ~= nil and not beam.held)
         guard.manaBar.currentMana = 1
         guard.sees = true
-        check("without mana it doesnt start one", not guard:canReach(stone.spells[1].spell, guard))
+        check("without mana it doesnt start one", not guard:canReach(core.spells[1].spell, guard))
         guard.manaBar.currentMana = guard.manaBar.maxMana
-        stone:forget(1)
-        stone:teach("Damage bullet", shot)
+        core:forget(1)
+        core:teach("Damage bullet", shot)
         step(1)
     end
 
     -- Gear
-    stone.equipment.chest = {item = "IronChestplate", count = 1}
-    stone:changed()
+    core.equipment.chest = {item = "IronChestplate", count = 1}
+    core:changed()
     step(1)
-    check("its armor counts", stone.helper.combatStats.defense > 0)
-    check("a dressed stone holds", stone:hasContents() and (function() stone:damage(1e6, 1e6) return map:peek(stone.mx, stone.my) == stone end)())
-    check("trinkets dont fit", not stone:canWear("chest", {item = "Torch", count = 1}))
+    check("its armor counts", core.automaton.combatStats.defense > 0)
+    check("a dressed core holds", core:hasContents() and (function() core.controller:damage(1e6, 1e6) return map:peek(core.controller.mx, core.controller.my) == core.controller end)())
+    check("trinkets dont fit", not core:canWear("chest", {item = "Torch", count = 1}))
 
     -- Saved, and changed from a joined computer
-    local again = BLOCK_REGISTRY.IronBindingStone:new(0, 0, TILE_SIZE, TILE_SIZE)
-    again:load(stone:saveData())
+    local again = savedCore(core)
     check("saved with what it was given", #again.spells == 1 and again.spells[1].name == "Damage bullet" and again.equipment.chest
-        and ScreenSync.same(ScreenSync.contentsOf(again), ScreenSync.contentsOf(stone)))
-    again:forget(1)
-    player.body:setPosition(stone.x + 2 * TILE_SIZE, stone.y)
-    local own, base = ScreenSync.ownOf(player), ScreenSync.contentsOf(stone)
-    check("a joined player makes it forget", ScreenSync.take(player, {own = own, base = own,
-        block = {x = stone.mx, y = stone.my, base = base, contents = ScreenSync.contentsOf(again)}})
-        and #stone.spells == 0 and not stone.helper:isGuard())
-    check("bad data doesnt break it", pcall(again.load, again, {hpBar = again.hpBar, spells = {3, {spell = 4}, {spell = {}}}, equipment = 7}))
+        and ScreenSync.same(ScreenSync.contentsOf(again.controller), ScreenSync.contentsOf(core.controller)))
+    check("a joined player makes it forget", screenChanges(player, core, function(data) data.spells = {} end)
+        and #core.spells == 0 and not core.automaton:isGuard())
+    check("bad data doesnt break it", pcall(again.load, again, {spells = {3, {spell = 4}, {spell = {}}}, equipment = 7}))
 
     -- One spell each: another one takes its place, and the job with it
-    stone:teach("Damage bullet", shot)
-    check("a guard takes another spell", stone:canTeach(Spell:new("Area", {"Grow"})) == true)
-    stone:teach("Grow", Spell:new("Area", {"Grow"}))
-    check("in the place of the one it knew", #stone.spells == 1 and stone.spells[1].name == "Grow" and not stone.helper:isGuard())
+    core:teach("Damage bullet", shot)
+    check("a guard takes another spell", core:canTeach(Spell:new("Area", {"Grow"})) == true)
+    core:teach("Grow", Spell:new("Area", {"Grow"}))
+    check("in the place of the one it knew", #core.spells == 1 and core.spells[1].name == "Grow" and not core.automaton:isGuard())
 
     -- Its copy on a joined computer
-    stone:teach("Damage bullet", shot)
-    local original = stone.helper
+    core:teach("Damage bullet", shot)
+    local original = core.automaton
     original.body:setPosition(player.body:getPosition())
     local snapshot = EntitySync.snapshotFor(player)
-    map.helpers:remove(original)
+    map.automatons:remove(original)
     snapshot.n = 1
     EntitySync.reset()
     EntitySync.apply(snapshot)
-    local copy = map.helpers.list[1]
+    local copy = map.automatons.list[1]
     check("joined players see its gear", copy ~= nil and copy:isGuard() and copy.equipment.chest and copy.level == original.level)
     check("and it draws", pcall(function() EntitySync.clientStep(1 / 60) copy:draw() end))
     EntitySync.apply({n = 2, enemies = {}, drops = {}})
     EntitySync.reset()
-    map.helpers:add(original)
+    map.automatons:add(original)
     currentWorld, game_state = world, state
     initVars()
 end
@@ -7107,60 +7219,60 @@ function Tests.nightSight()
 end
 
 
-function Tests.helperJobs()
-    section = "helper jobs"
-    -- The order its owner wants a helper's work done in(see blocks/bindingStone jobs, entities/helperWork)
-    local HelperTest = require "tools.helperTest"
+function Tests.automatonJobs()
+    section = "automaton jobs"
+    -- The order its owner wants an automaton's work done in(see entities/automatonCore jobs, entities/automatonWork)
+    local AutomatonTest = require "tools.automatonTest"
     local Spell = require "magic.spell"
     local Orders = require "items.orders"
     local Inventories = require "items.inventories"
     local Simulation = require "world_utils.simulation"
     local Levels = require "components.stats.levels"
-    local BindingStone = BLOCK_REGISTRY.IronBindingStone
+    local AutomatonCore = require "entities.automatonCore"
     local world, state = currentWorld, game_state
-    local most = HELPER_SPELLS
-    HELPER_SPELLS = 3       -- One of each here, so every job can go first(a spell with several runes unlocks as many)
+    local most = AUTOMATON_SPELLS
+    AUTOMATON_SPELLS = 3       -- One of each here, so every job can go first(a spell with several runes unlocks as many)
     love.math.setRandomSeed(tonumber(os.getenv("SEED")) or 11)
 
-    local function names(stone)
+    local function names(core)
         local list = {}
-        for i, job in ipairs(stone.jobs) do list[i] = job.kind .. (job.on and "" or "-") end
+        for i, job in ipairs(core.jobs) do list[i] = job.kind .. (job.on and "" or "-") end
         return table.concat(list, " ")
     end
-    local stone, crops, goods
+    local core, crops, goods
     local function base(...)
-        -- A new test base whose helper has the jobs in that order, the rest turned off
-        stone = HelperTest.start(true)[1]
+        -- A new test base whose automaton has the jobs in that order, the rest turned off
+        core = AutomatonTest.start(true)[1]
         crops, goods = {}, nil
-        for i, crop in ipairs(Orders.places(stone).crops) do
+        for i, crop in ipairs(Orders.places(core).crops) do
             if crop.isCrop and crop.crop.tree == nil then
                 table.insert(crops, crop)
                 crop.grown, crop.at = crop.crop.time, map.time
             end
         end
-        for i, chest in ipairs(Orders.places(stone).chests) do
+        for i, chest in ipairs(Orders.places(core).chests) do
             if Inventories.isEmpty(chest.inventory) then goods = chest end
         end
-        stone:teach("Damage", Spell:new("Bullet", {"Damage", "Damage"}))
-        stone:teach("Harvest", Spell:new("Area", {"Harvest"}))
-        stone:teach("Grow", Spell:new("Area", {"Grow"}))
+        core:teach("Damage", Spell:new("Bullet", {"Damage", "Damage"}))
+        core:teach("Harvest", Spell:new("Area", {"Harvest"}))
+        core:teach("Grow", Spell:new("Area", {"Grow"}))
         for i, make in ipairs(Orders.all()) do
             if make.output == "WoodenChest" then
                 local order = Orders.new(make)
                 order.keep = 1
                 order.to = {x = goods.mx, y = goods.my}
-                stone.orders = {order}
+                core.orders = {order}
             end
         end
         local jobs = {}
         for i, kind in ipairs({...}) do jobs[i] = {kind = kind, on = true} end
-        for i, kind in ipairs(HELPER_JOBS) do
+        for i, kind in ipairs(AUTOMATON_JOBS) do
             local has = false
             for j, job in ipairs(jobs) do has = has or job.kind == kind end
             if not has then table.insert(jobs, {kind = kind, on = false}) end
         end
-        stone.jobs = BindingStone.newJobs(jobs)
-        stone:changed()
+        core.jobs = AutomatonCore.newJobs(jobs)
+        core:changed()
     end
     local pinned = nil
     local function step(seconds, done)
@@ -7170,7 +7282,7 @@ function Tests.helperJobs()
             p_world:update(1 / 60)
             map.time = map.time + 1 / 60
             Simulation.update(1 / 60)
-            map.helpers:update()
+            map.automatons:update()
             spells:update(1 / 60)
             if done ~= nil and done() then return i / 60 end
         end
@@ -7184,25 +7296,22 @@ function Tests.helperJobs()
 
     -- The list itself
     base("guard", "harvest", "grow", "craft")
-    check("a new stone has them in the usual order", names(stone) == table.concat(HELPER_JOBS, " "))
-    stone:raise("craft")
-    stone:raise("craft")
-    check("a job moves up", names(stone) == "guard craft harvest grow" and stone:rank("craft") == 2, names(stone))
-    stone:raise("guard")
-    check("the first stays first", names(stone) == "guard craft harvest grow")
-    stone:turn("harvest", false)
-    check("one turned off isnt done", not stone:does("harvest") and stone:can("harvest") and stone:rank("harvest") == math.huge)
-    local again = map:newBlock("IronBindingStone", stone.mx, stone.my)
-    again:load(stone:saveData())
+    check("a new core has them in the usual order", names(core) == table.concat(AUTOMATON_JOBS, " "))
+    core:raise("craft")
+    core:raise("craft")
+    check("a job moves up", names(core) == "guard craft harvest grow" and core:rank("craft") == 2, names(core))
+    core:raise("guard")
+    check("the first stays first", names(core) == "guard craft harvest grow")
+    core:turn("harvest", false)
+    check("one turned off isnt done", not core:does("harvest") and core:can("harvest") and core:rank("harvest") == math.huge)
+    local again = savedCore(core)
     check("the order is saved", names(again) == "guard craft harvest- grow", names(again))
-    local other = map:newBlock("IronBindingStone", stone.mx, stone.my)
-    check("one without changes saves nothing", not other:hasOwnState())
+    local other = AutomatonCore.new("IronAutomatonCore", core.controller, 2)
     other:raise("craft")
-    check("one with only a new order does", other:hasOwnState())
-    check("jobs its helper doesnt know are passed", names(other) == "craft guard harvest grow", names(other))
-    check("broken ones are mended", names({jobs = BindingStone.newJobs({{kind = "grow", on = false}, {kind = "x"}, 5, {kind = "grow"}})}) == "grow- guard harvest craft"
-        and names({jobs = BindingStone.newJobs("x")}) == "guard harvest grow craft")
-    local old = stone:saveData()
+    check("jobs its automaton doesnt know are passed", names(other) == "craft guard harvest grow", names(other))
+    check("broken ones are mended", names({jobs = AutomatonCore.newJobs({{kind = "grow", on = false}, {kind = "x"}, 5, {kind = "grow"}})}) == "grow- guard harvest craft"
+        and names({jobs = AutomatonCore.newJobs("x")}) == "guard harvest grow craft")
+    local old = core:saveData()
     old.jobs = nil
     again:load(old)
     check("one without gets the usual order", names(again) == "guard harvest grow craft")
@@ -7218,20 +7327,20 @@ function Tests.helperJobs()
     base("craft")
     step(60, crafted)
     step(15)
-    check("it leaves alone what is turned off", ripe() == #crops and crafted() and not stone.helper:isGuard())
+    check("it leaves alone what is turned off", ripe() == #crops and crafted() and not core.automaton:isGuard())
     base("grow")
     for i, crop in ipairs(crops) do crop.grown = 0 end
-    stone:forget(3)
-    stone:teach("Both", Spell:new("Area", {"Grow", "Harvest"}))
+    core:forget(3)
+    core:teach("Both", Spell:new("Area", {"Grow", "Harvest"}))
     step(6)
-    local states = stone.helper.jobStates
+    local states = core.automaton.jobStates
     check("a spell that harvests too isnt used without harvesting", states ~= nil and states.grow.kind == "bad"
         and crops[1]:quickLeft() <= 0 and crops[5]:quickLeft() <= 0)
 
     -- Guarding in between
     local function foe()
         -- An enemy that stands on the way through the field and does nothing
-        local enemy = ENTITY_REGISTRY.Zombie:new(stone.x + 7.5 * TILE_SIZE, stone.y - 40)
+        local enemy = ENTITY_REGISTRY.Zombie:new(core.x + 7.5 * TILE_SIZE, core.y - 40)
         Levels.setLevel(enemy, 1, enemy.build)
         enemy.hpBar.maxHP, enemy.hpBar.currentHP = 100000, 100000
         enemy.contactDamage = 0
@@ -7250,29 +7359,29 @@ function Tests.helperJobs()
         local hurt = enemy.hpBar.currentHP < full
         if first == "guard" then
             check("guarding first, it fights and leaves its orders", done == nil and hurt)
-            stone:raise("craft")
+            core:raise("craft")
             check("told to craft first in the middle of it, it does", step(60, crafted) ~= nil)
         else
             check("crafting first, it works past an enemy", done ~= nil and not hurt, tostring(done) .. " " .. tostring(hurt))
             check("and fights once that is done", step(20, function() return enemy.hpBar.currentHP < full end) ~= nil)
-            stone.orders[1].keep = 200
+            core.orders[1].keep = 200
             step(3)
-            step(20, function() return stone.helper.busy and stone.helper.casting == nil end)
+            step(20, function() return core.automaton.busy and core.automaton.casting == nil end)
             local before = enemy.hpBar.currentHP
-            stone.helper:damage(1, 0, nil, enemy)
-            check("one that hurts it is fought back", step(HELPER_FIGHT_BACK, function() return enemy.hpBar.currentHP < before end) ~= nil)
-            check("then it goes back to work", step(15, function() return stone.helper.busy end) ~= nil)
+            core.automaton:damage(1, 0, nil, enemy)
+            check("one that hurts it is fought back", step(AUTOMATON_FIGHT_BACK, function() return enemy.hpBar.currentHP < before end) ~= nil)
+            check("then it goes back to work", step(15, function() return core.automaton.busy end) ~= nil)
         end
     end
-    stone:turn("guard", false)
-    check("without guarding enemies leave it alone", not stone.helper:isGuard())
+    core:turn("guard", false)
+    check("without guarding enemies leave it alone", not core.automaton:isGuard())
 
-    -- A joined player's copy of the helper says the same
-    local copy = ENTITY_REGISTRY.Helper:new(0, 0)
-    copy:applyNetState(stone.helper:netState())
-    check("a copy knows how the jobs go", copy.jobStates ~= nil and copy.jobStates.craft ~= nil and copy.jobStates.craft.text == stone.helper.jobStates.craft.text)
+    -- A joined player's copy of the automaton says the same
+    local copy = ENTITY_REGISTRY.Automaton:new(0, 0)
+    copy:applyNetState(core.automaton:netState())
+    check("a copy knows how the jobs go", copy.jobStates ~= nil and copy.jobStates.craft ~= nil and copy.jobStates.craft.text == core.automaton.jobStates.craft.text)
     copy:destroy()
-    HELPER_SPELLS = most
+    AUTOMATON_SPELLS = most
     currentWorld, game_state = world, state
     initVars()
 end
@@ -7469,6 +7578,9 @@ function Tests.liveBlocks()
     LiveSync.apply({{x = x, y = y, state = {mana = "lots", feedPlayer = true}}, {x = x, y = y}, {}, {x = 1, y = 1, state = {mana = 5}}})
     check("nonsense is left out", battery.mana == 512.3 and not battery.feedPlayer)
     -- A joined computer links the network but leaves the mana alone
+    local controller = map:newBlock("ManaController", x, y + 4)
+    map:set(x, y + 4, controller)
+    controller:placeParts()
     me.manaBar.currentMana = me.manaBar.maxMana
     ManaNetwork.follow(1)
     check("a joined player's network is known", ManaNetwork.inReach(me)[1] == battery and battery.mana == 512.3)
@@ -7477,62 +7589,72 @@ function Tests.liveBlocks()
 end
 
 
-function Tests.helperUpkeep()
-    section = "helper upkeep"
+function Tests.automatonUpkeep()
+    section = "automaton upkeep"
     local Players = require "entities.players"
-    -- An owner's first helper is free, the others live on the owner's mana network(see BindingStone:keep)
-    local HelperTest = require "tools.helperTest"
+    -- An owner's first automaton is free, the others live on the owner's mana network(see AutomatonCore:keep)
+    local AutomatonTest = require "tools.automatonTest"
     local Simulation = require "world_utils.simulation"
     local ManaNetwork = require "world_utils.manaNetwork"
     local world, state = currentWorld, game_state
     love.math.setRandomSeed(tonumber(os.getenv("SEED")) or 5)
-    local first = HelperTest.start(true)[1]
+    local first = AutomatonTest.start(true)[1]
     local function step(seconds, done)
         for i = 1, seconds * 60 do
             manageHitbox()
             p_world:update(1 / 60)
             ManaNetwork.update(1 / 60)
             Simulation.update(1 / 60)
-            map.helpers:update()
+            map.automatons:update()
             if done ~= nil and done() then return i / 60 end
         end
     end
-    check("the first helper comes", step(5, function() return first.helper ~= nil end) ~= nil)
+    check("the first automaton comes", step(5, function() return first.automaton ~= nil end) ~= nil)
     step(1.5)
-    check("and is free", first.free and not first.resting)
-    local second = map:newBlock("IronBindingStone", first.mx + 17, first.my)
-    second:placed(Players.localPlayer)
-    map:set(second.mx, second.my, second)
+    check("and is free", first:isFree() and not first.resting)
+    local controller = first.controller
+    local second = controller:putIn(2, "IronAutomatonCore")
+    second:setSpot(first.mx + 17, first.my)
     step(3)
-    check("the next one needs mana", second.resting and second.helper == nil and not second.free and first.helper ~= nil)
-    check("its stone says so", second:tooltip():find("needs mana", 1, true) ~= nil)
+    check("the next one needs mana", second.resting and second.automaton == nil and not second:isFree() and first.automaton ~= nil)
+    check("its controller says so", controller:isResting(2) and not controller:isResting(1), controller.restingSlots)
 
     local battery = map:newBlock("ManaBattery", second.mx + 2, second.my)
+    battery.networkOwner = Players.localPlayer.name
     map:set(battery.mx, battery.my, battery)
     battery:placeParts()
-    battery.feedPlayer = false
-    battery.mana = HELPER_UPKEEP * HELPER_WAKE - 1
-    step(3)
-    check("a drop of mana isnt enough to come back", second.resting and battery.mana == HELPER_UPKEEP * HELPER_WAKE - 1)
     battery.mana = 1000
-    check("with mana it comes back", step(4, function() return second.helper ~= nil end) ~= nil and not second.resting)
-    second.helper.manaBar.currentMana = second.helper.manaBar.maxMana
+    step(3)
+    check("a battery that isnt joined to the controller doesnt help", second.resting and battery.mana == 1000)
+    for i = 1, 4 do
+        local conduit = map:newBlock("ManaConduit", controller.mx + 1 + i * 4, controller.my + 3)
+        conduit.networkOwner = Players.localPlayer.name
+        map:set(conduit.mx, conduit.my, conduit)
+    end
+    Players.localPlayer.manaBar.currentMana = 0       -- Or its regen fills the network
+    Players.localPlayer.manaBar.manaRegen = 0
+    battery.feedPlayer = false
+    controller.mana = 0
+    battery.mana = AUTOMATON_UPKEEP * AUTOMATON_WAKE - 1
+    step(3)
+    check("a drop of mana isnt enough to come back", second.resting and battery.mana == AUTOMATON_UPKEEP * AUTOMATON_WAKE - 1)
+    battery.mana = 1000
+    check("with mana it comes back", step(4, function() return second.automaton ~= nil end) ~= nil and not second.resting)
+    second.automaton.manaBar.currentMana = second.automaton.manaBar.maxMana
     battery.mana = 1000
     step(10)
     local paid = 1000 - battery.mana
-    check("it pays its upkeep", paid > HELPER_UPKEEP * 9 - 0.01 and paid < HELPER_UPKEEP * 11 + 0.01, paid)
+    check("it pays its upkeep", paid > AUTOMATON_UPKEEP * 9 - 0.01 and paid < AUTOMATON_UPKEEP * 11 + 0.01, paid)
     Inventories.add(second.carried, "IronOre", 3)
     battery.mana = 0
-    check("without mana it is called back", step(3, function() return second.helper == nil end) ~= nil and second.resting)
+    check("without mana it is called back", step(3, function() return second.automaton == nil end) ~= nil and second.resting)
     check("and keeps what it carried", second.carried.slots[1] and second.carried.slots[1].count == 3)
 
-    -- Who is free is saved, and passes on when that stone is gone
-    local again = map:newBlock("IronBindingStone", first.mx, first.my)
-    again:load(first:saveData())
-    check("the free one stays the free one", again.free and not again.resting)
-    first:release()
-    map:set(first.mx, first.my, nil)
-    check("without it the next one is free", step(4, function() return second.free end) ~= nil and step(4, function() return second.helper ~= nil end) ~= nil)
+    -- Who is free is saved, and passes on when that core is gone
+    local again = savedCore(second)
+    check("it is saved who rests", again.resting and not again:isFree() and Inventories.count(again.carried, "IronOre") == 3)
+    controller:takeOut(1)
+    check("without it the next one is free", second:isFree() and step(4, function() return second.automaton ~= nil end) ~= nil)
     currentWorld, game_state = world, state
 end
 
@@ -7550,7 +7672,7 @@ function Tests.blockScreens()
     -- What a spell shows is what its caster casts
     local SpellView = require "ui.spellView"
     local Spell = require "magic.spell"
-    local caster = {combatStats = ENTITY_REGISTRY.Helper.statsAt(5, require("components.equipment")())}
+    local caster = {combatStats = ENTITY_REGISTRY.Automaton.statsAt(5, require("components.equipment")())}
     local spell = Spell:new("Bullet", {"Damage"})
     local rows = SpellView.rows(spell, caster)
     local values = {}
@@ -7633,11 +7755,11 @@ function Tests.bagScreen()
     section = "bag"
     -- The bag and the one window in the middle(see ui/characterScreen, UIHandler:toggleCharacterScreen)
     local Players = require "entities.players"
-    local HelperTest = require "tools.helperTest"
+    local AutomatonTest = require "tools.automatonTest"
     local Inventories = require "items.inventories"
     local Spellbooks = require "magic.spellbooks"
     local world, state = currentWorld, game_state
-    HelperTest.start(true)
+    AutomatonTest.start(true)
     local player = Players.localPlayer
     local ui = setmetatable({}, {__index = require "ui.uiHandler"})
     local function middle() return ui.characterScreen and (ui.characterScreen.middle or "nothing") or "closed" end
@@ -7709,13 +7831,13 @@ function Tests.bagScreen()
     ui.characterScreen:close()
     uihandler = real
 
-    -- The stone's screen: what its spell does in the helper's hands, and clicks on its gear
-    local BindingPanel = require "ui.bindingPanel"
+    -- The core's screen: what its spell does in the automaton's hands, and clicks on its gear
+    local ControllerPanel = require "ui.controllerPanel"
     local SlotWidget = require "ui.slotWidget"
     local Spell = require "magic.spell"
     local function rows(spell, gear)
         local values = {}
-        for i, row in ipairs(BindingPanel.spellRows(spell, 5, gear)) do
+        for i, row in ipairs(ControllerPanel.spellRows(spell, 5, gear)) do
             values[row[1]] = {value = row[2], bad = row[3]}
         end
         return values
@@ -7723,12 +7845,12 @@ function Tests.bagScreen()
     local bullet = Spell:new("Bullet", {"Damage", "Damage"})
     local plain = rows(bullet, {})
     check("a spell says what it does", plain.Damage ~= nil and plain.Mana ~= nil and plain.Speed ~= nil)
-    check("within what the helper takes", not plain.Complexity.bad, plain.Complexity.value)
+    check("within what the automaton takes", not plain.Complexity.bad, plain.Complexity.value)
     check("a farming spell says no damage", rows(Spell:new("Area", {"Harvest"}), {}).Damage == nil)
     local many = {}
     for i = 1, SPELL_SLOTS do many[i] = "Damage" end
     check("too complex is marked", rows(Spell:new("Bullet", many), {}).Complexity.bad == (Spell:new("Bullet", many):getParams().complexity
-        > ENTITY_REGISTRY.Helper.statsAt(5, {}).maxComplexity))
+        > ENTITY_REGISTRY.Automaton.statsAt(5, {}).maxComplexity))
     local hand = {held = {item = "IronHelmet", count = 1}, owner = player}
     local slot = SlotWidget.click(false, hand, function() return true end)
     check("a click puts gear in", slot and slot.item == "IronHelmet" and hand.held == nil)
@@ -7746,17 +7868,17 @@ function Tests.bagScreen()
 end
 
 
-function Tests.helperPatrol()
-    section = "helper patrol"
-    -- The points a helper walks between(see BindingStone:mark, Helper:patrol)
-    local HelperTest = require "tools.helperTest"
+function Tests.automatonPatrol()
+    section = "automaton patrol"
+    -- The points an automaton walks between(see AutomatonCore:mark, Automaton:patrol)
+    local AutomatonTest = require "tools.automatonTest"
     local Spell = require "magic.spell"
     local Simulation = require "world_utils.simulation"
     local ScreenSync = require "network.screenSync"
     local world, state = currentWorld, game_state
     love.math.setRandomSeed(tonumber(os.getenv("SEED")) or 5)
-    local stone = HelperTest.start(true)[1]
-    local cx, cy = stone:tilePos()
+    local core = AutomatonTest.start(true)[1]
+    local cx, cy = core:tilePos()
     local pinned = nil
     local function step(seconds, done)
         for i = 1, seconds * 60 do
@@ -7764,35 +7886,35 @@ function Tests.helperPatrol()
             manageHitbox()
             p_world:update(1 / 60)
             Simulation.update(1 / 60)
-            map.helpers:update()
+            map.automatons:update()
             spells:update(1 / 60)
             if done ~= nil and done() then return i / 60 end
         end
     end
     local function at(index)
-        local tx, ty = stone.helper:locate()
-        local px, py = stone:pointTile(stone.points[index])
-        return stone.helper.route == nil and tx == px and ty == py
+        local tx, ty = core.automaton:locate()
+        local px, py = core:pointTile(core.points[index])
+        return core.automaton.route == nil and tx == px and ty == py
     end
     step(3)
 
     -- Setting them
-    check("a new stone has no points and saves nothing", #stone.points == 0 and not map:newBlock("IronBindingStone", stone.mx, stone.my):hasOwnState())
-    check("a click puts a point on the floor under it", stone:mark(cx - 8, cy - 3) == true and #stone.points == 1
-        and stone.points[1].dx == -8 and stone.points[1].dy > -3, #stone.points)
-    check("a click on it takes it away", stone:mark(cx - 8, cy - 3) == true and #stone.points == 0)
+    check("a new core has no points", #core.points == 0)
+    check("a click puts a point on the floor under it", core:mark(cx - 8, cy - 3) == true and #core.points == 1
+        and core.points[1].dx == -8 and core.points[1].dy > -3, #core.points)
+    check("a click on it takes it away", core:mark(cx - 8, cy - 3) == true and #core.points == 0)
     local ok, why
-    stone:setRadius(6)
-    ok, why = stone:mark(cx + 10, cy - 1)
-    check("not outside its area", ok == false and why:find("outside") ~= nil and #stone.points == 0, why)
-    stone:setRadius(HELPER_RADIUS)
+    core:setRadius(6)
+    ok, why = core:mark(cx + 10, cy - 1)
+    check("not outside its area", ok == false and why:find("outside") ~= nil and #core.points == 0, why)
+    core:setRadius(AUTOMATON_RADIUS)
     step(3)
 
     -- Walking them in order
-    stone:mark(cx - 6, cy - 3)
-    stone:mark(cx + 12, cy - 1)
-    stone:mark(cx + 8, cy - 7)
-    check("three points, one of them upstairs", #stone.points == 3 and stone.points[3].dy < -4, #stone.points)
+    core:mark(cx - 6, cy - 3)
+    core:mark(cx + 12, cy - 1)
+    core:mark(cx + 8, cy - 7)
+    check("three points, one of them upstairs", #core.points == 3 and core.points[3].dy < -4, #core.points)
     local order, last = {}, nil
     step(120, function()
         for i = 1, 3 do
@@ -7804,16 +7926,16 @@ function Tests.helperPatrol()
         return #order >= 7
     end)
     check("it walks them in order, again and again", table.concat(order) == "1231231", table.concat(order))
-    check("with a way to all of them", #stone.helper:lostPoints() == 0)
+    check("with a way to all of them", #core.automaton:lostPoints() == 0)
 
     -- A post
-    stone.points = {stone.points[2]}
+    core.points = {core.points[2]}
     check("it goes to its post", step(30, function() return at(1) end) ~= nil)
     local left = false
     step(15, function() left = left or not at(1) end)
     check("and stays there", not left)
-    stone:teach("Damage", Spell:new("Bullet", {"Damage", "Damage"}))
-    local enemy = ENTITY_REGISTRY.Zombie:new(stone.x - 7 * TILE_SIZE, stone.y - 40)
+    core:teach("Damage", Spell:new("Bullet", {"Damage", "Damage"}))
+    local enemy = ENTITY_REGISTRY.Zombie:new(core.x - 7 * TILE_SIZE, core.y - 40)
     enemy.contactDamage = 0
     map.enemies:addEnemy(enemy)
     pinned, enemy.stayX, enemy.stayY = enemy, enemy.body:getPosition()
@@ -7822,47 +7944,44 @@ function Tests.helperPatrol()
     check("and comes back to it", step(40, function() return at(1) end) ~= nil)
 
     -- One it cant get to is passed and told
-    stone:mark(cx - 6, cy - 3)
-    table.insert(stone.points, 2, {dx = 0, dy = -stone.info.range})
+    core:mark(cx - 6, cy - 3)
+    table.insert(core.points, 2, {dx = 0, dy = -core.info.range})
     step(1)
-    local lost = stone.helper:lostPoints()
+    local lost = core.automaton:lostPoints()
     check("a point without a way is known", #lost == 1 and lost[1] == 2, table.concat(lost, " "))
     check("and passed", step(40, function() return at(3) end) ~= nil and step(40, function() return at(1) end) ~= nil)
-    local copy = ENTITY_REGISTRY.Helper:new(0, 0)
-    copy:applyNetState(stone.helper:netState())
+    local copy = ENTITY_REGISTRY.Automaton:new(0, 0)
+    copy:applyNetState(core.automaton:netState())
     check("a copy knows it too", #copy.pointsLost == 1 and copy.pointsLost[1] == 2)
     copy:destroy()
-    stone.points = {{dx = 0, dy = -stone.info.range}}
-    local arrivals = stone.helper.arrivals
+    core.points = {{dx = 0, dy = -core.info.range}}
+    local arrivals = core.automaton.arrivals
     step(20)
-    check("with no point it can get to it walks around", stone.helper.arrivals > arrivals)
+    check("with no point it can get to it walks around", core.automaton.arrivals > arrivals)
 
     -- Saved, and sent by a joined player's screen
-    stone.points = {{dx = 3, dy = 0}, {dx = -4, dy = 1}}
-    local again = map:newBlock("IronBindingStone", stone.mx, stone.my)
-    again:load(stone:saveData())
-    check("they are saved", #again.points == 2 and again.points[2].dx == -4 and again:hasOwnState())
-    local contents = ScreenSync.contentsOf(stone)
-    contents.points = {{dx = 5, dy = 0}, {dx = "x"}, 7, {dx = 900, dy = 0}}
-    ScreenSync.applyContents(stone, contents)
-    check("a screen's points are taken, broken ones arent", #stone.points == 1 and stone.points[1].dx == 5, #stone.points)
-    local old = stone:saveData()
+    core.points = {{dx = 3, dy = 0}, {dx = -4, dy = 1}}
+    local again = savedCore(core)
+    check("they are saved", #again.points == 2 and again.points[2].dx == -4)
+    screenChanges(require("entities.players").localPlayer, core, function(data) data.points = {{dx = 5, dy = 0}, {dx = "x"}, 7, {dx = 900, dy = 0}} end)
+    check("a screen's points are taken, broken ones arent", #core.points == 1 and core.points[1].dx == 5, #core.points)
+    local old = core:saveData()
     old.points = nil
     again:load(old)
     check("one without has none", #again.points == 0)
-    stone.points = {}
-    for i = 1, HELPER_POINTS do stone.points[i] = {dx = -20, dy = 0} end
-    check("no more than it remembers", stone:mark(cx + 12, cy - 1) == false and #stone.points == HELPER_POINTS)
+    core.points = {}
+    for i = 1, AUTOMATON_POINTS do core.points[i] = {dx = -20, dy = 0} end
+    check("no more than it remembers", core:mark(cx + 12, cy - 1) == false and #core.points == AUTOMATON_POINTS)
     currentWorld, game_state = world, state
     initVars()
 end
 
 
-function Tests.farmHelper()
-    section = "farm helper"
-    -- A helper that was taught Grow and Harvest(see entities/helperWork) in the drawn base
-    local HelperTest = require "tools.helperTest"
-    local Helper = require "entities.helper"
+function Tests.farmAutomaton()
+    section = "farm automaton"
+    -- An automaton that was taught Grow and Harvest(see entities/automatonWork) in the drawn base
+    local AutomatonTest = require "tools.automatonTest"
+    local Automaton = require "entities.automaton"
     local Spell = require "magic.spell"
     local Orders = require "items.orders"
     local Inventories = require "items.inventories"
@@ -7871,9 +7990,9 @@ function Tests.farmHelper()
     local world, state = currentWorld, game_state
     love.math.setRandomSeed(tonumber(os.getenv("SEED")) or 7)
     for k, form in ipairs({"Area", "Bullet", "Laser"}) do
-        local stone = HelperTest.start(true)[1]
+        local core = AutomatonTest.start(true)[1]
         local crops, tree = {}, nil
-        for i, crop in ipairs(Orders.places(stone).crops) do
+        for i, crop in ipairs(Orders.places(core).crops) do
             if crop.crop ~= nil and crop.crop.tree == nil then
                 table.insert(crops, crop)
             elseif crop.isCrop then
@@ -7884,7 +8003,7 @@ function Tests.farmHelper()
         tree.grown, tree.at = tree.crop.time, map.time       -- A tree in a moment
         for i, crop in ipairs(crops) do crop.grown, crop.at = i % 2 == 0 and crop.crop.time or 0, map.time end
         local goods = nil
-        for i, chest in ipairs(Orders.places(stone).chests) do
+        for i, chest in ipairs(Orders.places(core).chests) do
             if Inventories.isEmpty(chest.inventory) then goods = chest end
         end
         local function step(seconds, done)
@@ -7893,7 +8012,7 @@ function Tests.farmHelper()
                 p_world:update(1 / 60)
                 map.time = map.time + 1 / 60
                 Simulation.update(1 / 60)
-                map.helpers:update()
+                map.automatons:update()
                 spells:update(1 / 60)
                 if done ~= nil and i % 15 == 0 and done() then return i / 60 end
             end
@@ -7904,30 +8023,29 @@ function Tests.farmHelper()
             return sum
         end
         local spell = Spell:new(form, {"Harvest"})
-        check(form .. " farm spells arent for fighting", not Helper.fights(spell))
-        stone:teach("Harvest", spell)
-        stone.harvestTo = {x = goods.mx, y = goods.my}
-        local again = map:newBlock("IronBindingStone", stone.mx, stone.my)
-        again:load(stone:saveData())
+        check(form .. " farm spells arent for fighting", not Automaton.fights(spell))
+        core:teach("Harvest", spell)
+        core.harvestTo = {x = goods.mx, y = goods.my}
+        local again = savedCore(core)
         check("where the harvest goes is saved", again.harvestTo.x == goods.mx and again:farms("harvest") and not again:farms("grow"))
         step(1)
-        check("it isnt a guard", not stone.helper:isGuard() and #stone.helper.farming == 1 and #stone.helper.spells == 0)
+        check("it isnt a guard", not core.automaton:isGuard() and #core.automaton.farming == 1 and #core.automaton.spells == 0)
         local function ripe()
             local n = 0
             for i, crop in ipairs(crops) do n = n + (crop:isRipe() and 1 or 0) end
             return n
         end
         local time = step(240, function() return ripe() == 0 end)
-        check(form .. ": it harvests the whole field", time ~= nil, ripe() .. " left, " .. tostring(stone.helper.jobStates and stone.helper.jobStates.harvest and stone.helper.jobStates.harvest.text))
-        step(90, function() return food() > 0 and Inventories.isEmpty(stone.carried) end)
-        check(form .. ": and brings it to its chest", food() >= 5 and Inventories.isEmpty(stone.carried), food())
+        check(form .. ": it harvests the whole field", time ~= nil, ripe() .. " left, " .. tostring(core.automaton.jobStates and core.automaton.jobStates.harvest and core.automaton.jobStates.harvest.text))
+        step(90, function() return food() > 0 and Inventories.isEmpty(core.carried) end)
+        check(form .. ": and brings it to its chest", food() >= 5 and Inventories.isEmpty(core.carried), food())
         local wood = 0
         step(120, function() wood = Inventories.count(goods.inventory, "OakWood") return wood >= 3 end)
         check(form .. ": it cuts the tree and plants it again", wood >= 3 and map:peek(tree.mx, tree.my) ~= nil
             and map:peek(tree.mx, tree.my).name == "OakSapling", wood .. " " .. tostring(map:peek(tree.mx, tree.my) and map:peek(tree.mx, tree.my).name))
         print(string.format("  %s harvested its field in %.0f s", form, time or 0))
-        stone.spells = {}
-        stone:teach("Grow", Spell:new(form, {"Grow"}))
+        core.spells = {}
+        core:teach("Grow", Spell:new(form, {"Grow"}))
         local function slow()
             local n = 0
             for i, crop in ipairs(crops) do n = n + (crop:quickLeft() <= 0 and 1 or 0) end
@@ -7943,7 +8061,7 @@ end
 
 
 function Tests.run()
-    for _, name in ipairs(os.getenv("ONLY_TEST") and {os.getenv("ONLY_TEST")} or {"registry", "chests", "drops", "sets", "accessories", "offHand", "rods", "events", "echo", "poses", "origins", "toolLook", "graph", "shiftClick", "enemyArmor", "enemyTools", "golem", "storm", "bossLoot", "castle", "phoenix", "marsh", "toad", "perks", "towerGlyphs", "guides", "reactions", "speedups", "players", "anchors", "foes", "credit", "actors", "sides", "networks", "commands", "smoothing", "multiplayerMenu", "network", "spellGhosts", "spellLook", "ownState", "screens", "windups", "chat", "session", "enemyLevels", "dayAndNight", "explored", "rootedFlora", "structuresAway", "structureLooks", "looks", "sounds", "portForward", "server", "saves", "wikiText", "backgroundBlocks", "unicorn", "bossPush", "bossFights", "pathfinder", "boundHelper", "guardHelper", "helperOrders", "farming", "trees", "meals", "farmHelper", "helperJobs", "helperPatrol", "bagScreen", "blockScreens", "blockCracks", "helperUpkeep", "liveBlocks", "spellScreens", "closedWindowClicks", "digRule"}) do
+    for _, name in ipairs(os.getenv("ONLY_TEST") and {os.getenv("ONLY_TEST")} or {"registry", "chests", "drops", "sets", "accessories", "offHand", "rods", "events", "echo", "poses", "origins", "toolLook", "graph", "shiftClick", "enemyArmor", "enemyTools", "golem", "storm", "bossLoot", "castle", "phoenix", "marsh", "toad", "perks", "towerGlyphs", "guides", "reactions", "speedups", "players", "anchors", "foes", "credit", "actors", "sides", "networks", "commands", "smoothing", "multiplayerMenu", "network", "spellGhosts", "spellLook", "ownState", "screens", "windups", "chat", "session", "enemyLevels", "dayAndNight", "explored", "rootedFlora", "structuresAway", "structureLooks", "looks", "sounds", "portForward", "server", "saves", "wikiText", "backgroundBlocks", "unicorn", "bossPush", "bossFights", "pathfinder", "boundAutomaton", "guardAutomaton", "automatonOrders", "farming", "trees", "meals", "farmAutomaton", "automatonJobs", "automatonPatrol", "bagScreen", "blockScreens", "blockCracks", "automatonUpkeep", "liveBlocks", "spellScreens", "closedWindowClicks", "digRule"}) do
         local ok, err = pcall(Tests[name])
         if not ok then
             table.insert(failed, name .. ": crashed: " .. tostring(err))

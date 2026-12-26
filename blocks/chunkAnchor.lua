@@ -9,8 +9,8 @@ local ManaShader = require "world_utils.manaShader"
 local ChunkAnchor = Block:new()
 ChunkAnchor.panel = "ui.anchorPanel"      -- What interacting opens(see CharacterScreen:blockPanel)
 ChunkAnchor.manaNode = true
-ChunkAnchor.netLive = {"running"}       -- What the host tells everyone as it changes(see network/liveSync)
-ChunkAnchor.netVolatile = {running = true}   -- Its screen never changes it(see network/screenSync)
+ChunkAnchor.netLive = {"running", "networkOn"}       -- What the host tells everyone as it changes(see network/liveSync)
+ChunkAnchor.netVolatile = {running = true, networkOn = true}   -- Its screen never changes it(see network/screenSync)
 ChunkAnchor.simulatesChunk = true   -- Its own chunk runs for free(see world_utils/simulation)
 ChunkAnchor.CORE = {6, 4, 4, 6}     -- The core in its 16 x 16 picture at the 16 pixel layout: x, y, width, height
 
@@ -82,8 +82,8 @@ end
 
 function ChunkAnchor:tooltip()
     local Simulation = require "world_utils.simulation"
-    return string.format("Chunk Anchor\n%d x %d chunks, %.1f mana/s\n%s", 2 * self.anchorRadius + 1, 2 * self.anchorRadius + 1,
-        Simulation.anchorCost(self), Simulation.isPowered(self) and "Running" or "No mana: only its own chunk")
+    return string.format("Chunk Anchor\n%d x %d chunks, %.1f mana/s\n%s%s", 2 * self.anchorRadius + 1, 2 * self.anchorRadius + 1,
+        Simulation.anchorCost(self), Simulation.isPowered(self) and "Running" or "No mana: only its own chunk", require("world_utils.manaNetwork").offHint(self))
 end
 
 

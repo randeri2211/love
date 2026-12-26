@@ -6,7 +6,7 @@ local utf8 = require "utf8"
 
 -- Chests: blocks with an inventory of their own, opened with the interact key next to the player inventory(see ui/chestPanel)
 -- What is in them stays in them, crafting takes from every chest in reach(see Crafting.sources)
--- A player can name it(customName, false for none), a bound helper's screen shows its chests by name
+-- A player can name it(customName, false for none), a bound automaton's screen shows its chests by name
 -- A chest only breaks once it is empty, so a stray spell never scatters what it holds
 local ChestBlock = Block:new()
 ChestBlock.sound = "Wood"

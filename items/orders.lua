@@ -3,7 +3,7 @@ local Items = require "items.items"
 local Processing = require "items.processing"
 local Flora = require "world_utils.flora"
 
--- What a bound helper can be told to make(see entities/helperWork, set in ui/bindingPanel, kept by blocks/bindingStone)
+-- What a bound automaton can be told to make(see entities/automatonWork, set in ui/controllerPanel, kept by entities/automatonCore)
 -- An order is {make = key of what to make, from = the chest its ingredients come from, to = the chest it brings it to,
 -- keep = how many there should be}: a chest is its map cell {x, y} or false for any in the area, keep is false for as
 -- long as the ingredients last. Recipes and what stations do over time(see items/processing) are ordered the same way:
@@ -69,7 +69,7 @@ end
 
 
 function Orders.fromData(data, most)
-    -- Saved orders, or a joined player's: the ones that still make sense, no more than its stone remembers
+    -- Saved orders, or a joined player's: the ones that still make sense, no more than its core remembers
     local orders = {}
     for i, order in ipairs(type(data) == "table" and data or {}) do
         if #orders < most and type(order) == "table" and Orders.find(order.make) ~= nil then
@@ -102,13 +102,13 @@ function Orders.same(a, b)
 end
 
 
-function Orders.places(stone)
-    -- The chests and stations in a stone's area, nearest first: {chests = {block...}, stations = {name = {block...}}}, and the
+function Orders.places(core)
+    -- The chests and stations in a core's area, nearest first: {chests = {block...}, stations = {name = {block...}}}, and the
     -- crops and trees there(crops, a tree is the lowest block of its trunk)
     local places = {chests = {}, stations = {}, crops = {}}
-    for dx = -stone.radius, stone.radius do
-        for dy = -stone.radius, stone.radius do
-            local block = map:peek(stone.mx + dx, stone.my + dy)
+    for dx = -core.radius, core.radius do
+        for dy = -core.radius, core.radius do
+            local block = map:peek(core.mx + dx, core.my + dy)
             if block ~= nil and block.chest and block.inventory ~= nil then
                 table.insert(places.chests, block)
             elseif block ~= nil and (block.isCrop or block.species ~= nil and Flora.isBase(map, block)) then
@@ -120,8 +120,8 @@ function Orders.places(stone)
         end
     end
     local function nearer(a, b)
-        local farA = math.abs(a.mx - stone.mx) + math.abs(a.my - stone.my)
-        local farB = math.abs(b.mx - stone.mx) + math.abs(b.my - stone.my)
+        local farA = math.abs(a.mx - core.mx) + math.abs(a.my - core.my)
+        local farB = math.abs(b.mx - core.mx) + math.abs(b.my - core.my)
         if farA ~= farB then
             return farA < farB
         end

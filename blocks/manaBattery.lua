@@ -12,8 +12,9 @@ ManaBattery.panel = "ui.batteryPanel"      -- What interacting opens(see Charact
 ManaBattery.footprint = {2, 2}
 Block.asBackground(ManaBattery)
 ManaBattery.manaNode = true     -- Part of a mana network(see world_utils/manaNetwork)
-ManaBattery.netLive = {"mana"}     -- What the host tells everyone as it changes(see network/liveSync)
-ManaBattery.netVolatile = {mana = true}     -- It fills and empties itself, a screen never(see network/screenSync)
+ManaBattery.capacity = MANA_BATTERY_CAPACITY
+ManaBattery.netLive = {"mana", "networkOn"}     -- What the host tells everyone as it changes(see network/liveSync)
+ManaBattery.netVolatile = {mana = true, networkOn = true}     -- It fills and empties itself, a screen never(see network/screenSync)
 ManaBattery.WINDOW = {6, 5, 20, 22}     -- The glass in its 32 x 32 picture at the 16 pixel layout: x, y, width, height
 
 local image = nil   -- The housing(assets/art*/machines/manaBattery.png), loaded with the first battery
@@ -59,8 +60,8 @@ end
 
 
 function ManaBattery:tooltip()
-    return string.format("Mana Battery\n%d / %d mana\nFeeding you: %s\n%s", math.floor(self.mana), MANA_BATTERY_CAPACITY,
-        self.feedPlayer and "on" or "off (" .. INTERACT_KEY:upper() .. " to open)", Block.pickUpHint())
+    return string.format("Mana Battery\n%d / %d mana\nFeeding you: %s%s\n%s", math.floor(self.mana), MANA_BATTERY_CAPACITY,
+        self.feedPlayer and "on" or "off (" .. INTERACT_KEY:upper() .. " to open)", require("world_utils.manaNetwork").offHint(self), Block.pickUpHint())
 end
 
 

@@ -68,7 +68,7 @@ function PlatformBlock:holds(who, fixture)
     end
     if who ~= nil then
         if who.landRow ~= nil then
-            return math.floor(self.y / TILE_SIZE) == who.landRow      -- A helper on a planned jump(see entities/helper)
+            return math.floor(self.y / TILE_SIZE) == who.landRow      -- An automaton on a planned jump(see entities/automaton)
         elseif who.command ~= nil and who.command.aimDown then
             return false
         end

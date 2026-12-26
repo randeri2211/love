@@ -61,24 +61,24 @@ function SaplingBlock.cut(part, tends, who)
         return
     end
     local x, y = part.x + part.width / 2, part.y + part.height / 2
-    local helper = who ~= nil and who.receive ~= nil and who or nil     -- A player picks it up from the ground
+    local automaton = who ~= nil and who.receive ~= nil and who or nil     -- A player picks it up from the ground
     local wood = 0
     Flora.takeDown(map, mx, my - 1, function(block)
         local item = block.part.drop
         if item == crop.gives then
             wood = wood + 1
         end
-        if item and helper ~= nil then
-            CropBlock.give(helper, item, 1, x, y)
+        if item and automaton ~= nil then
+            CropBlock.give(automaton, item, 1, x, y)
         elseif item then
             CropBlock.give(nil, item, 1, block.x + block.width / 2, block.y + block.height / 2)
         end
     end)
     -- More runes give more, a chance for every few logs
     for i = 1, math.ceil(wood / 3) do
-        CropBlock.give(helper, crop.gives, love.math.random() < (tends.harvest - 1) * HARVEST_MORE and 1 or 0, x, y)
+        CropBlock.give(automaton, crop.gives, love.math.random() < (tends.harvest - 1) * HARVEST_MORE and 1 or 0, x, y)
     end
-    CropBlock.give(helper, crop.seeds, love.math.random() < HARVEST_SEED_CHANCE and 1 or 0, x, y)
+    CropBlock.give(automaton, crop.seeds, love.math.random() < HARVEST_SEED_CHANCE and 1 or 0, x, y)
     Sound.at("breakWood", x, y)
     if CropBlock.soilAt(mx, my, crop) then
         local sapling = map:newBlock(crop.block, mx, my)

@@ -144,8 +144,8 @@ function groundRay(p)
     local function groundCallback(fixture, x, y, xn, yn, fraction)
         local category = fixture:getCategory()
         if fixture:getBody() == p.body or category == SPELLS_CATEGORY or category == ITEM_CATEGORY or fixture:isSensor()
-            or category == HELPER_CATEGORY or (p.helper and category ~= BLOCKS_CATEGORY) then
-            return -1   -- Its own body, spells, dropped items and helpers arent ground, keep looking
+            or category == AUTOMATON_CATEGORY or (p.automaton and category ~= BLOCKS_CATEGORY) then
+            return -1   -- Its own body, spells, dropped items and automatons arent ground, keep looking
         end
         local owner = fixture:getUserData()
         if owner ~= nil and owner.platform and not owner:holds(p, fixture) then

@@ -3,11 +3,13 @@ local LeyLines = require "world_utils.leyLines"
 local Players = require "entities.players"
 
 -- The mana network(see docs/game-design: Mana network)
--- Nodes are blocks with manaNode(batteries and conduits), two nodes link when their edges are within MANA_NETWORK_REACH tiles,
+-- Nodes are blocks with manaNode(batteries, conduits and Mana Controllers), two nodes link when their edges are within MANA_NETWORK_REACH tiles,
 -- and nodes linked to each other, directly or through others, are one network
 -- Every network has an owner, the player who placed its nodes(networkOwner, their name, saved on the node): only the
 -- owner connects new nodes and powered stations to it(see othersNear and Building.target), and a network
 -- nobody owns yet belongs to the first player who connects to it
+-- A network only works with its owner's Mana Controller in it(networkController, see blocks/manaController), a player has one:
+-- without it the nodes keep their mana but nothing fills them, takes from them or joins through them(see isOn)
 -- Each player joins their own network through the nearest node in their reach, its batteries are one buffer:
 -- - while the player's mana is full, what they regenerate goes into the nearest battery with room instead of being lost
 -- - batteries with "Feed the player" on pay the player's spells first(see available and pay), the pool pays the rest
@@ -27,6 +29,9 @@ local owners = {}       -- Network(its root node) -> the name of the player who 
 -- leaves is forgotten
 local joined = setmetatable({}, {__mode = "k"})
 local flows = {}        -- Short beams from a node to a point where mana was just used: {node, x, y, time left}
+local controllers = {} -- Network(its root node) -> the Mana Controller that keeps it on
+local RATE_TIME = 1     -- Seconds a controller's mana in and out is counted over
+local ratesIn = RATE_TIME
 local taps = {}         -- Network(its root node) -> {rate = mana a second from ley lines, batteries = its batteries}
 
 
@@ -156,7 +161,71 @@ local function link()
             owners[root] = node.networkOwner
         end
     end
+    controllers = {}
+    for i, node in ipairs(nodes) do
+        if node.networkController then
+            controllers[networkOf[node]] = node
+        end
+    end
+    for i, node in ipairs(nodes) do
+        node.networkOn = controllers[networkOf[node]] ~= nil      -- Joined computers are told(see hearOn and network/liveSync)
+    end
     tapLeyLines()
+end
+
+
+local function hearOn()
+    -- A joined computer: its networks are on when the host says so of any of their nodes, the controller can be too far to see
+    controllers = {}
+    for i, node in ipairs(nodes) do
+        if node.networkController or (node.networkOn and controllers[networkOf[node]] == nil) then
+            controllers[networkOf[node]] = node
+        end
+    end
+end
+
+
+function ManaNetwork.isOn(node)
+    -- Whether a node's network has its owner's Mana Controller
+    return networkOf[node] ~= nil and controllers[networkOf[node]] ~= nil
+end
+
+
+function ManaNetwork.offHint(node)
+    -- A line for the tooltip of a node whose network does nothing, "" when it works
+    return ManaNetwork.isOn(node) and "" or "\nOff: needs your Mana Controller"
+end
+
+
+function ManaNetwork.controllerOf(owner)
+    -- The Mana Controller of a player by name, nil when they have none(a joined computer only knows those it can see)
+    for node in pairs(map.manaNodes) do
+        if node.networkController and node.networkOwner == owner then
+            return node
+        end
+    end
+    return nil
+end
+
+
+function ManaNetwork.capacityOf(node)
+    return node.capacity or MANA_BATTERY_CAPACITY
+end
+
+
+local function count(node, amount)
+    -- Mana that went into(above 0) or out of a node, for its controller's screen
+    local controller = controllers[networkOf[node]]
+    if controller ~= nil then
+        controller.gained = (controller.gained or 0) + math.max(0, amount)
+        controller.spent = (controller.spent or 0) + math.max(0, -amount)
+    end
+end
+
+
+local function change(node, amount)
+    node.mana = node.mana + amount
+    count(node, amount)
 end
 
 
@@ -204,7 +273,7 @@ local function join(who, px, py)
     local best = math.huge
     for i, node in ipairs(nodes) do
         local d = boxDistance(px, py, node)
-        if d <= MANA_NETWORK_REACH and d < best and stillThere(node) and ManaNetwork.ownedBy(node, who) then
+        if d <= MANA_NETWORK_REACH and d < best and ManaNetwork.isOn(node) and stillThere(node) and ManaNetwork.ownedBy(node, who) then
             state.attached, best = node, d
         end
     end
@@ -236,9 +305,9 @@ local function deposit(state, amount)
         if amount <= 0 then
             return
         end
-        local take = math.min(MANA_BATTERY_CAPACITY - battery.mana, amount)
+        local take = math.min(ManaNetwork.capacityOf(battery) - battery.mana, amount)
         if take > 0 then
-            battery.mana = battery.mana + take
+            change(battery, take)
             amount = amount - take
             showBeam(state, false)
         end
@@ -246,7 +315,7 @@ local function deposit(state, amount)
 end
 
 
-function ManaNetwork.follow(dt)
+function ManaNetwork.follow(dt, host)
     -- Links the nodes and finds each player's network around them. All a joined computer does: the host moves the mana and
     -- says how much every battery holds(see network/liveSync)
     for who, state in pairs(joined) do
@@ -268,6 +337,9 @@ function ManaNetwork.follow(dt)
         link()
         scanned = {map = map, version = map.nodesVersion}
     end
+    if not host then
+        hearOn()
+    end
     for i, who in ipairs(Players.all) do
         if who:isDead() then
             local state = stateOf(who)
@@ -282,18 +354,18 @@ end
 
 function ManaNetwork.update(dt)
     -- Fills the batteries: from the ley lines, and with the regen of players whose mana is full
-    ManaNetwork.follow(dt)
+    ManaNetwork.follow(dt, true)
     -- Ley lines fill the batteries of the networks on them, wherever they are
     for root, tap in pairs(taps) do
-        if tap.rate > 0 then
+        if tap.rate > 0 and controllers[root] ~= nil then
             local amount = tap.rate * dt
             for i, battery in ipairs(tap.batteries) do
                 if amount <= 0 then
                     break
                 end
                 if stillThere(battery) then
-                    local take = math.min(MANA_BATTERY_CAPACITY - battery.mana, amount)
-                    battery.mana = battery.mana + take
+                    local take = math.min(ManaNetwork.capacityOf(battery) - battery.mana, amount)
+                    change(battery, take)
                     amount = amount - take
                 end
             end
@@ -305,12 +377,25 @@ function ManaNetwork.update(dt)
             deposit(stateOf(who), bar.manaRegen * dt)
         end
     end
+    -- What went in and out, a second
+    ratesIn = ratesIn - dt
+    if ratesIn <= 0 then
+        local time = RATE_TIME - ratesIn
+        ratesIn = RATE_TIME
+        for root, controller in pairs(controllers) do
+            controller.gainRate, controller.spendRate = (controller.gained or 0) / time, (controller.spent or 0) / time
+            controller.gained, controller.spent = 0, 0
+        end
+    end
 end
 
 
 function ManaNetwork.batteriesOf(node)
-    -- The batteries in a node's network, nearest to the node first
+    -- What holds the mana of a node's network, nearest to the node first. None while it is off
     local found = {}
+    if not ManaNetwork.isOn(node) then
+        return found
+    end
     local x, y, w, h = node:box()
     local cx, cy = x + w / 2, y + h / 2
     for i, other in ipairs(nodes) do
@@ -342,7 +427,7 @@ function ManaNetwork.take(node, amount)
     local got = 0
     for i, battery in ipairs(ManaNetwork.batteriesOf(node)) do
         local take = math.min(battery.mana, amount - got)
-        battery.mana = battery.mana - take
+        change(battery, -take)
         got = got + take
         if got >= amount then
             break
@@ -363,15 +448,20 @@ end
 
 
 function ManaNetwork.nodeNear(x, y)
-    -- The nearest node whose edge is within reach of a love point, nil when none is
-    local best, bestDistance = nil, math.huge
+    -- The nearest node of a working network whose edge is within reach of a love point, nil when none is
+    -- and then true when there is one that is off
+    local best, bestDistance, off = nil, math.huge, false
     for i, node in ipairs(nodes) do
         local d = boxDistance(x, y, node)
         if d <= MANA_NETWORK_REACH and d < bestDistance and stillThere(node) then
-            best, bestDistance = node, d
+            if ManaNetwork.isOn(node) then
+                best, bestDistance = node, d
+            else
+                off = true
+            end
         end
     end
-    return best
+    return best, best == nil and off
 end
 
 
@@ -423,7 +513,7 @@ function ManaNetwork.pay(caster, amount)
         local state = stateOf(caster)
         for i, battery in ipairs(feeding(caster)) do
             local take = math.min(battery.mana, amount)
-            battery.mana = battery.mana - take
+            change(battery, -take)
             amount = amount - take
             showBeam(state, true)
             if amount <= 0 then
@@ -448,7 +538,14 @@ function ManaNetwork.draw()
         if stillThere(link[1]) and stillThere(link[2]) then
             local ax, ay = link[1]:beamPoint()
             local bx, by = link[2]:beamPoint()
-            ManaShader.beam(ax, ay, bx, by, MANA_LINK_WIDTH)
+            if ManaNetwork.isOn(link[1]) then
+                ManaShader.beam(ax, ay, bx, by, MANA_LINK_WIDTH)
+            else        -- Joined but without a controller: a thin line without mana
+                love.graphics.setColor(MANA_BRIGHT_COLOR[1], MANA_BRIGHT_COLOR[2], MANA_BRIGHT_COLOR[3], 0.25)
+                love.graphics.setLineWidth(1)
+                love.graphics.line(ax, ay, bx, by)
+                love.graphics.setColor(1, 1, 1, 1)
+            end
         end
     end
     for i, flow in ipairs(flows) do

@@ -347,7 +347,8 @@ their arm.
   half (`ToolLook.orbit`, `Humanoid.updateHeld`), and sits still in front of it on the icon. A part with no sprite of
   its own uses the plain one of its kind in its color. A built tool's inventory icon is the same parts, turned to
   point up and right. Placeholders come from `tools/partart` (run `lovec tools/partart <game folder>`), generated art
-  from `tools/artgen/sprites.py`.
+  from `tools/artgen/sprites.py`. Every rod comes from `tools/partart/wandArt.py`, each a file
+  in `assets/art32/tools/`.
 - **Arms bend at the elbow:** every humanoid arm is an upper arm and a forearm (the skin's arm cut at the elbow), held
   items ride on the forearm. Poses that leave the forearm out keep the arm straight, so enemies are unchanged.
 - **Always shown,** held while walking (`HELD_POSES.walk`), posed while casting (`HELD_POSES.cast`): the wand
@@ -431,7 +432,7 @@ slots they are a choice against damage: one of each is a build. None makes a spe
 ### Gear events (Done)
 Gear can react to what happens, not only change numbers: an effect's `on = {hit, kill, hurt}` (`magic/gearEvents`).
 **hit** fires when a spell of the wearer hits a creature (`Form:hit`, the hit before armor), **kill** when an enemy dies
-(the same deaths that give the player XP, so burns, helpers and lightning count), **hurt** when the player takes damage
+(the same deaths that give the player XP, so burns, automatons and lightning count), **hurt** when the player takes damage
 (`Player:damage`, with the source when known: a touch, an arrow's archer, a spell's caster). An entry has a `chance`, a
 `cooldown` and what it does: `heal`, `mana`, `leech` (part of the damage as HP) or `thorns` (part of the damage taken dealt
 back to the source). Not counted yet: status ticks and lightning jumps as hits.
@@ -642,7 +643,7 @@ Chests (`blocks/chestBlock`, `ui/chestPanel`), opened with the interact key next
 | Arcanite Chest | 10 | an Iron Chest + 8 arcanite bars (it glows faintly) | Forge |
 
 - **Names:** Rename on the chest's screen gives it a name (up to `CHEST_NAME_LENGTH` letters, an empty one takes it off). It shows
-  over the chest and in a bound helper's lists of chests, for joined players too, and is gone when the chest is broken.
+  over the chest and in a bound automaton's lists of chests, for joined players too, and is gone when the chest is broken.
 - **Only an empty chest breaks**, so a stray spell never scatters what it holds.
 - **Crafting uses every chest within interaction distance**, nearest first, then the inventory, so what you carry stays with you.
 - **Moving items:** Shift+click sends a stack between the chest and the inventory. The chest has Store all, Store matching
@@ -696,13 +697,20 @@ Mana powers the base the way it powers spells: a battery stores it, conduits car
   scattered everywhere (through rock and sky alike). They are invisible unless the player wears **Ley Goggles**, an item that
   shows them. A network node on a ley line taps it and fills the batteries by itself, **wider lines give more mana a second**
   (a range from thin to wide lines).
-- **Feeding the player** (a toggle in the battery screen): while the player is in reach, spells are paid from the network
+- **The Mana Controller** (`blocks/manaController`, `ui/controllerPanel`): the heart of a network. Batteries, conduits, powered stations
+  and anchors **only work when their network holds a controller** (`ManaNetwork.isOn`), and every player has **one at most**, so one
+  network each. Without it nodes keep their mana and do nothing, their tooltips and screens say so, and their links show faintly.
+  - Forge tier 2: 20 stone, 6 copper bars, 4 arcane dust. It holds 1,000 mana itself, enough to start with before the first battery.
+  - Its slots take **Automaton Cores** (see Bound automatons). Its screen shows what the network holds and what went in and out in the
+    last second. Only its owner uses it, and it isnt picked up or broken with cores inside.
+  - Later: a remote node that joins a far base to the same network. `ManaNetwork` links nodes in one place (`link`), long links fit there.
+- **Feeding the player** (a toggle in the battery and controller screens): while the player is in reach, spells are paid from the network
   first and from the player's pool when it runs out.
 - **First consumers:**
   - **Spell mana blocks** (the Block form) in reach have their lifetime topped up from the network, so a base wall stays up.
     Damage they take is paid in network mana instead of HP, **unless the player dealt it**, which hurts the block as usual
     so the player can still take their own walls down.
-  - **Bound helpers** (see Bound helpers): their mana is filled from it, and every one after an owner's first takes upkeep.
+  - **Bound automatons** (see Bound automatons): their mana is filled from it, and every one after an owner's first takes upkeep.
 
 ### Spell scrolls (Decided)
 A spell bound into an item, so a spell can be carried, given to a machine or kept without a spellbook slot.
@@ -721,7 +729,7 @@ A spell bound into an item, so a spell can be carried, given to a machine or kep
   the place button and not used up.
 
 ### Spell Turrets (Retired)
-There were 15 blocks that cast a scroll at enemies in sight, paid by the network. Bound helpers with a Damage spell guard
+There were 15 blocks that cast a scroll at enemies in sight, paid by the network. Bound automatons with a Damage spell guard
 instead, so having both was one system too many.
 
 ### Powered stations and the mana effect
@@ -991,7 +999,7 @@ gear, runes and spells players meet it with, and its summoning items in the bag.
 (`entities/stormElemental`, `blocks/stormAltar`, `world_utils/weather`)
 Arcanite opens two bosses side by side, for the player to pick from: this one, and the Ice Phoenix.
 - **Rune:** Lightning, mage towers dont teach it any more. It has no lair and no glyph wall: **every player that hurt it**
-  (by hand, helper or burn) learns the rune when it dies, wherever they are, a fallen player too.
+  (by hand, automaton or burn) learns the rune when it dies, wherever they are, a fallen player too.
 - **Summoning:** an altar the player builds under the open sky: a **Lightning Rod** (3 tiles high, 2 copper bars at the
   Forge) with an **Arcanite Stone** (an arcanite bar and 4 stone at the Forge) on each side of its foot and one under each
   of those, five in all. In a **thunderstorm** it sparks for 5 seconds, then lightning strikes it and the elemental is
@@ -1191,8 +1199,8 @@ Development: key N or the Stream Deck's `weather` command changes it. The host's
 - **The bag** (Tab) opens alone under the health bars. One window opens in the middle next to it: **Character** (V, gear and stats),
   **Crafting** (R, or using a crafting station) or the block that was used(a chest, a stone). Buttons on the bag open the first two.
   Crafting is a grid of icons by tier with categories at the left and what the picked one needs at the right; recipes there isnt
-  enough for are faded. Wide windows are drawn as one page with `ui/sheet`. The **Binding Stone** has three pages:
-  the helper(its jobs, its spell as a magic circle with what it does in the helper's hands, its patrol), its gear and its
+  enough for are faded. Wide windows are drawn as one page with `ui/sheet`. The **Mana Controller**
+  shows its network on top, its slots at the left and three pages for the core picked there: the automaton(its jobs, its spell as a magic circle with what it does in the automaton's hands, its patrol), its gear and its
   crafting orders. Every other block's screen is wide the same way, a scroll's spell shows as its circle(`ui/spellView`).
   The **spell editor** (C) is one window: your spells and their keys, the drawing pad with the runes you can trace, the magic
   circle, and what the picked circle does with the ink of every rune. The **grimoire** (B) groups the runes in forms, modifiers,
@@ -1239,8 +1247,8 @@ Magic outside of fights: crops cooked into meals. Nobody ever has to eat.
   laser all along it. Self, Block and Trap have no use for the two runes.
 - **Meals** (`items/meals`): cooked at the Cooking Pot(Forge tier 2: 4 copper bars, 4 wood), eaten from the hotbar with the place button. One
   heals over `MEAL_HEAL_TIME` seconds and works like a trinket for 5 minutes. A new one takes its place, after `MEAL_FULL` seconds.
-- **Helpers** tend the crops in their area with the Grow and Harvest spells they are taught (see Jobs under Bound helpers). The
-  harvest goes straight in what they carry, then to the chest chosen in the stone's screen.
+- **Automatons** tend the crops in their area with the Grow and Harvest spells they are taught (see Jobs under Bound automatons). The
+  harvest goes straight in what they carry, then to the chest chosen in the controller's screen.
 
 | Crop | Ripe in | Meal |
 |---|---|---|
@@ -1262,7 +1270,7 @@ Magic outside of fights: crops cooked into meals. Nobody ever has to eat.
   its sapling again for free. Digging the ground away still works, without the sapling.
 - It turns into a tree when somebody is near or its chunk runs, all the time it had while nobody was there counts. Without room for the
   trunk it waits, leaves go around what is in the way.
-- A **helper** with Harvest cuts the trees in its area too, wild ones as well.
+- An **automaton** with Harvest cuts the trees in its area too, wild ones as well.
 - Cacti cant be planted.
 
 ### Alchemy (Built: `items/potions.lua`, `blocks/cauldron.lua`, `ui/cauldronPanel.lua`)
@@ -1303,80 +1311,83 @@ The first potions, all from things with few other uses. A brew gives 2 bottles:
 | Fury | 3 cinders, 4 peppers | +25% spell damage, 20 s |
 
 Later: elemental versions (Fury with Fire makes your hits burn), flasks (a rune in the cast turns a potion into one that bursts), brewing by
-helpers, rarer potions from boss and marsh materials.
+automatons, rarer potions from boss and marsh materials.
 
-### Bound helpers (Built: walking, patrols, guarding, farming, crafting orders and the order of its jobs)
-Helpers bound to a stone replaced spell turrets. They use runes their owner knows, wear gear the owner gives them, and
+### Bound automatons (Built: walking, patrols, guarding, farming, crafting orders and the order of its jobs)
+Automatons replaced spell turrets. They use runes their owner knows, wear gear the owner gives them, and
 their runes unlock jobs (Damage guards, Grow tends crops, Harvest gathers them), with crafting open to all. They walk, never fly: a
 flying guard could hover over enemies and kill anything safely.
 
 Built so far:
-- **Binding Stone** (`blocks/bindingStone`): makes its helper and holds its area, `HELPER_RADIUS` tiles each way at first, set in its screen.
-  Only the player who placed it uses it. It isnt picked up or broken while its
-  helper wears gear.
-- **Stones** (`STONES` in `blocks/bindingStone`): each is made from the one before, like chests. A better one lets its helper do more,
-  how strong the helper is comes only from its owner's level, its gear and its spell. Every one knows one spell and costs the same
+- **Automaton Core** (`items/automatonCores`, `entities/automatonCore`): an item that goes in a slot of its owner's **Mana Controller**
+  (see Mana network) and makes an automaton. One slot is open at first, another every 10 levels(`MANA_CONTROLLER_SLOT_LEVELS`), 6 at most.
+  - **Its area** is `AUTOMATON_RADIUS` tiles each way around the controller at first. "Move its area" takes a click in the world as its new
+    middle(`AutomatonCore:pickSpot`), which has to be near a node of the owner's network. The screen stays open while its owner walks there.
+  - It works while that place runs, near a player or a Chunk Anchor, however far away the controller is(`Simulation.runsAt`).
+  - Taken out, a core forgets its settings. Its gear has to come off first, and what it carried drops next to the controller.
+- **Better cores**: each is made from the one before, like chests. A better one lets its automaton do more,
+  how strong the automaton is comes only from its owner's level, its gear and its spell. Every one knows one spell and costs the same
   upkeep. The copper one is there so something can guard a base before iron.
 
-  | Stone | Area | Orders | Carries | Made from |
+  | Core | Area | Orders | Carries | Made from |
   |---|---|---|---|---|
   | Copper | 10 tiles | 2 | 6 stacks | Forge tier 2: 10 stone, 4 copper bars, 2 arcane dust |
   | Iron | 24 tiles | 4 | 12 stacks | Forge tier 3: a copper one, 4 iron bars, 2 arcane dust |
   | Arcanite | 32 tiles | 6 | 20 stacks | Forge tier 5: an iron one, 4 arcanite bars, 4 arcane dust |
-- **Guard**: a helper taught a spell with the Damage rune(also in a triggered circle) guards its area. In the stone's screen the
-  owner copies a spell from their spellbook, within the helper's own complexity limit, and gives it armor and
-  a wand or off hand item. A helper knows one spell(`HELPER_SPELLS`), so what it does is a choice: a guard, a farmer and so on,
-  not a few helpers that do everything. A second job costs complexity in the same spell. Teaching another replaces it. Never Self or Block spells, no trinkets, and its spells dont dig.
-  - Its level is half its owner's (`HELPER_LEVEL_SHARE`), its owner gets the XP.
+- **Guard**: an automaton taught a spell with the Damage rune(also in a triggered circle) guards its area. In the controller's screen the
+  owner copies a spell from their spellbook, within the automaton's own complexity limit, and gives it armor and
+  a wand or off hand item. An automaton knows one spell(`AUTOMATON_SPELLS`), so what it does is a choice: a guard, a farmer and so on,
+  not a few automatons that do everything. A second job costs complexity in the same spell. Teaching another replaces it. Never Self or Block spells, no trinkets, and its spells dont dig.
+  - Its level is half its owner's (`AUTOMATON_LEVEL_SHARE`), its owner gets the XP.
   - It goes where its body sees the enemy and its widest shot has room from where its circle would be, away from the other enemies,
-    and up close when there is no such place further off. When any enemy gets closer than `HELPER_KEEP` tiles it hurries off first and
+    and up close when there is no such place further off. When any enemy gets closer than `AUTOMATON_KEEP` tiles it hurries off first and
     casts once it has room. It never casts from the air: hanging in a lift it would be out of everyone's reach.
   - A **Laser** is held on its enemy, paying mana all the while: until the enemy is dead or out of sight, the mana is gone, or a hit
-    throws it. It stays on one enemy, and stands still, so its beam pushes at least `HELPER_BEAM_PUSH` to keep them off. It only starts
+    throws it. It stays on one enemy, and stands still, so its beam pushes at least `AUTOMATON_BEAM_PUSH` to keep them off. It only starts
     one with mana for a moment of it. Best on a mana network.
   - An enemy it finds no place to fight from(on a roof, in a cave under the base) waits 2 to 16 seconds, or until it moves, so it
     doesnt keep the guard from the others.
-  - Enemies go for it like for a player(bosses dont), it can be frozen, burned and pushed, and heals between fights. Dead, its stone
-    makes it again after `HELPER_REFORM` seconds.
-  - **Upkeep:** an owner's first helper is free, every other one takes `HELPER_UPKEEP`(1) mana a second from its owner's
-    network near its stone(`BindingStone:keep`). Without it the stone calls the helper back, with its gear and what it carries,
-    until the network holds 10 seconds of upkeep. It counts the stones that are loaded, so a second base gets a free one too.
-  - It gets `HELPER_MANA_REGEN` mana a second on its own, and more from its owner's mana network when the stone is near one.
-- **Jobs** (`stone.jobs`, `HELPER_JOBS`): Guard, Harvest, Grow and Craft. The runes in its spells unlock the first three. The stone's screen
-  lists them, its owner moves them up and turns them off. The helper does the first one there is something to do for, and finishes what it
+  - Enemies go for it like for a player(bosses dont), it can be frozen, burned and pushed, and heals between fights. Dead, its core
+    makes it again after `AUTOMATON_REFORM` seconds.
+  - **Upkeep:** an owner's first automaton is free, every other one takes `AUTOMATON_UPKEEP`(1) mana a second from its owner's
+    network near its area's middle(`AutomatonCore:keep`). Without it the core calls the automaton back, with its gear and what it carries,
+    until the network holds 10 seconds of upkeep. The free one is the one in the first used slot.
+  - It gets `AUTOMATON_MANA_REGEN` mana a second on its own, and more from its owner's mana network when its area's middle is near one.
+- **Jobs** (`core.jobs`, `AUTOMATON_JOBS`): Guard, Harvest, Grow and Craft. The runes in its spells unlock the first three. The controller's screen
+  lists them, its owner moves them up and turns them off. The automaton does the first one there is something to do for, and finishes what it
   is at before it looks again.
   - **Guard** first: it fights at once and goes on with its work after. With other jobs above it, it works past enemies and fights only
-    when there is nothing of that to do, or for `HELPER_FIGHT_BACK` seconds after it is hurt. Turned off, enemies leave it alone too.
+    when there is nothing of that to do, or for `AUTOMATON_FIGHT_BACK` seconds after it is hurt. Turned off, enemies leave it alone too.
   - What it carries it puts away first, a field it is harvesting it finishes before that.
   - A Grow spell that harvests as well isnt used while Harvest is off.
-- **Patrol** (`stone.points`, `BindingStone:mark`, `Helper:patrol`): what it does with nothing else to do. "Set patrol points" puts the
-  stone's screen away and takes clicks in the world: each adds a point on the floor under it, up to `HELPER_POINTS`, a click on a point
-  takes it away. They show in the world, numbered, while the stone is open.
+- **Patrol** (`core.points`, `AutomatonCore:mark`, `Automaton:patrol`): what it does with nothing else to do. "Set patrol points" puts the
+  controller's screen away and takes clicks in the world: each adds a point on the floor under it, up to `AUTOMATON_POINTS`, a click on a point
+  takes it away. They show in the world, numbered, while its core is shown.
   - It walks them in order and then from the first again, resting at each. One point is a post it stands at. Without any it walks
     wherever it likes in its area.
   - It leaves them for a job or for any enemy in its area, and then goes on to the point it was on its way to.
-  - A point it cant get to is passed, and red in the world and in the stone's screen. They are kept as tiles from the stone.
-- **Crafting orders** (`items/orders`, `entities/helperWork`): every helper makes things, no rune needed. The stone's Crafting page takes
-  as many orders as its stone remembers: what to make, from which chest and into which(or any in the area), and how many to keep there(or as
+  - A point it cant get to is passed, and red in the world and in the controller's screen. They are kept as tiles from the middle of its area.
+- **Crafting orders** (`items/orders`, `entities/automatonWork`): every automaton makes things, no rune needed. Its Crafting page takes
+  as many orders as its core remembers: what to make, from which chest and into which(or any in the area), and how many to keep there(or as
   long as the ingredients last). The first order that can be done goes first, guarding goes before crafting.
-  - Every item is a real one: it walks to the chest, takes the ingredients(up to `HELPER_BATCH` times the recipe), makes them at the
-    station in `HELPER_CRAFT_TIME` seconds each and brings them away. Chests and stations have to be in its area and on its ways.
+  - Every item is a real one: it walks to the chest, takes the ingredients(up to `AUTOMATON_BATCH` times the recipe), makes them at the
+    station in `AUTOMATON_CRAFT_TIME` seconds each and brings them away. Chests and stations have to be in its area and on its ways.
   - What a station does over time(smelting) is ordered too: it brings the ore and wood, and comes back for the bars. It never takes
     out what isnt ordered. On a mana network it brings no wood.
-  - What it carries is kept by the stone: saved, put away first when it has no job for it, and given to who picks the stone up.
-  - The screen says how each order goes and why it doesnt. When none can be done there is a ! over the helper.
+  - What it carries is kept by its core: saved, and put away first when it has no job for it.
+  - The screen says how each order goes and why it doesnt. When none can be done there is a ! over the automaton.
 - **Ways through a base** (`world_utils/pathfinder`): A* over the places the body can stand, joined by steps, lift rides and jumps
-  whose whole arc is checked for room. The helper follows that same arc, so a planned jump is one it can make.
+  whose whole arc is checked for room. The automaton follows that same arc, so a planned jump is one it can make.
 - **Never trapped**: its area is looked over a few places each step, and again when a block there changes. It only goes where it can
-  come back from. When the way back is taken away, its stone calls it home after `HELPER_LOST_TIME` seconds.
-- Helpers are a list of their own (`map.helpers`), not enemies, and joined computers get copies. Players pass through them.
-- `lovec . --helper` (`tools/helperTest`) starts in a small base with one, platforms and lifts in the bag. Never saved.
+  come back from. When the way back is taken away, its core calls it home after `AUTOMATON_LOST_TIME` seconds.
+- Automatons are a list of their own (`map.automatons`), not enemies, and joined computers get copies. Players pass through them.
+- `lovec . --automaton` (`tools/automatonTest`) starts in a small base with one, platforms and lifts in the bag. Never saved.
 
-Measured in the test base, 10 fights each, at the helper's own level: with iron armor and a two Damage bullet at level 5 it beat one
+Measured in the test base, 10 fights each, at the automaton's own level: with iron armor and a two Damage bullet at level 5 it beat one
 zombie every time (7 s, not hit once) and three at once in 9 of 10 fights (32 s). Without armor three at level 5 killed it 9 times.
 
 Measured over three nights in the test base with four orders and enemies coming: 10 iron bars, 10 copper bars, 3 chests and 40 torches
-took about 3 minutes, a night with a fallen helper longer, and exactly the ingredients were gone.
+took about 3 minutes, a night with a fallen automaton longer, and exactly the ingredients were gone.
 
 Measured on random bases, 50 seconds of walking each: 207 bases left alone gave 2491 arrivals, no failed move and no call home.
 207 bases with a block changed every 4 seconds gave 2618 arrivals, 37 moves given up and 29 calls home.

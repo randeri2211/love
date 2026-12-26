@@ -175,8 +175,8 @@ end
 
 
 function ApprenticeMage:poseArms(dt, walking)
-    -- The arms for its circle, its cast and what it holds, true when there is anything to pose them for(bound helpers
-    -- hold and cast the same way, see entities/helper)
+    -- The arms for its circle, its cast and what it holds, true when there is anything to pose them for(bound automatons
+    -- hold and cast the same way, see entities/automaton)
     if self.thrust ~= nil then
         self.thrust.time = self.thrust.time - dt
         if self.thrust.time <= 0 then

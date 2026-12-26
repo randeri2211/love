@@ -14,7 +14,7 @@ local sinceSnapshot = 0     -- Host: seconds since the last snapshot
 local snapshots = 0         -- Host: snapshots sent, so a late one is ignored
 local lastSnapshot = 0      -- Client: the newest snapshot number
 local enemyCopies = {}      -- Client: netId -> enemy copy
-local helperCopies = {}     -- Client: netId -> bound helper copy
+local automatonCopies = {}     -- Client: netId -> bound automaton copy
 local dropCopies = {}       -- Client: netId -> drop copy
 
 
@@ -36,7 +36,7 @@ end
 function EntitySync.snapshotFor(viewer)
     -- What a joined computer whose player is viewer is told: the living enemies and the drops near them
     local px, py = viewer.body:getWorldCenter()
-    local enemies, helpers, drops = {}, {}, {}
+    local enemies, automatons, drops = {}, {}, {}
     local function tell(list, creature)
         if not creature.dying and creature.body ~= nil and not creature.body:isDestroyed() then
             local x, y = creature.body:getPosition()
@@ -50,8 +50,8 @@ function EntitySync.snapshotFor(viewer)
     for i, enemy in ipairs(map.enemies.enemies) do
         tell(enemies, enemy)
     end
-    for i, helper in ipairs(map.helpers.list) do
-        tell(helpers, helper)
+    for i, automaton in ipairs(map.automatons.list) do
+        tell(automatons, automaton)
     end
     for i, drop in ipairs(map.drops.list) do
         local x, y = drop.body:getPosition()
@@ -68,7 +68,7 @@ function EntitySync.snapshotFor(viewer)
             table.insert(arrows, {x = arrow.x, y = arrow.y, vx = arrow.vx, vy = arrow.vy, stuck = arrow.stuck})
         end
     end
-    return {enemies = enemies, helpers = helpers, drops = drops, arrows = arrows}
+    return {enemies = enemies, automatons = automatons, drops = drops, arrows = arrows}
 end
 
 
@@ -95,13 +95,13 @@ local function numbers(entry)
 end
 
 
-local function updateCreatures(list, copies, helpers)
-    -- The enemies, or the bound helpers(kept in a list of their own, see entities/helpers)
+local function updateCreatures(list, copies, automatons)
+    -- The enemies, or the bound automatons(kept in a list of their own, see entities/automatons)
     local seen = {}
     for i, entry in ipairs(list) do
         local x, y, vx, vy = numbers(entry)
         local class = type(entry.name) == "string" and ENTITY_REGISTRY[entry.name] or nil
-        if type(entry.id) == "number" and x ~= nil and class ~= nil and (class.helper == true) == helpers then
+        if type(entry.id) == "number" and x ~= nil and class ~= nil and (class.automaton == true) == automatons then
             seen[entry.id] = true
             local copy = copies[entry.id]
             if copy == nil then
@@ -109,8 +109,8 @@ local function updateCreatures(list, copies, helpers)
                 copy.netId, copy.remote = entry.id, true
                 -- Touching it here hurts no one: the host's enemy touching that player does(see Player:update)
                 copy.contactDamage = 0
-                if helpers then
-                    map.helpers:add(copy)
+                if automatons then
+                    map.automatons:add(copy)
                 else
                     map.enemies:addEnemy(copy)
                 end
@@ -175,7 +175,7 @@ function EntitySync.apply(message)
     end
     lastSnapshot = message.n
     updateCreatures(message.enemies, enemyCopies, false)
-    updateCreatures(type(message.helpers) == "table" and message.helpers or {}, helperCopies, true)
+    updateCreatures(type(message.automatons) == "table" and message.automatons or {}, automatonCopies, true)
     updateDrops(message.drops)
     local arrows = {}
     for i, entry in ipairs(type(message.arrows) == "table" and message.arrows or {}) do
@@ -199,7 +199,7 @@ function EntitySync.clientStep(dt)
     for id, copy in pairs(enemyCopies) do
         copy:remoteUpdate(dt)
     end
-    for id, copy in pairs(helperCopies) do
+    for id, copy in pairs(automatonCopies) do
         copy:remoteUpdate(dt)
     end
 end
@@ -207,7 +207,7 @@ end
 
 function EntitySync.copyOf(id)
     -- Client: the copy of the host's enemy with that number, nil when it isnt here
-    return enemyCopies[id] or helperCopies[id]
+    return enemyCopies[id] or automatonCopies[id]
 end
 
 
@@ -226,7 +226,7 @@ end
 
 -- A new world or connection starts over: the copies went with the old world
 function EntitySync.reset()
-    sinceSnapshot, snapshots, lastSnapshot, enemyCopies, helperCopies, dropCopies = 0, 0, 0, {}, {}, {}
+    sinceSnapshot, snapshots, lastSnapshot, enemyCopies, automatonCopies, dropCopies = 0, 0, 0, {}, {}, {}
 end
 local function reset()
     EntitySync.reset()

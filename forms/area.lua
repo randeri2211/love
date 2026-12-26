@@ -67,7 +67,7 @@ function Area:query(radius)
         end
         if fixture ~= nil and not fixture:isDestroyed() and fixture:getBody():isActive() and not self:isCaster(entity) then
             local category = fixture:getCategory()
-            if category == ENEMY_CATEGORY or category == PLAYER_CATEGORY or category == HELPER_CATEGORY then
+            if category == ENEMY_CATEGORY or category == PLAYER_CATEGORY or category == AUTOMATON_CATEGORY then
                 local x1, y1, x2, y2 = fixture:getBoundingBox()
                 if overlapsBox(self.x, self.y, radius, x1, y1, x2, y2) then
                     table.insert(found, {entity = entity, fixture = fixture, x = (x1 + x2) / 2, y = (y1 + y2) / 2})
@@ -85,9 +85,9 @@ function Area:query(radius)
             creature(each, fixture)
         end
     end
-    for i, helper in ipairs(map.helpers ~= nil and map.helpers.list or {}) do
-        for j, fixture in ipairs(helper:isGuard() and helper.fixtures or {}) do
-            creature(helper, fixture)
+    for i, automaton in ipairs(map.automatons ~= nil and map.automatons.list or {}) do
+        for j, fixture in ipairs(automaton:isGuard() and automaton.fixtures or {}) do
+            creature(automaton, fixture)
         end
     end
 

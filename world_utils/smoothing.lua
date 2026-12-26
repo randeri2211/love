@@ -65,12 +65,12 @@ local function placeRigs()
     for i, each in ipairs(Players.all) do
         place(each)
     end
-    if map ~= nil and map.enemies ~= nil and map.helpers ~= nil then
+    if map ~= nil and map.enemies ~= nil and map.automatons ~= nil then
         for i, enemy in ipairs(map.enemies.enemies) do
             place(enemy)
         end
-        for i, helper in ipairs(map.helpers.list) do
-            place(helper)
+        for i, automaton in ipairs(map.automatons.list) do
+            place(automaton)
         end
     end
 end

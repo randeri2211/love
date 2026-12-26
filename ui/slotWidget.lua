@@ -5,7 +5,7 @@ local Theme = require "ui.theme"
 
 -- One item slot on a page(see ui/sheet), worked with the stack held in the character screen's hand(see CharacterScreen):
 -- a click with nothing held takes the slot's stack, with a held stack the slot takes it if accepts says so(merging
--- the same item, swapping another). Used by blocks with a few slots(a Forge, a helper's gear)
+-- the same item, swapping another). Used by blocks with a few slots(a Forge, an automaton's gear)
 local SlotWidget = {}
 
 local CELL = 46

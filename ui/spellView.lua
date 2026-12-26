@@ -4,7 +4,7 @@ local Sheet = require "ui.sheet"
 local Theme = require "ui.theme"
 
 -- A spell shown on a page(see ui/sheet): its magic circle, its runes, and what it does when a caster casts it
--- Used wherever a block holds or takes a spell(a Binding Stone, the Scribe's Desk)
+-- Used wherever a block holds or takes a spell(a Mana Controller, the Scribe's Desk)
 local SpellView = {}
 
 
