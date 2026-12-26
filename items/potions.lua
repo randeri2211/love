@@ -1,3 +1,4 @@
+local Bars = require "components.bars"
 local Popups = require "world_utils.popups"
 local Sound = require "world_utils.sound"
 
@@ -174,8 +175,8 @@ end
 
 
 local function give(who, potion, part)
-    who.hpBar.currentHP = math.min(who.hpBar.maxHP, who.hpBar.currentHP + (potion.heal or 0) * part)
-    who.manaBar.currentMana = math.min(who.manaBar.maxMana, who.manaBar.currentMana + (potion.mana or 0) * part)
+    Bars.heal(who.hpBar, (potion.heal or 0) * part)
+    Bars.addMana(who.manaBar, (potion.mana or 0) * part)
 end
 
 

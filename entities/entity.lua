@@ -1,3 +1,4 @@
+local Bars = require "components.bars"
 local Movement = require "components.movement"
 local Players = require "entities.players"
 local HPBar = require "components.hpBar"
@@ -104,11 +105,11 @@ end
 
 function Entity:regen(dt)
     if self.hpBar ~= nil and self.hpBar.regen ~= 0 then
-        self.hpBar.currentHP = math.min(self.hpBar.currentHP + self.hpBar.regen * dt,self.hpBar.maxHP)
+        Bars.heal(self.hpBar, self.hpBar.regen * dt)
     end
 
     if self.manaBar ~= nil and self.manaBar.manaRegen ~= 0 then
-        self.manaBar.currentMana = math.min(self.manaBar.currentMana + self.manaBar.manaRegen * dt,self.manaBar.maxMana)
+        Bars.addMana(self.manaBar, self.manaBar.manaRegen * dt)
     end
 end
 

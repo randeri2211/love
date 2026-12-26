@@ -1,3 +1,4 @@
+local Bars = require "components.bars"
 local Pathfinder = require "world_utils.pathfinder"
 local Players = require "entities.players"
 local Equipment = require "components.equipment"
@@ -414,7 +415,7 @@ function AutomatonCore:feed(dt)
         return
     end
     local got = ManaNetwork.take(node, math.min(AUTOMATON_MANA_FILL * dt, mana.maxMana - mana.currentMana))
-    mana.currentMana = mana.currentMana + got
+    Bars.addMana(mana, got)
     self.beamIn = (self.beamIn or 0) - dt
     if got > 0 and self.beamIn <= 0 then
         self.beamIn = 0.5
@@ -459,12 +460,9 @@ function AutomatonCore:keep(dt)
         return not self.resting
     end
     self.upkeepIn = 1
-    local node = self:network()
-    if node ~= nil and ManaNetwork.stored(node) >= AUTOMATON_UPKEEP * (self.resting and AUTOMATON_WAKE or 1) then
-        ManaNetwork.take(node, AUTOMATON_UPKEEP)
-        self.resting = false
-    elseif not self.resting then
-        self.resting = true
+    local rested = self.resting
+    self.resting = not ManaNetwork.keep(self:network(), not rested, AUTOMATON_UPKEEP, 1, AUTOMATON_WAKE)
+    if self.resting and not rested then
         require("world_utils.popups").add("Needs mana", self.x + self.width / 2, self.y, AUTOMATON_COLOR)
     end
     return not self.resting

@@ -1,6 +1,5 @@
 local Block = require "blocks.block"
 local HPBar = require "components.hpBar"
-local ManaShader = require "world_utils.manaShader"
 
 -- The Chunk Anchor(see docs/game-design: Mana network): a network node that keeps the chunks around it simulated while
 -- the player is away, anchorRadius chunks out from its own(0 to CHUNK_ANCHOR_MAX_RADIUS, set in its screen, see ui/anchorPanel)
@@ -8,11 +7,9 @@ local ManaShader = require "world_utils.manaShader"
 -- only its own chunk, like any node. Its core glows while it is paid for
 local ChunkAnchor = Block:new()
 ChunkAnchor.panel = "ui.anchorPanel"      -- What interacting opens(see CharacterScreen:blockPanel)
-ChunkAnchor.manaNode = true
-ChunkAnchor.netLive = {"running", "networkOn"}       -- What the host tells everyone as it changes(see network/liveSync)
-ChunkAnchor.netVolatile = {running = true, networkOn = true}   -- Its screen never changes it(see network/screenSync)
+Block.asManaNode(ChunkAnchor, {6, 4, 4, 6, of = {16, 16}})      -- Its core
+Block.live(ChunkAnchor, "running")
 ChunkAnchor.simulatesChunk = true   -- Its own chunk runs for free(see world_utils/simulation)
-ChunkAnchor.CORE = {6, 4, 4, 6}     -- The core in its 16 x 16 picture at the 16 pixel layout: x, y, width, height
 
 local image = nil   -- assets/art*/machines/chunkAnchor.png, loaded with the first anchor
 
@@ -43,18 +40,6 @@ function ChunkAnchor:box()
 end
 
 
-function ChunkAnchor:beamPoint()
-    local c = ChunkAnchor.CORE
-    return self.x + (c[1] + c[3] / 2) / 16 * self.width, self.y + (c[2] + c[4] / 2) / 16 * self.height
-end
-
-
-local function core(x, y, w, h)
-    local c = ChunkAnchor.CORE
-    return x + c[1] / 16 * w, y + c[2] / 16 * h, c[3] / 16 * w, c[4] / 16 * h
-end
-
-
 function ChunkAnchor:draw()
     love.graphics.draw(image, self.x, self.y, 0, self.width / image:getWidth(), self.height / image:getHeight())
 end
@@ -62,16 +47,14 @@ end
 
 function ChunkAnchor:drawGlow()
     -- Full while its chunks are paid for, a little mana at the bottom when it only holds its own
-    local cx, cy, cw, ch = core(self.x, self.y, self.width, self.height)
     local Simulation = require "world_utils.simulation"
-    ManaShader.fill(cx, cy, cw, ch, Simulation.isPowered(self) and 1 or 0.2)
+    self.fillGlass(self.x, self.y, self.width, self.height, Simulation.isPowered(self) and 1 or 0.2)
 end
 
 
 function ChunkAnchor:drawIcon(x, y, size)
     love.graphics.draw(image, x, y, 0, size / image:getWidth(), size / image:getHeight())
-    local cx, cy, cw, ch = core(x, y, size, size)
-    ManaShader.fill(cx, cy, cw, ch, 1)
+    self.fillGlass(x, y, size, size, 1)
 end
 
 

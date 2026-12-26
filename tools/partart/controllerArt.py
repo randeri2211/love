@@ -1,6 +1,6 @@
-"""Draws the Mana Controller(assets/art32/machines) and the Automaton Cores(assets/art32/icons) with code. Placeholder art, edit
+"""Draws the Mana Controller and the Remote Node(assets/art32/machines) and the Automaton Cores(assets/art32/icons) with code. Placeholder art, edit
 the pngs by hand after: running it again overwrites them. Run it from the project folder with a Python that has Pillow.
-The glass and the slot lights are where blocks/manaController.lua fills them(WINDOW, LIGHTS)."""
+The glass and the slot lights are where blocks/manaController.lua and blocks/remoteNode.lua fill them(asManaNode, LIGHTS)."""
 import math
 from PIL import Image
 
@@ -16,6 +16,7 @@ METALS = {
 GLASS = (13, 15, 28, 255)
 RUNE = [(38, 104, 150), (92, 206, 246), (212, 250, 255)]
 WINDOW = (22, 16, 20, 24)
+NODE_GLASS = (11, 8, 10, 14)
 LIGHTS = [(10, 18), (10, 28), (10, 38), (50, 18), (50, 28), (50, 38)]
 
 
@@ -76,6 +77,38 @@ def controller():
     im.save(ART + "machines/manaController.png")
 
 
+def remote():
+    im = Image.new("RGBA", (32, 64))
+    px = im.load()
+    box(px, 3, 57, 26, 7, STONE)                # Foot
+    box(px, 7, 51, 18, 7, STONE)
+    for y in range(28, 52):                     # A pillar that gets thinner
+        half = 5 if y > 40 else 4
+        for x in range(16 - half, 16 + half):
+            px[x, y] = STONE[3 if x == 16 - half else 2 if x < 15 else 0 if x == 15 + half else 1] + (255,)
+    for y in (33, 41, 47):                      # Arcanite bands, with a rune between them
+        for x in range(10, 22):
+            for j in (0, 1):
+                px[x, y + j] = METALS["arcanite"][(3 if x < 15 else 2) - j] + (255,)
+    for y in range(36, 40):
+        px[15, y] = RUNE[2] + (255,)
+        px[16, y] = RUNE[1] + (255,)
+    gx, gy, gw, gh = NODE_GLASS
+    for y in range(4, 29):                      # Two horns of arcanite hold the glass
+        for side in (-1, 1):
+            out = 10 if 9 < y < 22 else 10 - max(0, 9 - y) // 2 - max(0, y - 22)
+            for k in range(3):
+                x = int(15.5 + side * (out - k + 0.5))
+                if out - k > 0:
+                    px[x, y] = METALS["arcanite"][(3 if k == 0 else 2) if side < 0 else (1 if k < 2 else 2)] + (255,)
+    for y in range(gy - 1, gy + gh + 1):
+        for x in range(gx - 1, gx + gw + 1):
+            edge = x in (gx - 1, gx + gw) or y in (gy - 1, gy + gh)
+            px[x, y] = OUT if edge else GLASS
+    outline(im)
+    im.save(ART + "machines/remoteNode.png")
+
+
 def core(metal):
     ramp = METALS[metal]
     im = Image.new("RGBA", (32, 32))
@@ -103,5 +136,6 @@ def core(metal):
 
 
 controller()
+remote()
 for name in METALS:
     core(name)

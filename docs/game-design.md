@@ -701,9 +701,16 @@ Mana powers the base the way it powers spells: a battery stores it, conduits car
   and anchors **only work when their network holds a controller** (`ManaNetwork.isOn`), and every player has **one at most**, so one
   network each. Without it nodes keep their mana and do nothing, their tooltips and screens say so, and their links show faintly.
   - Forge tier 2: 20 stone, 6 copper bars, 4 arcane dust. It holds 1,000 mana itself, enough to start with before the first battery.
+    All mana fills it before any battery and is taken from it after them, so it stays full the longest.
   - Its slots take **Automaton Cores** (see Bound automatons). Its screen shows what the network holds and what went in and out in the
     last second. Only its owner uses it, and it isnt picked up or broken with cores inside.
-  - Later: a remote node that joins a far base to the same network. `ManaNetwork` links nodes in one place (`link`), long links fit there.
+- **The Remote Node** (`blocks/remoteNode`, `ui/remotePanel`): placed at a far base it joins its owner's controller **from any distance**, with
+  everything linked to it, both ways: the far base uses the network's mana, and its batteries and ley lines feed it.
+  - Forge tier 5, after the Magma Golem: 4 arcanite bars, 2 gold bars, 2 mana conduits, 10 stone.
+  - It takes `REMOTE_NODE_UPKEEP` (0.01) mana a second for every tile to the controller, so 1 a second for 100 tiles, from the
+    controller's network. When that cant be paid the far side goes off, until the controller's own side holds 10 seconds of it.
+  - One is enough for a place, more of them there cost nothing. Joined to the controller by conduits it is free as well.
+  - It doesnt keep the far base running while its owner is away, a Chunk Anchor there does.
 - **Feeding the player** (a toggle in the battery and controller screens): while the player is in reach, spells are paid from the network
   first and from the player's pool when it runs out.
 - **First consumers:**

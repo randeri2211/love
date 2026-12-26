@@ -1,3 +1,4 @@
+local Bars = require "components.bars"
 local ManaBar = require "components.manaBar"
 local Spellbooks = require "magic.spellbooks"
 local Entity = require "entities.entity"
@@ -165,8 +166,7 @@ function Player:updateStill(dt)
     end
     self.stillFor = (self.stillFor or 0) + dt
     if self.stillFor >= STILL_TIME then
-        local mana = self.manaBar
-        mana.currentMana = math.min(mana.maxMana, mana.currentMana + mana.manaRegen * (self:perk("stillRegen") - 1) * dt)
+        Bars.addMana(self.manaBar, self.manaBar.manaRegen * (self:perk("stillRegen") - 1) * dt)
     end
 end
 

@@ -78,16 +78,13 @@ function BatteryPanel:update(x, y, windowW, windowH, battery)
         end
 
         -- The batteries of the player's network are one buffer
-        local count, total, most = 0, 0, 0
-        for i, b in ipairs(ManaNetwork.inReach()) do
-            count = count + 1
-            total, most = total + b.mana, most + ManaNetwork.capacityOf(b)
-        end
+        local batteries = ManaNetwork.inReach()
+        local total, most = ManaNetwork.sum(batteries)
         top = sheet:heading("Your network", left, top + 12, w)
         if not ManaNetwork.isOn(battery) then
             top = sheet:wrapped("Off: it needs your Mana Controller", left, top, w, Theme.COLORS.bad)
         end
-        top = sheet:row("Batteries and controller", count, left, top, w)
+        top = sheet:row("Batteries and controller", #batteries, left, top, w)
         top = sheet:row("Mana", string.format("%d / %d", math.floor(total), most), left, top, w, MANA_TEXT)
         if sheet:check("Feed the player", battery.feedPlayer, left, top + 12) then
             battery.feedPlayer = not battery.feedPlayer

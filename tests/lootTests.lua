@@ -5635,7 +5635,7 @@ function Tests.backgroundBlocks()
     local Inventories = require "items.inventories"
     local who = Players.localPlayer
     local mx, my = map.center.x + 5, map.center.y + 40
-    for i, name in ipairs({"WoodworkingStation", "Forge", "InfusionTable", "ArcaneTable", "ScribesDesk", "ManaBattery", "ManaController"}) do
+    for i, name in ipairs({"WoodworkingStation", "Forge", "InfusionTable", "ArcaneTable", "ScribesDesk", "ManaBattery", "ManaController", "RemoteNode"}) do
         local block = map:newBlock(name, mx, my)
         map:set(mx, my, block)
         if block.placeParts ~= nil then block:placeParts() end
@@ -6032,6 +6032,129 @@ function Tests.boundAutomaton()
     step()
     check("it goes with its core", #map.automatons.list == 0 and automaton.body:isDestroyed() and next(map.watchers) == nil)
     currentWorld, game_state = world, state
+    initVars()
+end
+
+
+function Tests.remoteNode()
+    section = "remote node"
+    -- A far base joined to its owner's Mana Controller(see blocks/remoteNode, ManaNetwork.payRemotes)
+    local ManaNetwork = require "world_utils.manaNetwork"
+    local LiveSync = require "network.liveSync"
+    local Players = require "entities.players"
+    local world = currentWorld
+    initVars()
+    local me = Players.localPlayer
+    me.name = me.name or "Al"
+    me.manaBar.manaRegen = 0
+    local px, py = me:mapCenter()
+    px, py = math.floor(px) + 2, math.floor(py) + 60        -- High up, off the ley lines of the ground
+    local function put(name, mx, my, owner)
+        local block = map:newBlock(name, mx, my)
+        block.networkOwner = owner or me.name
+        map:set(mx, my, block)
+        if block.placeParts ~= nil then block:placeParts() end
+        return block
+    end
+    local function wait(seconds)
+        for i = 1, seconds * 10 do ManaNetwork.update(0.1) end
+    end
+    for i, input in ipairs(BLOCK_REGISTRY.RemoteNode.recipes[1].inputs) do
+        check("made from a real " .. input.item, ITEM_REGISTRY[input.item] ~= nil)
+    end
+    local node = put("RemoteNode", px + 300, py)
+    local battery = put("ManaBattery", px + 303, py)
+    battery.mana = 200
+    wait(1.5)
+    check("nothing without a controller", node.remoteState == "none" and not ManaNetwork.isOn(battery) and battery.mana == 200)
+    local controller = put("ManaController", px, py)
+    controller.mana = 300 * REMOTE_NODE_UPKEEP * (REMOTE_NODE_WAKE - 1)
+    wait(2.5)
+    check("off until there is mana for it", node.remoteState == "off" and not ManaNetwork.isOn(battery) and node.away == 300, node.remoteState)
+    check("and it takes none", math.abs(controller.mana - 300 * REMOTE_NODE_UPKEEP * (REMOTE_NODE_WAKE - 1)) < 0.001 or ManaNetwork.leyRate(controller) > 0)
+    controller.mana = 500
+    wait(2.5)
+    check("then it is joined", node.remoteState == "on" and ManaNetwork.isOn(battery) and ManaNetwork.isOn(node), node.remoteState)
+    check("the mana is shared both ways", #ManaNetwork.batteriesOf(controller) == 2 and #ManaNetwork.batteriesOf(battery) == 2)
+    local before = ManaNetwork.stored(controller)
+    local rate = ManaNetwork.leyRate(controller)
+    wait(10)
+    local paid = before + rate * 10 - ManaNetwork.stored(controller)
+    check("for mana by its distance", math.abs(paid - 10 * 300 * REMOTE_NODE_UPKEEP) < 300 * REMOTE_NODE_UPKEEP + 0.01, paid)
+    check("its controller counts it", controller.remotesOn == 1 and controller.remotesOff == 0 and math.abs(controller.remotesTake - 3) < 0.001
+        and math.abs(controller.netRoom - MANA_CONTROLLER_CAPACITY - MANA_BATTERY_CAPACITY) < 0.001)
+
+    -- The controller fills first and is used last, whichever is nearer
+    controller.mana, battery.mana = 400, 400
+    ManaNetwork.take(controller, 100)
+    check("batteries are used before the controller", controller.mana == 400 and battery.mana == 300, controller.mana .. " " .. battery.mana)
+    ManaNetwork.take(controller, 350)
+    check("then the controller", controller.mana == 350 and battery.mana == 0)
+    local near = put("ManaBattery", px + 3, py)
+    local fill = {me.body:getPosition()}
+    local bx, by = near:beamPoint()
+    me.body:setPosition(bx, by)
+    me.manaBar.currentMana, me.manaBar.manaRegen = me.manaBar.maxMana, 100
+    controller.mana = MANA_CONTROLLER_CAPACITY - 50
+    ManaNetwork.update(0.1)
+    check("a player's mana goes to the controller first", controller.mana > MANA_CONTROLLER_CAPACITY - 50 and near.mana == 0, near.mana)
+    ManaNetwork.update(0.5)
+    ManaNetwork.update(0.1)
+    check("and to the batteries once it is full", controller.mana == MANA_CONTROLLER_CAPACITY and near.mana > 0, controller.mana .. " " .. near.mana)
+    me.manaBar.manaRegen = 0
+    me.body:setPosition(fill[1], fill[2])
+    near:destroy()
+    controller.mana = 500
+
+    -- One pays for a place, however many there are
+    local second = put("RemoteNode", px + 306, py)
+    second.linked = true
+    wait(1.5)
+    local states = {node.remoteState, second.remoteState}
+    table.sort(states)
+    check("a second one there costs nothing", table.concat(states, " ") == "near on" and controller.remotesOn == 1, table.concat(states, " "))
+    second:destroy()
+    -- Another player's isnt joined to it
+    local theirs = put("RemoteNode", px + 600, py, "Somebody")
+    theirs.linked = true
+    wait(1.5)
+    check("another player's stays theirs", theirs.remoteState == "none" and not ManaNetwork.isOn(theirs) and ManaNetwork.ownerOf(theirs) == "Somebody")
+    theirs:destroy()
+
+    -- A joined computer goes by the host's word
+    local list = LiveSync.collect(true)
+    node.linked, node.remoteState, node.networkOn = false, "none", false
+    ManaNetwork.follow(0)
+    check("a joined computer unlinks it", #ManaNetwork.batteriesOf(controller) == 1)
+    LiveSync.apply(list)
+    ManaNetwork.follow(0)
+    check("and links it when the host says so", #ManaNetwork.batteriesOf(controller) == 2 and node.remoteState == "on")
+
+    -- Saved as it was
+    local again = BLOCK_REGISTRY.RemoteNode:new(0, 0, TILE_SIZE, TILE_SIZE)
+    again:load(node:saveData())
+    check("a joined one is saved joined", again.linked == true)
+
+    controller.mana, battery.mana = 0, 0
+    if ManaNetwork.leyRate(controller) < node.upkeep then
+        wait(2.5)
+        check("without mana it goes off", node.remoteState == "off" and not ManaNetwork.isOn(battery) and controller.remotesOff == 1, node.remoteState)
+    end
+    battery.mana = 5000
+    wait(2.5)
+    if ManaNetwork.leyRate(controller) == 0 then
+        check("the far side's mana doesnt bring it back", node.remoteState == "off")
+    end
+    -- Near its controller it is a node like any other
+    node:destroy()
+    node = put("RemoteNode", px + 5, py)
+    controller.mana = 100
+    wait(3)
+    check("next to its controller it costs nothing", node.remoteState == "near" and ManaNetwork.isOn(node) and controller.mana >= 100)
+    controller:destroy()
+    wait(1)
+    check("without the controller it is off again", node.remoteState == "none" and not ManaNetwork.isOn(node))
+    currentWorld = world
     initVars()
 end
 
@@ -7585,7 +7708,7 @@ function Tests.liveBlocks()
     ManaNetwork.follow(1)
     check("a joined player's network is known", ManaNetwork.inReach(me)[1] == battery and battery.mana == 512.3)
     ManaNetwork.update(1)
-    check("the host's fills it", battery.mana > 512.3)
+    check("the host's fills it, the controller first", controller.mana > 0 and battery.mana == 512.3)
 end
 
 

@@ -3,15 +3,17 @@ local LeyLines = require "world_utils.leyLines"
 local Players = require "entities.players"
 
 -- The mana network(see docs/game-design: Mana network)
--- Nodes are blocks with manaNode(batteries, conduits and Mana Controllers), two nodes link when their edges are within MANA_NETWORK_REACH tiles,
+-- Nodes are blocks with manaNode(batteries, conduits, Mana Controllers and so on), two nodes link when their edges are within MANA_NETWORK_REACH tiles,
 -- and nodes linked to each other, directly or through others, are one network
 -- Every network has an owner, the player who placed its nodes(networkOwner, their name, saved on the node): only the
 -- owner connects new nodes and powered stations to it(see othersNear and Building.target), and a network
 -- nobody owns yet belongs to the first player who connects to it
 -- A network only works with its owner's Mana Controller in it(networkController, see blocks/manaController), a player has one:
 -- without it the nodes keep their mana but nothing fills them, takes from them or joins through them(see isOn)
+-- A Remote Node(remoteNode, see blocks/remoteNode) links to its owner's controller from any distance, for mana(see payRemotes)
 -- Each player joins their own network through the nearest node in their reach, its batteries are one buffer:
--- - while the player's mana is full, what they regenerate goes into the nearest battery with room instead of being lost
+-- - while the player's mana is full, what they regenerate goes into the network instead of being lost
+-- Everything fills the Mana Controller before the batteries, and is taken from it after them: it stays full the longest
 -- - batteries with "Feed the player" on pay the player's spells first(see available and pay), the pool pays the rest
 -- Beams of the mana effect show the links(the fewest that join every node, not every pair in reach),
 -- and the link to each player while mana moves through it
@@ -32,25 +34,26 @@ local flows = {}        -- Short beams from a node to a point where mana was jus
 local controllers = {} -- Network(its root node) -> the Mana Controller that keeps it on
 local RATE_TIME = 1     -- Seconds a controller's mana in and out is counted over
 local ratesIn = RATE_TIME
-local taps = {}         -- Network(its root node) -> {rate = mana a second from ley lines, batteries = its batteries}
+local taps = {}         -- Network(its root node) -> {rate = mana a second from ley lines}
 
 
-local function boxDistance(px, py, node)
-    -- Tiles from a love point to the nearest edge of a node
-    local x, y, w, h = node:box()
-    local dx = math.max(x - px, 0, px - (x + w))
-    local dy = math.max(y - py, 0, py - (y + h))
+local function boxGap(ax, ay, aw, ah, bx, by, bw, bh)
+    -- Tiles between the nearest edges of two love boxes, 0 when they touch
+    local dx = math.max(ax - (bx + bw), 0, bx - (ax + aw))
+    local dy = math.max(ay - (by + bh), 0, by - (ay + ah))
     return math.sqrt(dx * dx + dy * dy) / TILE_SIZE
 end
 
 
+local function boxDistance(px, py, node)
+    -- Tiles from a love point to the nearest edge of a node
+    return boxGap(px, py, 0, 0, node:box())
+end
+
+
 local function nodeDistance(a, b)
-    -- Tiles between the nearest edges of two nodes
-    local ax, ay, aw, ah = a:box()
-    local bx, by, bw, bh = b:box()
-    local dx = math.max(ax - (bx + bw), 0, bx - (ax + aw))
-    local dy = math.max(ay - (by + bh), 0, by - (ay + ah))
-    return math.sqrt(dx * dx + dy * dy) / TILE_SIZE
+    local x, y, w, h = a:box()
+    return boxGap(x, y, w, h, b:box())
 end
 
 
@@ -77,10 +80,7 @@ local function tapLeyLines()
     local found = {}    -- Network -> {line id -> rate}
     for i, node in ipairs(nodes) do
         local root = networkOf[node]
-        taps[root] = taps[root] or {rate = 0, batteries = {}}
-        if node.mana ~= nil then
-            table.insert(taps[root].batteries, node)
-        end
+        taps[root] = taps[root] or {rate = 0}
         for k, tile in ipairs(nodeTiles(node)) do
             local line = LeyLines.at(tile[1], tile[2], map.seed)
             if line ~= nil then
@@ -116,7 +116,66 @@ function ManaNetwork.leyLineAt(node)
 end
 
 
-local function link()
+local function remotesOf(owner)
+    -- A player's Remote Nodes, nearest to their controller first
+    local list = {}
+    for i, node in ipairs(nodes) do
+        if node.remoteNode and node.networkOwner == owner then
+            table.insert(list, node)
+        end
+    end
+    table.sort(list, function(a, b)
+        if a.away ~= b.away then
+            return a.away < b.away
+        end
+        return a.mx < b.mx or (a.mx == b.mx and a.my < b.my)
+    end)
+    return list
+end
+
+
+local function linkRemotes(find, host)
+    -- Joins the networks of paid Remote Nodes to their owner's controller(union find, see link), one for each far network is enough
+    -- A joined computer can be too far from the controller to know it, then they are joined to each other
+    local hubs, seen = {}, {}
+    for i, node in ipairs(nodes) do
+        if node.networkController and node.networkOwner ~= nil then
+            hubs[node.networkOwner] = node
+        end
+    end
+    for i, node in ipairs(nodes) do
+        local owner = node.remoteNode and node.networkOwner or nil
+        if owner ~= nil and host then
+            local hub = hubs[owner]
+            node.away = hub ~= nil and math.floor(math.sqrt((node.mx - hub.mx) ^ 2 + (node.my - hub.my) ^ 2) + 0.5) or 0
+            node.upkeep = node.away * REMOTE_NODE_UPKEEP
+        end
+        if owner ~= nil then
+            seen[owner] = true
+        end
+        if node.remoteNode then
+            node.linkedAs = node.linked
+        end
+    end
+    for owner in pairs(seen) do
+        local hub = hubs[owner]
+        for i, node in ipairs(remotesOf(owner)) do
+            if hub == nil and not host and node.linked then
+                hub = node
+            end
+            local near = hub ~= nil and find(node) == find(hub)
+            if hub ~= nil and not near and node.linked then
+                networkOf[find(node)] = find(hub)
+            end
+            if host then
+                node.remoteState = hub == nil and "none" or near and "near" or node.linked and "on" or "off"
+            end
+        end
+    end
+end
+
+
+local function link(host)
     -- Links every node of the map: every pair in reach is linked, a node's network is everything it links to(union find),
     -- and the beams are the shortest links that join each network(Kruskal)
     nodes, networkOf = {}, {}
@@ -150,6 +209,7 @@ local function link()
             table.insert(links, pair)
         end
     end
+    linkRemotes(find, host)
     for i, node in ipairs(nodes) do
         networkOf[node] = find(node)
     end
@@ -182,6 +242,17 @@ local function hearOn()
             controllers[networkOf[node]] = node
         end
     end
+end
+
+
+local function remotesChanged()
+    -- Whether a Remote Node was turned on or off since the nodes were linked(by payRemotes, or the host's word)
+    for i, node in ipairs(nodes) do
+        if node.remoteNode and node.linked ~= node.linkedAs then
+            return true
+        end
+    end
+    return false
 end
 
 
@@ -247,16 +318,21 @@ function ManaNetwork.othersNear(who, x, y, w, h)
     -- station there would connect it to that network(see Building.target)
     for i, node in ipairs(nodes) do
         local owner = ManaNetwork.ownerOf(node)
-        if owner ~= nil and owner ~= who.name and stillThere(node) then
-            local nx, ny, nw, nh = node:box()
-            local dx = math.max(nx - (x + w), 0, x - (nx + nw))
-            local dy = math.max(ny - (y + h), 0, y - (ny + nh))
-            if math.sqrt(dx * dx + dy * dy) / TILE_SIZE <= MANA_NETWORK_REACH then
-                return true
-            end
+        if owner ~= nil and owner ~= who.name and stillThere(node) and boxGap(x, y, w, h, node:box()) <= MANA_NETWORK_REACH then
+            return true
         end
     end
     return false
+end
+
+
+local function usedBefore(a, b)
+    -- The order mana is taken in, {battery, distance} each: nearest first, the controller after every battery
+    local ca, cb = a.battery.networkController == true, b.battery.networkController == true
+    if ca ~= cb then
+        return cb
+    end
+    return a.distance < b.distance
 end
 
 
@@ -287,7 +363,7 @@ local function join(who, px, py)
             table.insert(found, {battery = node, distance = boxDistance(px, py, node)})
         end
     end
-    table.sort(found, function(a, b) return a.distance < b.distance end)
+    table.sort(found, usedBefore)
     for i, f in ipairs(found) do
         state.batteries[i] = f.battery
     end
@@ -296,22 +372,6 @@ end
 
 local function showBeam(state, toPlayer)
     state.beam = {MANA_BEAM_LINGER, toPlayer}
-end
-
-
-local function deposit(state, amount)
-    -- Puts mana into the batteries of a player's network, nearest first, what doesnt fit is lost
-    for i, battery in ipairs(state.batteries) do
-        if amount <= 0 then
-            return
-        end
-        local take = math.min(ManaNetwork.capacityOf(battery) - battery.mana, amount)
-        if take > 0 then
-            change(battery, take)
-            amount = amount - take
-            showBeam(state, false)
-        end
-    end
 end
 
 
@@ -333,8 +393,8 @@ function ManaNetwork.follow(dt, host)
         end
     end
     -- Linked first, machines use their network wherever the players are(see drain)
-    if scanned == nil or scanned.map ~= map or scanned.version ~= map.nodesVersion then
-        link()
+    if scanned == nil or scanned.map ~= map or scanned.version ~= map.nodesVersion or remotesChanged() then
+        link(host)
         scanned = {map = map, version = map.nodesVersion}
     end
     if not host then
@@ -352,29 +412,58 @@ function ManaNetwork.follow(dt, host)
 end
 
 
+function ManaNetwork.keep(node, on, rate, seconds, wake)
+    -- The upkeep of something that runs on a node's network: takes rate mana a second for that many seconds
+    -- Returns whether it stays on. What went off comes back once the network holds wake seconds of it, not to flicker
+    if node == nil or ManaNetwork.stored(node) < rate * (on and seconds or wake) then
+        return false
+    end
+    ManaNetwork.take(node, rate * seconds)
+    return true
+end
+
+
+function ManaNetwork.payRemotes(seconds)
+    -- Remote Nodes that reach far take their upkeep from their controller's network. One that cant be paid goes off, and
+    -- comes back when what is left on the controller's side holds REMOTE_NODE_WAKE seconds of it
+    for i, node in ipairs(nodes) do
+        local controller = (node.remoteState == "on" or node.remoteState == "off") and ManaNetwork.controllerOf(node.networkOwner) or nil
+        if controller ~= nil and stillThere(node) then
+            node.linked = ManaNetwork.keep(controller, node.linked, node.upkeep, seconds, REMOTE_NODE_WAKE)
+        end
+    end
+end
+
+
+local function countRemotes(controller)
+    -- For its screen: how many far places are joined, how many arent for want of mana, and what they take
+    controller.remotesOn, controller.remotesOff, controller.remotesTake = 0, 0, 0
+    for i, node in ipairs(remotesOf(controller.networkOwner)) do
+        if node.remoteState == "on" then
+            controller.remotesOn, controller.remotesTake = controller.remotesOn + 1, controller.remotesTake + node.upkeep
+        elseif node.remoteState == "off" then
+            controller.remotesOff = controller.remotesOff + 1
+        end
+    end
+end
+
+
 function ManaNetwork.update(dt)
     -- Fills the batteries: from the ley lines, and with the regen of players whose mana is full
     ManaNetwork.follow(dt, true)
     -- Ley lines fill the batteries of the networks on them, wherever they are
     for root, tap in pairs(taps) do
-        if tap.rate > 0 and controllers[root] ~= nil then
-            local amount = tap.rate * dt
-            for i, battery in ipairs(tap.batteries) do
-                if amount <= 0 then
-                    break
-                end
-                if stillThere(battery) then
-                    local take = math.min(ManaNetwork.capacityOf(battery) - battery.mana, amount)
-                    change(battery, take)
-                    amount = amount - take
-                end
-            end
+        if tap.rate > 0 then
+            ManaNetwork.fill(root, tap.rate * dt)
         end
     end
     for i, who in ipairs(Players.all) do
         local bar = who.manaBar
         if not who:isDead() and bar.currentMana >= bar.maxMana and bar.manaRegen > 0 then
-            deposit(stateOf(who), bar.manaRegen * dt)
+            local state = stateOf(who)
+            if state.attached ~= nil and ManaNetwork.fill(state.attached, bar.manaRegen * dt) > 0 then
+                showBeam(state, false)
+            end
         end
     end
     -- What went in and out, a second
@@ -382,16 +471,19 @@ function ManaNetwork.update(dt)
     if ratesIn <= 0 then
         local time = RATE_TIME - ratesIn
         ratesIn = RATE_TIME
+        ManaNetwork.payRemotes(time)
         for root, controller in pairs(controllers) do
             controller.gainRate, controller.spendRate = (controller.gained or 0) / time, (controller.spent or 0) / time
             controller.gained, controller.spent = 0, 0
+            countRemotes(controller)
+            controller.netStored, controller.netRoom = ManaNetwork.stored(controller)
         end
     end
 end
 
 
 function ManaNetwork.batteriesOf(node)
-    -- What holds the mana of a node's network, nearest to the node first. None while it is off
+    -- What holds the mana of a node's network in the order it is taken(see usedBefore). None while it is off
     local found = {}
     if not ManaNetwork.isOn(node) then
         return found
@@ -403,7 +495,7 @@ function ManaNetwork.batteriesOf(node)
             table.insert(found, {battery = other, distance = boxDistance(cx, cy, other)})
         end
     end
-    table.sort(found, function(a, b) return a.distance < b.distance end)
+    table.sort(found, usedBefore)
     local list = {}
     for i, f in ipairs(found) do
         list[i] = f.battery
@@ -412,28 +504,55 @@ function ManaNetwork.batteriesOf(node)
 end
 
 
-function ManaNetwork.stored(node)
-    -- All the mana in a node's network
-    local total = 0
-    for i, battery in ipairs(ManaNetwork.batteriesOf(node)) do
-        total = total + battery.mana
+function ManaNetwork.sum(batteries)
+    -- What batteries hold together, and what they could
+    local mana, room = 0, 0
+    for i, battery in ipairs(batteries) do
+        mana, room = mana + battery.mana, room + ManaNetwork.capacityOf(battery)
     end
-    return total
+    return mana, room
 end
 
 
-function ManaNetwork.take(node, amount)
-    -- Takes up to amount from a node's network, nearest battery first, and returns what it got
-    local got = 0
-    for i, battery in ipairs(ManaNetwork.batteriesOf(node)) do
-        local take = math.min(battery.mana, amount - got)
-        change(battery, -take)
-        got = got + take
-        if got >= amount then
+function ManaNetwork.stored(node)
+    -- All the mana in a node's network, and all there is room for
+    return ManaNetwork.sum(ManaNetwork.batteriesOf(node))
+end
+
+
+-- All mana that goes into or out of a network goes through these two, so its order is only here(see usedBefore):
+-- out of the nearest batteries first and the controller last, and into the controller first
+function ManaNetwork.fill(node, amount)
+    -- Puts mana into a node's network and returns how much fit
+    local list = ManaNetwork.batteriesOf(node)
+    if #list > 1 and list[#list].networkController then
+        table.insert(list, 1, table.remove(list))
+    end
+    local left = amount
+    for i, battery in ipairs(list) do
+        if left <= 0 then
             break
         end
+        local put = math.max(0, math.min(ManaNetwork.capacityOf(battery) - battery.mana, left))
+        change(battery, put)
+        left = left - put
     end
-    return got
+    return amount - left
+end
+
+
+function ManaNetwork.take(node, amount, from)
+    -- Takes up to amount from a node's network and returns what it got. from keeps it to those batteries, in their order
+    local left = amount
+    for i, battery in ipairs(from or ManaNetwork.batteriesOf(node)) do
+        if left <= 0 then
+            break
+        end
+        local got = math.min(battery.mana, left)
+        change(battery, -got)
+        left = left - got
+    end
+    return amount - left
 end
 
 
@@ -511,14 +630,13 @@ function ManaNetwork.pay(caster, amount)
     -- Takes the mana of a cast, a player's from the batteries feeding them first(check available before)
     if Players.isPlayer(caster) then
         local state = stateOf(caster)
-        for i, battery in ipairs(feeding(caster)) do
-            local take = math.min(battery.mana, amount)
-            change(battery, -take)
-            amount = amount - take
+        local got = ManaNetwork.take(state.attached, amount, feeding(caster))
+        if got > 0 then
             showBeam(state, true)
-            if amount <= 0 then
-                return
-            end
+        end
+        amount = amount - got
+        if amount <= 0 then
+            return
         end
     end
     -- What its mana doesnt cover comes out of its health(see available)

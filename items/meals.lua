@@ -1,3 +1,4 @@
+local Bars = require "components.bars"
 local Popups = require "world_utils.popups"
 local Sound = require "world_utils.sound"
 
@@ -67,7 +68,7 @@ function Meals.update(who, dt)
         return
     end
     if (map.time or 0) - who.meal.from < MEAL_HEAL_TIME and (meal.heal or 0) > 0 then
-        who.hpBar.currentHP = math.min(who.hpBar.maxHP, who.hpBar.currentHP + meal.heal / MEAL_HEAL_TIME * dt)
+        Bars.heal(who.hpBar, meal.heal / MEAL_HEAL_TIME * dt)
     end
 end
 

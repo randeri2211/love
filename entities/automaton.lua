@@ -1,3 +1,4 @@
+local Bars = require "components.bars"
 local Entity = require "entities.entity"
 local Humanoid = require "animations.humanoid"
 local Pathfinder = require "world_utils.pathfinder"
@@ -813,7 +814,7 @@ function Automaton:update(dt)
     self.sinceHurt, self.lookIn, self.planIn = self.sinceHurt + dt, self.lookIn - dt, self.planIn - dt
     self.hpBar.baseRegen = self.sinceHurt >= AUTOMATON_HEAL_WAIT and AUTOMATON_HEAL or 0
     Entity.update(self, dt)
-    self.hpBar.currentHP = math.min(self.hpBar.maxHP, self.hpBar.currentHP + self.hpBar.baseRegen * dt)
+    Bars.heal(self.hpBar, self.hpBar.baseRegen * dt)
     self.combatStats.digCap = 0         -- Its spells never dig into the base it guards, whatever it holds
     if self.guard then
         self:touched()

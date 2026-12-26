@@ -1,3 +1,4 @@
+local Bars = require "components.bars"
 local Enemies = require "entities.enemies"
 local Automatons = require "entities.automatons"
 local Generator = require "world_utils.generator"
@@ -472,7 +473,7 @@ function Map:healBlocks(dt)
             self.hurt[block] = nil      -- Broken, replaced or unloaded
         elseif since >= BLOCK_HEAL_DELAY then
             local bar, cracks = block.hpBar, block:cracks()
-            bar.currentHP = math.min(bar.maxHP, bar.currentHP + bar.maxHP * dt / BLOCK_HEAL_TIME)
+            Bars.heal(bar, bar.maxHP * dt / BLOCK_HEAL_TIME)
             if bar.currentHP >= bar.maxHP then
                 self.hurt[block] = nil
             end

@@ -205,6 +205,37 @@ function Block.asBackground(class)
 end
 
 
+function Block.asManaNode(class, glass)
+    -- Makes a block type part of a mana network(see world_utils/manaNetwork). glass is where its mana shows, for fillGlass:
+    -- {x, y, width, height} in a picture of {of = {width, height}} pixels
+    class.manaNode = true
+    class.glass = glass
+    class.netLive = {"networkOn"}               -- What the host tells everyone as it changes(see network/liveSync)
+    class.netVolatile = {networkOn = true}      -- What its screen never changes(see network/screenSync)
+
+    function class.fillGlass(x, y, w, h, fill)
+        -- The mana behind its glass, 0 to 1 full, when its picture is drawn in that box
+        local sx, sy = w / glass.of[1], h / glass.of[2]
+        require("world_utils.manaShader").fill(x + glass[1] * sx, y + glass[2] * sy, glass[3] * sx, glass[4] * sy, fill)
+    end
+
+    function class:beamPoint()
+        -- Where network beams leave it: the middle of its glass
+        local x, y, w, h = self:box()
+        return x + (glass[1] + glass[3] / 2) / glass.of[1] * w, y + (glass[2] + glass[4] / 2) / glass.of[2] * h
+    end
+end
+
+
+function Block.live(class, ...)
+    -- Adds fields a mana node changes on its own: told to everyone, and never changed by its screen
+    for i, field in ipairs({...}) do
+        table.insert(class.netLive, field)
+        class.netVolatile[field] = true
+    end
+end
+
+
 function Block.pickUpHint()
     return "Shift+" .. INTERACT_KEY:upper() .. " to pick up"
 end

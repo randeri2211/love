@@ -99,6 +99,8 @@ Automatons live in your [[ManaController]]. Put a [[CopperAutomatonCore]] in one
 
 An automaton works around the controller until you press "Move its area" and click another place. That place has to be near something of your mana network, so a line of [[ManaConduit|conduits]] lets it work further away. It works while you are near that place or a [[ChunkAnchor]] keeps it running.
 
+A second base far away does not need a line of conduits. A [[RemoteNode]] there joins your network from any distance, for a little mana that grows with the distance.
+
 Your first automaton is free. Every other one takes {{AUTOMATON_UPKEEP}} mana a second from your network. Without mana it is called back until there is some again. It keeps its gear and what it carried.
 
 An [[IronAutomatonCore]] and an [[ArcaniteAutomatonCore]] let the automaton go further, take more crafting orders and carry more. They don't make it stronger: your level, its gear and its spell do that. A core forgets its settings when you take it out, and what the automaton carried drops next to the controller.

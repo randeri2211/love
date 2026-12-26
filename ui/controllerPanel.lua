@@ -678,9 +678,9 @@ end
 function ControllerPanel:network(controller, w)
     -- What the network holds, and what went in and out in the last second
     local sheet = self.sheet
-    local total, most = 0, 0
-    for i, node in ipairs(ManaNetwork.batteriesOf(controller)) do
-        total, most = total + node.mana, most + ManaNetwork.capacityOf(node)
+    local total, most = ManaNetwork.stored(controller)
+    if controller.netRoom > most then       -- A joined computer that doesnt see the far ones
+        total, most = controller.netStored, controller.netRoom
     end
     sheet:text("Mana", 0, 4, TITLE_COLOR)
     sheet:bar(most > 0 and total / most or 0, 56, 6, 330, 18, Theme.COLORS.magic)
@@ -744,6 +744,17 @@ function ControllerPanel:slots(controller)
             self:pick(i)
         end
         y = y + SLOT_H
+    end
+    -- Its Remote Nodes
+    if controller.remotesOn + controller.remotesOff > 0 then
+        y = sheet:heading("Far places", 0, y + 4, w)
+        if controller.remotesOn > 0 then
+            sheet:text(string.format("%d joined, -%.1f", controller.remotesOn, controller.remotesTake), 0, y)
+            y = y + 20
+        end
+        if controller.remotesOff > 0 then
+            sheet:text(controller.remotesOff .. " off: no mana", 0, y, BAD_COLOR)
+        end
     end
 end
 

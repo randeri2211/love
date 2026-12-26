@@ -1,3 +1,4 @@
+local Bars = require "components.bars"
 local Form = require "forms.form"
 local Spell = require "magic.spell"
 
@@ -66,7 +67,7 @@ function Self:update(dt)
     self.time = self.time + dt
     local hpBar = self.target.hpBar
     if self.heal > 0 and hpBar ~= nil then
-        hpBar.currentHP = math.min(hpBar.maxHP, hpBar.currentHP + self.heal / self.duration * dt)
+        Bars.heal(hpBar, self.heal / self.duration * dt)
     end
     self.lifetime = self.lifetime - dt
     if self.lifetime <= 0 then

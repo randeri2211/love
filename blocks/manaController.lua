@@ -1,7 +1,6 @@
 local Block = require "blocks.block"
 local BigBlock = require "blocks.bigBlock"
 local HPBar = require "components.hpBar"
-local ManaShader = require "world_utils.manaShader"
 local ManaNetwork = require "world_utils.manaNetwork"
 local Players = require "entities.players"
 local AutomatonCore = require "entities.automatonCore"
@@ -17,16 +16,15 @@ ManaController.panel = "ui.controllerPanel"     -- What interacting opens(see Ch
 ManaController.footprint = {2, 2}
 Block.asBackground(ManaController)
 ManaController.art = "manaController"
-ManaController.manaNode = true          -- Part of a mana network(see world_utils/manaNetwork)
+Block.asManaNode(ManaController, {22, 16, 20, 24, of = {64, 64}})
 ManaController.networkController = true
 ManaController.capacity = MANA_CONTROLLER_CAPACITY
 ManaController.runsAnywhere = true      -- See world_utils/simulation
--- What the host tells everyone as it changes(see network/liveSync), and what a screen never changes(see network/screenSync)
-ManaController.netLive = {"mana", "networkOn", "gainRate", "spendRate", "ownerLevel", "restingSlots"}
-ManaController.netVolatile = {mana = true, networkOn = true, ownerLevel = true, networkOwner = true, work = true}
+Block.live(ManaController, "mana", "gainRate", "spendRate", "ownerLevel", "restingSlots", "netStored", "netRoom",
+    "remotesOn", "remotesOff", "remotesTake")
+ManaController.netVolatile.networkOwner, ManaController.netVolatile.work = true, true
 
--- In its 64 x 64 picture(see tools/partart/controllerArt.py): the glass, and a light for every slot
-local WINDOW = {22, 16, 20, 24}
+-- In its 64 x 64 picture(see tools/partart/controllerArt.py): a light for every slot
 local LIGHTS = {{10, 18}, {10, 28}, {10, 38}, {50, 18}, {50, 28}, {50, 38}}
 local LIGHT = 4
 
@@ -45,6 +43,8 @@ function ManaController:new(x, y, width, height)
     block.feedPlayer = false    -- Pays the player's spells like a battery
     block.ownerLevel = 1        -- When they were last here
     block.gainRate, block.spendRate = 0, 0      -- Mana a second into and out of its network
+    block.netStored, block.netRoom = 0, 0       -- All its network holds and could, for joined computers that dont see all of it
+    block.remotesOn, block.remotesOff, block.remotesTake = 0, 0, 0      -- Its Remote Nodes(see ManaNetwork.countRemotes)
     block.restingSlots = ""     -- The slots whose automaton is called back for mana, as "2 3"
     block.cores = {}
     for i = 1, MANA_CONTROLLER_SLOTS do
@@ -137,7 +137,7 @@ end
 function ManaController:beamPoint()
     -- Where network beams leave it: the top of its glass
     local x, y, w, h = self:box()
-    return x + w / 2, y + (WINDOW[2] + 4) / 64 * h
+    return x + w / 2, y + (self.glass[2] + 4) / 64 * h
 end
 
 
@@ -208,7 +208,7 @@ end
 local function glow(x, y, size, fill, cores)
     -- The mana behind its glass, and the lights of the slots that hold a core
     local s = size / 64
-    ManaShader.fill(x + WINDOW[1] * s, y + WINDOW[2] * s, WINDOW[3] * s, WINDOW[4] * s, fill)
+    ManaController.fillGlass(x, y, size, size, fill)
     for i, light in ipairs(LIGHTS) do
         if cores[i] then
             love.graphics.setColor(AUTOMATON_COLOR)

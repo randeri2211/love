@@ -7,6 +7,7 @@
 --   heal = HP back, mana = mana back, leech = part of ctx.damage as HP back,
 --   thorns = part of ctx.damage dealt back to ctx.source(plain damage, hurt only)
 -- Say what it does in the effect's text like any other effect
+local Bars = require "components.bars"
 local Players = require "entities.players"
 local GearEvents = {}
 
@@ -59,10 +60,10 @@ function GearEvents.fire(entity, name, ctx)
         if love.math.random() < (entry.chance or 1) and ready(entity, entry) then
             local heal = (entry.heal or 0) + (entry.leech or 0) * (ctx.damage or 0)
             if heal > 0 and entity.hpBar ~= nil then
-                entity.hpBar.currentHP = math.min(entity.hpBar.maxHP, entity.hpBar.currentHP + heal)
+                Bars.heal(entity.hpBar, heal)
             end
             if (entry.mana or 0) > 0 and entity.manaBar ~= nil then
-                entity.manaBar.currentMana = math.min(entity.manaBar.maxMana, entity.manaBar.currentMana + entry.mana)
+                Bars.addMana(entity.manaBar, entry.mana)
             end
             local source = ctx.source
             if (entry.thorns or 0) > 0 and source ~= nil and source ~= entity and source.damage ~= nil and not source.dying
