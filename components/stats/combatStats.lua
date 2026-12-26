@@ -148,6 +148,9 @@ local function combatStats(entity)
     end
     combatStats.maxComplexity = combatStats.maxComplexity + casting.complexity
     entity.manaBar.manaRegen = math.max(0, entity.manaBar.manaRegen + casting.manaRegen)  -- Gear can lower it(Siphon Focus), never below 0
+    if entity.weakness ~= nil then
+        entity.manaBar.manaRegen = entity.manaBar.manaRegen * DEATH_WEAK_REGEN     -- It died a moment ago(see world_utils/deathRules)
+    end
     combatStats.spellDamage = combatStats.magicDamage * combatStats.tool.damage * (combatStats.perks.power or 1)
         * (entity.scales and ENEMY_SPELL_DAMAGE * (1 + ENEMY_LEVEL_SPELL * past) or 1)
     combatStats.spellCooldown = (1 - combatStats.cooldownReduction) * combatStats.tool.cooldown * casting.cooldown

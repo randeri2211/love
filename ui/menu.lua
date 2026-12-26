@@ -5,6 +5,7 @@ local Sheet = require "ui.sheet"
 local PixelFont = require "ui.pixelFont"
 local MenuBackdrop = require "ui.menuBackdrop"
 local MultiplayerMenu = require "ui.multiplayerMenu"
+local DeathRules = require "world_utils.deathRules"
 
 -- The main menu and the world list are drawn by hand over the menu backdrop(see DrawMenu and DrawPickWorld),
 -- Menu and PickWorld run in the Slab frame: they handle the clicks and open the Slab dialogs on top
@@ -19,10 +20,11 @@ local creatingWorld = false     -- New world name window is open
 local newWorldText = ""         -- Name typed for the new world
 local focusNameBox = false      -- Gives the name box keyboard focus on the first frame of the new world window
 local biomeSize = DEFAULT_BIOME_SIZE    -- Picked biome size, an index in BIOME_SIZES
+local deathRule = DEFAULT_DEATH         -- What dying costs in the new world(see world_utils/deathRules)
 local friendlyFire = false              -- Whether players' spells hurt each other in the new world(see Players.spares)
 
 local ERROR_COLOR = Theme.COLORS.bad
-local NEW_W, NEW_H = 520, 210     -- The new world window
+local NEW_W, NEW_H = 520, 274     -- The new world window
 local LABEL_W = 80
 local newPage = Sheet:new("NewWorldSheet")
 
@@ -107,13 +109,24 @@ local function newWorldDialog()
         end
 
         -- Friendly fire, saved with the world
-        if newPage:check("PvP, players hurt each other", friendlyFire, LABEL_W, 78) then
+        if newPage:check("PvP, players hurt each other", friendlyFire, LABEL_W, 140) then
             friendlyFire = not friendlyFire
         end
 
+        -- What dying costs, with a line that says what the picked one means
+        newPage:text("Death", 0, 80)
+        local ruleW = math.floor((w - LABEL_W + 6) / #DeathRules.LIST) - 6
+        for i, rule in ipairs(DeathRules.LIST) do
+            if newPage:button(rule.title, LABEL_W + (i - 1) * (ruleW + 6), 76, ruleW, 28, {selected = deathRule == rule.name}) then
+                deathRule = rule.name
+            end
+        end
+        local picked = DeathRules.byName(deathRule)
+        newPage:text(newPage:fit(picked.text, w - LABEL_W), LABEL_W, 112, picked.final and ERROR_COLOR or Theme.COLORS.textDim)
+
         local problem = worldNameProblem(newWorldText)
         if problem ~= nil then
-            newPage:text(newPage:fit(problem, w), 0, 110, ERROR_COLOR)
+            newPage:text(newPage:fit(problem, w), 0, 172, ERROR_COLOR)
         end
         local half = math.floor((w - 10) / 2)
         local create = newPage:button("Create", 0, h - 34, half, 34, {disabled = problem ~= nil})
@@ -137,7 +150,7 @@ local function newWorldDialog()
             -- Builds and saves the world, then stays in the world list where it now shows up
             closeNewWorld()
             initVars({biomeWidth = BIOME_SIZES[biomeSize][2], dayLength = DAY_LENGTH,
-                friendlyFire = friendlyFire})      -- New random seed, the generator builds the terrain from it
+                friendlyFire = friendlyFire, death = deathRule})      -- New random seed, the generator builds the terrain from it
             saveScene(newWorldText)
             worlds = nil
         elseif cancel then
@@ -271,6 +284,7 @@ local function readWorlds()
             table.insert(list, {
                 name = name,
                 biomes = biomeLabel(mapData.settings),
+                death = DeathRules.of(mapData.settings).title,
                 day = math.floor((mapData.time or 0) / dayLength) + 1,
                 played = mapInfo.modtime or 0,
             })
@@ -373,7 +387,7 @@ local function drawCard(card, inList)
     love.graphics.setColor(hovered and C.gold or C.text)
     PixelFont.print(world.name, textX, card.y + 16, 3)
     love.graphics.setColor(C.textDim)
-    local details = "Day " .. world.day .. "  -  " .. world.biomes .. "  -  " .. timeAgo(os.time() - world.played)
+    local details = "Day " .. world.day .. "  -  " .. world.biomes .. "  -  " .. world.death .. "  -  " .. timeAgo(os.time() - world.played)
     PixelFont.print(details, textX, card.y + 48, 2)
 
     Theme.drawButton(card.delete)

@@ -12,6 +12,8 @@ local Popups = require "world_utils.popups"
 local Slab = require "libraries.Slab"
 local Meals = require "items.meals"
 local Potions = require "items.potions"
+local DeathRules = require "world_utils.deathRules"
+local Players = require "entities.players"
 local Sound = require "world_utils.sound"
 
 local Player = Entity:new()
@@ -305,7 +307,8 @@ function Player:update(dt)
         self.deathTimer = self.deathTimer - dt
         self.body:setLinearVelocity(0, 0)
         self.body:setGravityScale(0)
-        if self.deathTimer <= 0 then
+        -- The host says when a joined computer's player is back, and a lost one never is
+        if self.deathTimer <= 0 and not self.lost and not (map ~= nil and map.remote) then
             self:respawn()
         end
         return
@@ -319,6 +322,7 @@ function Player:update(dt)
     self:updateStill(dt)
     Meals.update(self, dt)
     Potions.update(self, dt)
+    DeathRules.update(self)
     self:updateHeld()
 end
 
@@ -495,6 +499,12 @@ function Player:load(playerTable)
     self.statPoints = math.max(0, math.floor(tonumber(playerTable.statPoints) or 0))
     self.meal = Meals.clean(playerTable.meal)
     self.potion = Potions.clean(playerTable.potion)
+    self.weakness = DeathRules.clean(playerTable.weakness)
+    local bed = playerTable.bed
+    self.bed = type(bed) == "table" and tonumber(bed.x) and tonumber(bed.y) and {x = tonumber(bed.x), y = tonumber(bed.y)} or nil
+    if self.hpBar.currentHP <= 0 then
+        self.deathTimer = 0     -- Saved while it was dead, it comes back once the world is there(see update)
+    end
     self.bossCores = {}
     for boss, got in pairs(type(playerTable.bossCores) == "table" and playerTable.bossCores or {}) do
         self.bossCores[boss] = got == true or nil
@@ -698,11 +708,13 @@ end
 
 function Player:die()
     -- The respawn countdown starts(see update and the countdown in UIHandler:draw), what burned or poisoned it stops
+    -- The world's rule says what else it costs(see world_utils/deathRules)
     self.hpBar.currentHP = 0
     self.deathTimer = RESPAWN_TIME
     self.statuses = nil
     self.meal, self.potion = nil, nil
     self.statsDirty = true      -- A frost slow goes with the statuses
+    DeathRules.died(self)
 end
 
 
@@ -711,14 +723,46 @@ function Player:isDead()
 end
 
 
+function Player:setBed(bed)
+    -- bed is the map cell of a Bed(see blocks/bedBlock), nil for none
+    local new = bed ~= nil and (self.bed == nil or self.bed.x ~= bed.x or self.bed.y ~= bed.y)
+    self.bed = bed
+    if new and self == Players.localPlayer and uihandler ~= nil then
+        uihandler:toast("You come back to this bed after dying", BLOCK_COLOR)
+    end
+end
+
+
+function Player:returnPoint()
+    -- Where it comes back after dying: its bed when that still stands and has room, else where the world started
+    -- A joined computer is told by the host, which has the whole world(see network/stateSync)
+    if self.returnAt ~= nil then
+        return self.returnAt.x, self.returnAt.y
+    end
+    local block = self.bed and map and map:get(self.bed.x, self.bed.y)
+    if block and block.bed then
+        local x, y = block:standPoint()
+        if x ~= nil then
+            return x, y
+        end
+    end
+    return self.spawnX, self.spawnY
+end
+
+
 function Player:respawn()
-    -- Back to the spawn with full hp and mana, nothing else is lost for now
+    -- Back at its bed or the spawn, with full hp and mana unless the world's rule weakens it
     self.deathTimer = nil
-    self.body:setPosition(self.spawnX, self.spawnY)
+    self.body:setPosition(self:returnPoint())
     self.body:setLinearVelocity(0, 0)
     self.body:setGravityScale(self:gravityScale())
-    self.hpBar.currentHP = self.hpBar.maxHP
-    self.manaBar.currentMana = self.manaBar.maxMana
+    local weak = DeathRules.weakFor(self)
+    local part = weak > 0 and DEATH_WEAK_START or 1
+    if weak > 0 and self == Players.localPlayer and uihandler ~= nil then
+        uihandler:toast(string.format("Weakened: your mana comes back slowly for %d minutes", math.floor(weak / 60 + 0.5)), BLOCK_COLOR)
+    end
+    self.hpBar.currentHP = self.hpBar.maxHP * part
+    self.manaBar.currentMana = self.manaBar.maxMana * part
 end
 
 

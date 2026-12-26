@@ -4661,6 +4661,124 @@ function Tests.looks()
 end
 
 
+function Tests.death()
+    section = "death"
+    -- What dying costs by the world's rule, and the bed(see world_utils/deathRules, blocks/bedBlock)
+    local DeathRules = require "world_utils.deathRules"
+    local Players = require "entities.players"
+    local Inventories = require "items.inventories"
+    local StateSync = require "network.stateSync"
+    local world, keptWorld = "_deathTest", currentWorld
+    local function start(rule)
+        initVars({biomeWidth = 200, dayLength = DAY_LENGTH, death = rule})
+        currentWorld = nil
+        local player = Players.localPlayer
+        Inventories.add(player.inventory, "OakWood", 12)
+        player.equipment.mainHand = require("items.tools").build("Wand", {"OakRod", "CopperCore", "WoodenMote"})
+        player.statsDirty = true
+        player:update(0)
+        return player
+    end
+    local function dieAndReturn(player)
+        player:die()
+        for i = 1, 40 do player:update(RESPAWN_TIME / 30) end
+    end
+
+    local player = start("Gentle")
+    local regen = player.manaBar.manaRegen
+    dieAndReturn(player)
+    check("gentle: back with everything", not player:isDead() and player.hpBar.currentHP == player.hpBar.maxHP
+        and player.manaBar.manaRegen == regen and Inventories.count(player.inventory, "OakWood") == 12)
+    check("a world without a rule is gentle", DeathRules.of(nil).name == "Gentle" and DeathRules.of({death = "Odd"}).name == "Gentle")
+
+    player = start("Normal")
+    regen = player.manaBar.manaRegen
+    dieAndReturn(player)
+    check("normal: back with half", math.abs(player.hpBar.currentHP / player.hpBar.maxHP - DEATH_WEAK_START) < 0.06, player.hpBar.currentHP)
+    check("normal: mana comes back slower", math.abs(player.manaBar.manaRegen - regen * DEATH_WEAK_REGEN) < 0.01, player.manaBar.manaRegen)
+    check("normal: the bag stays", Inventories.count(player.inventory, "OakWood") == 12)
+    local first = player.weakness.ends
+    map.time = map.time + 30
+    dieAndReturn(player)
+    check("dying again starts it over, it doesnt stack", math.abs(player.weakness.ends - first - 30) < 0.01
+        and math.abs(player.manaBar.manaRegen - regen * DEATH_WEAK_REGEN) < 0.01)
+    local other = Players.localPlayer:new(0, 0, "Loaded")
+    other:load(savePlayer(player))
+    check("it is saved", other.weakness ~= nil and other.weakness.ends == player.weakness.ends)
+    other:destroy()
+    map.time = player.weakness.ends + 1
+    player:update(0.01)
+    player:update(0.01)
+    check("and it ends", player.weakness == nil and math.abs(player.manaBar.manaRegen - regen) < 0.01)
+
+    player = start("Hard")
+    local fellX = player.body:getX()
+    player:die()
+    map.drops:update(0)
+    local lying = 0
+    for i, drop in ipairs(map.drops.list) do
+        lying = lying + (drop.item == "OakWood" and math.abs(drop.body:getX() - fellX) < TILE_SIZE and drop.count or 0)
+    end
+    check("hard: the bag falls where it died", lying == 12 and Inventories.isEmpty(player.inventory), lying)
+    check("hard: what it wears stays", player.equipment.mainHand and player.equipment.mainHand.item ~= nil)
+    check("hard: weakened too", DeathRules.weakFor(player) > DEATH_WEAK_TIME)
+    for i, drop in ipairs(map.drops.list) do drop.age = ITEM_LIFETIME * 10 end
+    map.drops:update(0)
+    check("the bag waits for its owner", #map.drops.list > 0)
+    check("also after loading", map.drops:toData()[1].keep == true)
+
+    -- The bed
+    player = start("Gentle")
+    local mx, my = player:mapCenter()
+    mx, my = math.floor(mx) + 30, math.floor(my) + 20
+    for x = mx - 1, mx + 2 do
+        for y = my - 1, my + 3 do map:set(x, y, nil) end
+        map:set(x, my - 1, map:newBlock("Stone", x, my - 1))
+    end
+    local bed = map:newBlock("Bed", mx, my)
+    map:set(mx, my, bed)
+    bed:placeParts()
+    map:get(mx + 1, my):interact(player)
+    dieAndReturn(player)
+    local bx, by, bw, bh = bed:box()
+    check("back at the bed", math.abs(player.body:getX() - bx - bw / 2) < 2 and math.abs(player.body:getY() + PLAYER_HEIGHT / 2 - by - bh) < 4)
+    local vitals
+    player:die()
+    vitals = StateSync.vitalsOf(player)
+    check("a joined computer hears where", vitals.returnAt and math.abs(vitals.returnAt.x - bx - bw / 2) < 2 and vitals.bed.x == mx)
+    player:respawn()
+    map:set(mx, my + 1, map:newBlock("Stone", mx, my + 1))
+    check("not into a wall", player:returnPoint() == player.spawnX)
+    map:set(mx, my + 1, nil)
+    bed:destroy()
+    check("a broken bed sends it to the start", player:returnPoint() == player.spawnX)
+
+    -- Hardcore, in a throwaway world with a joined player
+    player = start("Hardcore")
+    saveScene(world)
+    currentWorld = world
+    local friend = Players.add(player:new(0, 0, "Friend"), false)
+    savePlayerTo(world, friend)
+    local friendFolder, ownFolder = playerFolder(world, friend), playerFolder(world, player)
+    friend:die()
+    check("hardcore: a friend loses only their own character", friend.lost and love.filesystem.getInfo(friendFolder) == nil
+        and hasSave(world) and love.filesystem.getInfo(ownFolder) ~= nil and currentWorld == world)
+    saveScene(world)
+    savePlayerTo(world, friend)
+    check("and it isnt saved again", love.filesystem.getInfo(friendFolder) == nil)
+    for i = 1, 40 do friend:update(RESPAWN_TIME / 30) end
+    check("nor back", friend:isDead())
+    player:die()
+    check("hardcore: the owner's death takes the world", not hasSave(world) and love.filesystem.getInfo(SAVE_FOLDER .. "/" .. world) == nil and currentWorld == nil)
+    if hasSave(world) then deleteWorld(world) end
+
+    local Server = require "network.server"
+    check("a server's rule", Server.parse("death = Hard").death == "Hard" and Server.parse("death = Odd").death == DEFAULT_DEATH)
+    currentWorld = keptWorld
+    initVars()
+end
+
+
 function Tests.goals()
     section = "first steps"
     -- The goals a new player follows(see ui/goals), played in order from an empty bag
@@ -8404,7 +8522,7 @@ function Tests.farmAutomaton()
 end
 
 
-local ORDER = {"registry", "chests", "drops", "sets", "accessories", "offHand", "rods", "events", "echo", "poses", "origins", "toolLook", "graph", "shiftClick", "enemyArmor", "enemyTools", "golem", "storm", "bossLoot", "castle", "phoenix", "marsh", "toad", "perks", "towerGlyphs", "guides", "reactions", "speedups", "players", "anchors", "foes", "credit", "actors", "sides", "networks", "commands", "smoothing", "multiplayerMenu", "network", "spellGhosts", "spellLook", "ownState", "screens", "windups", "chat", "session", "enemyLevels", "dayAndNight", "explored", "rootedFlora", "structuresAway", "structureLooks", "looks", "sounds", "music", "portForward", "server", "saves", "wikiText", "backgroundBlocks", "unicorn", "bossPush", "bossFights", "pathfinder", "boundAutomaton", "guardAutomaton", "automatonOrders", "farming", "trees", "meals", "alchemy", "nightSight", "goals", "farmAutomaton", "automatonJobs", "automatonPatrol", "bagScreen", "blockScreens", "blockCracks", "automatonUpkeep", "manaController", "remoteNode", "liveBlocks", "spellScreens", "closedWindowClicks", "digRule"}
+local ORDER = {"registry", "chests", "drops", "sets", "accessories", "offHand", "rods", "events", "echo", "poses", "origins", "toolLook", "graph", "shiftClick", "enemyArmor", "enemyTools", "golem", "storm", "bossLoot", "castle", "phoenix", "marsh", "toad", "perks", "towerGlyphs", "guides", "reactions", "speedups", "players", "anchors", "foes", "credit", "actors", "sides", "networks", "commands", "smoothing", "multiplayerMenu", "network", "spellGhosts", "spellLook", "ownState", "screens", "windups", "chat", "session", "enemyLevels", "dayAndNight", "explored", "rootedFlora", "structuresAway", "structureLooks", "looks", "sounds", "music", "portForward", "server", "saves", "wikiText", "backgroundBlocks", "unicorn", "bossPush", "bossFights", "pathfinder", "boundAutomaton", "guardAutomaton", "automatonOrders", "farming", "trees", "meals", "alchemy", "nightSight", "goals", "death", "farmAutomaton", "automatonJobs", "automatonPatrol", "bagScreen", "blockScreens", "blockCracks", "automatonUpkeep", "manaController", "remoteNode", "liveBlocks", "spellScreens", "closedWindowClicks", "digRule"}
 
 
 function Tests.run()

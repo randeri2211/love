@@ -96,6 +96,11 @@ function deleteWorld(worldName)
     return true
 end
 
+function deletePlayer(worldName, who)
+    -- A player's own files in a world, gone for good(see world_utils/deathRules)
+    deleteFolder(playerFolder(worldName, who))
+end
+
 -- A player's own files, in their folder(see playerFolder)
 local PLAYER_FILES = {PLAYER_FILENAME, SPELLS_FILENAME, INVENTORY_FILENAME, EQUIPMENT_FILENAME}
 
@@ -131,6 +136,9 @@ end
 
 function savePlayerTo(worldName, who)
     -- Saves one player in their folder of a world, a player leaving a hosted world(see network/worldSync)
+    if who.lost then
+        return      -- Its files went with it(see world_utils/deathRules)
+    end
     love.filesystem.createDirectory(SAVE_FOLDER .. "/" .. worldName .. "/" .. PLAYERS_FOLDER)
     savePlayerFiles(playerFolder(worldName, who), who)
 end
@@ -146,7 +154,9 @@ function saveScene(worldName)
     writeData(folder .. "/" .. MAP_FILENAME, saveMap())
     love.filesystem.createDirectory(folder .. "/" .. PLAYERS_FOLDER)
     for i, each in ipairs(Players.all) do
-        savePlayerFiles(playerFolder(worldName, each), each)
+        if not each.lost then
+            savePlayerFiles(playerFolder(worldName, each), each)
+        end
     end
     if Players.localPlayer ~= nil then
         writeData(playerFolder(worldName, Players.localPlayer) .. "/" .. EXPLORED_FILENAME, Explored.toData())

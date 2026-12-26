@@ -24,19 +24,20 @@ function Drops:new()
 end
 
 
-function Drops:spawn(name, count, x, y, popped, pickupDelay, data)
+function Drops:spawn(name, count, x, y, popped, pickupDelay, data, keep)
     -- Queues a drop at love x, y, popped ones jump out a little(from a broken block)
     -- pickupDelay is how long before it flies to the player(thrown items wait longer so they dont come right back)
     -- data is the stack data of items that have it(a thrown wand keeps its parts)
+    -- keep: it lies there until someone takes it(what a dead player carried, see world_utils/deathRules)
     if ITEM_REGISTRY[name] == nil or count <= 0 then
         return
     end
-    table.insert(self.queue, {item = name, count = count, x = x, y = y, popped = popped ~= false, pickupDelay = pickupDelay, data = data})
+    table.insert(self.queue, {item = name, count = count, x = x, y = y, popped = popped ~= false, pickupDelay = pickupDelay, data = data, keep = keep})
 end
 
 
 function Drops:make(entry)
-    local drop = {item = entry.item, count = entry.count, data = entry.data, age = 0, magnet = false, pickupDelay = entry.pickupDelay or ITEM_PICKUP_DELAY}
+    local drop = {item = entry.item, count = entry.count, data = entry.data, keep = entry.keep, age = 0, magnet = false, pickupDelay = entry.pickupDelay or ITEM_PICKUP_DELAY}
     local r = ITEM_DROP_SIZE / 2
     drop.body = love.physics.newBody(p_world, entry.x, entry.y, "dynamic")
     drop.body:setFixedRotation(true)
@@ -118,6 +119,7 @@ function Drops:merge()
                 if distance(ax, ay, bx, by) <= ITEM_MERGE_DISTANCE then
                     b.count = b.count + a.count
                     b.age = math.min(a.age, b.age)
+                    b.keep = a.keep or b.keep
                     self:remove(i)
                     break
                 end
@@ -158,7 +160,7 @@ function Drops:update(dt)
             px, py = who.body:getWorldCenter()
             reach = reach * who:perk("magnet", 1)
         end
-        if drop.age >= ITEM_LIFETIME then
+        if drop.age >= ITEM_LIFETIME and not drop.keep then
             self:remove(i)
         elseif d <= ITEM_PICKUP_DISTANCE and drop.age >= drop.pickupDelay and self:collect(drop, who) then
             self:remove(i)
@@ -227,10 +229,10 @@ function Drops:toData()
     local list = {}
     for i, drop in ipairs(self.list) do
         local x, y = drop.body:getPosition()
-        table.insert(list, {item = drop.item, count = drop.count, data = drop.data, x = x, y = y})
+        table.insert(list, {item = drop.item, count = drop.count, data = drop.data, keep = drop.keep, x = x, y = y})
     end
     for i, entry in ipairs(self.queue) do
-        table.insert(list, {item = entry.item, count = entry.count, data = entry.data, x = entry.x, y = entry.y})
+        table.insert(list, {item = entry.item, count = entry.count, data = entry.data, keep = entry.keep, x = entry.x, y = entry.y})
     end
     return list
 end
@@ -240,7 +242,7 @@ function Drops:loadData(list)
     -- Saved drops come back lying where they were
     for i, data in ipairs(type(list) == "table" and list or {}) do
         if type(data) == "table" and type(data.item) == "string" and type(data.count) == "number" and type(data.x) == "number" and type(data.y) == "number" then
-            self:spawn(data.item, math.floor(data.count), data.x, data.y, false, nil, type(data.data) == "table" and data.data or nil)
+            self:spawn(data.item, math.floor(data.count), data.x, data.y, false, nil, type(data.data) == "table" and data.data or nil, data.keep == true or nil)
         end
     end
 end

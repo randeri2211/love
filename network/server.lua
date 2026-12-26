@@ -1,6 +1,7 @@
 local Net = require "network.net"
 local Players = require "entities.players"
 local Chat = require "ui.chat"
+local DeathRules = require "world_utils.deathRules"
 local PortForward = require "network.portForward"
 
 -- A dedicated server(see docs/multiplayer-network.md, milestone 2 step 3): the game started with --server runs one
@@ -11,8 +12,8 @@ local Server = {}
 
 Server.SETTINGS_FILE = "server.txt"
 local DEFAULTS = {world = "Server world", port = DEFAULT_PORT, players = MAX_PLAYERS, name = "Server",
-    friendlyFire = false, openPort = true}      -- openPort: ask the router to forward the port(see network/portForward)
-local ORDER = {"world", "port", "players", "name", "friendlyFire", "openPort"}
+    friendlyFire = false, death = DEFAULT_DEATH, openPort = true}      -- openPort: ask the router to forward the port(see network/portForward)
+local ORDER = {"world", "port", "players", "name", "friendlyFire", "death", "openPort"}
 local HELP = "Commands: players, say <text>, save, kick <name>, stop"
 
 local settings = nil
@@ -38,6 +39,9 @@ function Server.parse(text)
                 parsed[key] = value
             end
         end
+    end
+    if DeathRules.byName(parsed.death) == nil then
+        parsed.death = DEFAULT_DEATH
     end
     parsed.players = math.max(1, math.min(MAX_PLAYERS, parsed.players))      -- Players who can join, the server isnt one
     return parsed
@@ -87,7 +91,7 @@ function Server.start()
         loadScene(settings.world)
     else
         initVars({biomeWidth = BIOME_SIZES[DEFAULT_BIOME_SIZE][2], dayLength = DAY_LENGTH,
-            friendlyFire = settings.friendlyFire})
+            friendlyFire = settings.friendlyFire, death = settings.death})
         saveScene(settings.world)
         say("Made a new world: " .. settings.world)
     end

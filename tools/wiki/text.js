@@ -26,7 +26,7 @@ A day lasts {{DAY_MINUTES}} minutes. [[Slime|Slimes]] and [[Beetle|beetles]] are
 ## The first night
 [[Zombie|Zombies]] and [[SkeletonArcher|skeleton archers]] come out at night, and they hunt you even from off the screen. They climb walls up to {{ENEMY_CLIMB}} blocks high, so a low fence will not do. Wait in a closed room, or fight near your light.
 
-Dying costs nothing for now: you come back after a short wait, where the world started.
+You pick what dying costs when you make a world. **Gentle** costs nothing. **Normal** brings you back weakened: half your health and mana, and your mana returns at half speed for 2 minutes. **Hard** also drops your bag where you fell, while your gear stays on you. In **Hardcore** death is final, and the world goes with you.\n\nYou come back where the world started. Build a [[Bed]] and press E on it to come back there instead.
 
 ## What you can dig
 Only spells with a [[rune:Dig]] rune break blocks. Other spells do nothing to them, except to conjured walls. Decorations in structures, such as bookshelves and banners, can be dug up or taken with Shift+E, and placed again.

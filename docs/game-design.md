@@ -465,7 +465,7 @@ Some set items and trinkets are boss drops. Which ones and why is decided once b
 | 2 | **Crafting core:** recipe registry, a "near a station" check, a crafting screen | Stations do nothing without it. **Done:** recipes on the items (`item.recipes`, see below), stations within interaction distance, a crafting list in the Tab screen by tier and category, Woodworking Station and Forge, bars and rods |
 | 3 | **Damage types, crit and status effects** | Forge resistances and tanning crit have nothing to work on yet (elements are decided, see below) |
 | 4 | **Light:** torches and light from spells | Night and underground are dark, and deep ores are planned. **Done:** tile light (see Light below). |
-| 5 | **Storage and home:** chests, spawn point or bed, the respawn timer | Basic sandbox loop (death itself is decided, see below). **Done:** chests (see Storage below) and the respawn timer. Still to come: a bed or spawn point |
+| 5 | **Storage and home:** chests, spawn point or bed, the respawn timer | Basic sandbox loop (death itself is decided, see below). **Done:** chests (see Storage below) and the respawn timer. The bed is done too, see Death |
 | 6 | **Spawner and enemy roster:** biome and depth buckets, night spawns, enemies that cast runes | Materials and bosses depend on enemy variety. **Done:** spawner(off screen, biome lists, cap, calmer days, temporary spawns), Scorched, Frostbitten and Rotting zombies. Still to come: day animals for hides, enemies that cast runes |
 | 7 | **Consumables:** potions from an alchemy station | Mana economy, and a second use for plants |
 | 8 | **Sound and onboarding** | Sound effects, music and the first steps are in, with a walkthrough of the first drawn spell |
@@ -665,19 +665,25 @@ it, and small air pockets in the rock.
 - Trees and plants only grow on ground: a column where a cave opens to the surface stays bare (`isBare` in
   `world_utils/generator`), like a pool.
 
-### Death (Decided)
-For now **no punishment**: the player respawns after a respawn timer.
+### Death (Done)
+What dying costs is a rule of the world (`world_utils/deathRules`), picked when it is made and saved in its settings:
 
-Later: a **per-world death setting** chosen when making the world and saved with it, like the biome size:
-
-| Setting | On death |
+| Rule | On death |
 |---|---|
-| Gentle | Nothing lost, respawn after the timer (today's behavior) |
-| Normal | Inventory items drop where the player died, equipment stays on |
-| Hardcore | Both the character and the world are lost |
+| Gentle | Nothing lost, back after the respawn timer |
+| Normal (picked at first) | Weakened: back with half health and mana, and mana comes back at half speed for 2 minutes |
+| Hard | Weakened, and the bag falls where the player died. What it wears and holds stays on |
+| Hardcore | Final: the owner's death deletes the world, a joined player's only their own character |
 
-Worlds made before the setting exists count as Gentle.
-Today the character is saved inside its world (`saves/<world>/players/<name>/`, next to the world's own map and entities files), so Hardcore death deletes that world folder. If characters ever become separate from worlds, Hardcore deletes both.
+- **The weakness never stacks**, dying again starts it over. It counts from the moment of death, so quitting doesnt skip it.
+- **A dropped bag stays** until someone takes it, unlike other drops (5 minutes). In a shared world anyone can.
+- **Hardcore deletes at the moment of death.** "Load last save" is off in such a world. Its joined players can join again as a
+  new character. On a dedicated server nobody owns the world, so it is never deleted.
+- A world without a rule is Gentle. A server sets it with `death = Hard` in server.txt. A mod adds one with `DeathRules.add`.
+
+**Bed (Done)** (`blocks/bedBlock`): 10 wood and 8 plant fiber at the Woodworking Station. Using it makes it the place that
+player comes back to, each picks their own and several can share one. Broken or walled in, they come back at the world's start.
+The start itself never moves, as enemy levels grow with the distance from it.
 
 ### Mana network (Decided, base automation)
 Mana powers the base the way it powers spells: a battery stores it, conduits carry it, blocks around them use it.
@@ -815,7 +821,7 @@ A new player's first hours, walked through the code as it is (with the testing s
    snow, sandstone, not stone.
 2. **Wood:** trees for wood, 10 makes a Woodworking Station by hand, torches from wood.
 3. **First wand:** rod, Wooden Core, Wooden Mote and the Arcane Table, about 38 wood. Dig cap 15 opens stone and copper.
-4. **Night 1:** zombies and skeleton archers, more and stronger than anything by day. Kills give only XP, death sends the player back to world spawn.
+4. **Night 1:** zombies and skeleton archers, more and stronger than anything by day. Kills give only XP, death sends the player back to their bed or the world's start (see Death).
 5. **Day 2:** 20 stone and 4 wood make a Forge, copper from 20 deep, smelted with wood. Copper armor, a Copper Core
    (cap 21) opens deepstone and iron.
 6. **Day 3+:** iron armor, the Iron Core (gold), and the whole mana network unlocks (the battery is 8 iron).
@@ -830,7 +836,7 @@ Gaps found, and what was decided:
 | 2 | Rune learning is slow (mage tower glyph walls only) | Glyphs go in **boss arenas**, wait for bosses. Some runes are **boss only** (Laser) |
 | 3 | Enemies drop nothing | Slimes: **slime gel** (torches, early ink) and rarely a **slime core**. Skeletons: **bones**. Zombies: **rotten flesh** (healing potions, see Alchemy) |
 | 4 | The starting spellbook has spells using runes a new player doesnt know | **Done:** a flag (`TESTING_SPELLBOOK`): the full testing book while on, Bullet + Dig and Bullet + Damage when off |
-| 5 | No bed or spawn point, death has no weight | Open |
+| 5 | No bed or spawn point, death has no weight | **Done:** Death, above |
 | 6 | No guidance for the first steps | **Done:** First steps, below |
 | 7 | Long wood grind before the first wand | Tuning, open |
 

@@ -35,6 +35,7 @@ local Sound = require "world_utils.sound"
 local Music = require "world_utils.music"
 local Humanoid = require "animations.humanoid"
 local Players = require "entities.players"
+local DeathRules = require "world_utils.deathRules"
 local Net = require "network.net"
 require "network.worldSync"       -- Joining a hosted world(registers its messages)
 local PlayerSync = require "network.playerSync"
@@ -538,7 +539,8 @@ function love.keypressed(key)
                 saveScene(currentWorld)
             end
         elseif key == LOAD_KEY then
-            if currentWorld ~= nil and Net.role == "offline" and hasSave(currentWorld) then
+            if currentWorld ~= nil and Net.role == "offline" and hasSave(currentWorld)
+                and not DeathRules.of(map.settings).final then     -- No way back from a hardcore death
                 loadScene(currentWorld)
             end
         elseif not paused then

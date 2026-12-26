@@ -699,7 +699,11 @@ TOOL_KINDS = {
     Wand = {damage = 0.85, cooldown = 0.8, manaRegen = 3},
     Staff = {damage = 1.3, cooldown = 1.25, manaRegen = 0},
 }
-RESPAWN_TIME = 3                -- Seconds dead before the player is back at its spawn, nothing else is lost for now
+RESPAWN_TIME = 3                -- Seconds dead before the player is back at its bed or the world's start
+DEFAULT_DEATH = "Normal"        -- What dying costs in a new world(see world_utils/deathRules)
+DEATH_WEAK_TIME = 120           -- Seconds a player is weakened after coming back
+DEATH_WEAK_REGEN = 0.5          -- Part of its mana regen it has then
+DEATH_WEAK_START = 0.5          -- Part of its health and mana it comes back with
 BASE_CRIT_CHANCE = 0.05        -- Part of hits that crit(spell hits, lightning jumps and every burn and poison tick roll)
 CRIT_MULTIPLIER = 2             -- A crit deals this many times the damage
 DEFENSE_SCALE = 50            -- Damage blocked is defense / (defense + this): 10 defense blocks about 17%, 50 blocks half

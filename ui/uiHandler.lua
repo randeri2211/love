@@ -1,3 +1,4 @@
+local DeathRules = require "world_utils.deathRules"
 require "ui.menu"
 local Minimap = require "ui.minimap"
 local Players = require "entities.players"
@@ -137,7 +138,8 @@ function UIHandler:pauseMenu()
             self.pauseMessage = "Saved"
         end
         -- Load goes back to the last save, a world that was never saved has nothing to load
-        if button("Load last save", currentWorld == nil or Net.role ~= "offline" or not hasSave(currentWorld)) then
+        if button("Load last save", currentWorld == nil or Net.role ~= "offline" or not hasSave(currentWorld)
+            or DeathRules.of(map.settings).final) then       -- No way back from a hardcore death
             loadScene(currentWorld)
             self:closePauseMenu()
         end
@@ -338,6 +340,13 @@ function UIHandler:update()
     elseif game_state == IN_WORLD_STATE then
         Chat.update()       -- The line to type in, when open(see ui/chat)
         Goals.update(love.timer.getDelta())
+        if Players.localPlayer.lost then
+            Theme.inputBlocked = self.showPauseMenu or self.showQuitConfirm or self.showControls
+            if Theme.clicked(self:lostButton()) then
+                self:leaveWorld(false, map.remote and "Your character died for good, join again to start a new one" or nil)
+                return
+            end
+        end
         if self.showMap then
             self:map()
         end
@@ -425,6 +434,12 @@ function UIHandler:draw()
 end
 
 
+function UIHandler:lostButton()
+    local w, h = love.graphics.getDimensions()
+    return {x = w / 2 - 160, y = h / 2 + 60, w = 320, h = 60, label = "Main menu"}
+end
+
+
 function UIHandler:drawDeath()
     -- The world darkens, "You died" and the seconds left until the respawn in the middle of the screen
     local w, h = love.graphics.getDimensions()
@@ -433,7 +448,18 @@ function UIHandler:drawDeath()
     love.graphics.rectangle("fill", 0, 0, w, h)
     Theme.title("You died", w / 2, h / 2 - 90, 6)
     love.graphics.setColor(Theme.COLORS.skyText)
-    PixelFont.print("Back in " .. math.max(1, math.ceil(Players.localPlayer.deathTimer)), w / 2, h / 2 + 10, 4, "center")
+    local player = Players.localPlayer
+    local rule = DeathRules.of(map.settings)
+    if player.lost then
+        -- The end(see world_utils/deathRules)
+        PixelFont.print(map.remote and "Your character is lost" or "This world is lost", w / 2, h / 2 + 10, 3, "center")
+        Theme.drawButton(self:lostButton())
+    else
+        PixelFont.print("Back in " .. math.max(1, math.ceil(player.deathTimer)), w / 2, h / 2 + 10, 4, "center")
+        if rule.dropsBag then
+            PixelFont.print("Your bag lies where you fell", w / 2, h / 2 + 60, 2, "center")
+        end
+    end
     love.graphics.pop()
 end
 

@@ -3,6 +3,7 @@ local Items = require "items.items"
 local Levels = require "components.stats.levels"
 local Meals = require "items.meals"
 local Potions = require "items.potions"
+local DeathRules = require "world_utils.deathRules"
 local Theme = require "ui.theme"
 
 local Hud = {}
@@ -237,6 +238,23 @@ function Hud:drawPotion(x, y)
 end
 
 
+function Hud:drawWeakness(x, y)
+    -- How long its mana still comes back slowly after dying(see world_utils/deathRules): a mana drop with an arrow down
+    local left = math.ceil(DeathRules.weakFor(self.entity))
+    if left <= 0 then
+        return
+    end
+    love.graphics.setColor(MANA_COLOR)
+    love.graphics.circle("fill", x + 9, y + 11, 7)
+    love.graphics.polygon("fill", x + 9, y - 4, x + 15, y + 8, x + 3, y + 8)
+    love.graphics.setColor(HP_COLOR)
+    love.graphics.rectangle("fill", x + 17, y + 2, 4, 8)
+    love.graphics.polygon("fill", x + 13, y + 10, x + 25, y + 10, x + 19, y + 17)
+    love.graphics.setColor(TEXT_COLOR)
+    love.graphics.print(string.format("%d:%02d", math.floor(left / 60), left % 60), x + 28, y)
+end
+
+
 function Hud:draw(spellEntry)
     -- Drawn in screen space after the camera, spellEntry is the spellbook entry the entity casts(optional)
     local entity = self.entity
@@ -295,6 +313,7 @@ function Hud:draw(spellEntry)
     self.bottom = y + COOLDOWN_H + 4 + love.graphics.getFont():getHeight()     -- The bag opens under it(see CharacterScreen)
     self:drawMeal(x + BAR_W + GAP * 2, MARGIN)
     self:drawPotion(x + BAR_W + GAP * 2, MARGIN + 28)
+    self:drawWeakness(x + BAR_W + GAP * 2, MARGIN + 56)
 
     love.graphics.pop()
 end

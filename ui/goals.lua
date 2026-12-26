@@ -176,7 +176,7 @@ Goals.add({name = "wood", title = "Gather wood",
         end
         return "Aim at the ground right under the trunk and hold the left mouse button, until the tree falls", Crafting.have(Crafting.sources(player), {group = "Wood"}), 10
     end})
-addBuild("station", "Build a Woodworking Station", "WoodworkingStation", {"wood"})
+addBuild("station", "Woodworking Station", "WoodworkingStation", {"wood"})
 addBuild("table", "Build an Arcane Table", "ArcaneTable", {"wood", "station"})
 
 local PARTS = {{"rod", "a rod"}, {"core", "a core"}, {"mote", "a mote"}}

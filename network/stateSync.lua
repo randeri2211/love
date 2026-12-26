@@ -8,6 +8,7 @@ local Entity = require "entities.entity"
 local ScreenSync = require "network.screenSync"
 local Meals = require "items.meals"
 local Potions = require "items.potions"
+local DeathRules = require "world_utils.deathRules"
 
 -- Each joined player's own state, and every player's look(see docs/multiplayer-network.md, step 7)
 -- The host's copy of a joined player is the one that is hurt, gains XP, picks things up and dies. A few times a second
@@ -27,10 +28,16 @@ local ITEMS_RATE = 4
 
 
 function StateSync.vitalsOf(who)
+    local returnAt = false      -- Where it comes back, while it is dead(see Player:returnPoint)
+    if who:isDead() then
+        local x, y = who:returnPoint()
+        returnAt = {x = x, y = y}
+    end
     return {
         hp = who.hpBar.currentHP, mana = who.manaBar.currentMana, level = who.level, xp = who.xp,
         statPoints = who.statPoints, stats = who.stats, dead = who:isDead(), deathTimer = who.deathTimer,
         meal = who.meal or false, potion = who.potion or false,
+        weakness = who.weakness or false, lost = who.lost == true, bed = who.bed or false, returnAt = returnAt,
     }
 end
 
@@ -112,6 +119,15 @@ function StateSync.applyVitals(me, vitals)
     me.level = level or me.level
     me.xp = tonumber(vitals.xp) or me.xp
     -- Stats and their points come with the bag, the character screen spends them(see network/screenSync)
+    local weakness = DeathRules.clean(vitals.weakness)
+    if (weakness and weakness.ends) ~= (me.weakness and me.weakness.ends) then
+        me.weakness, me.statsDirty = weakness, true
+    end
+    me.lost = vitals.lost == true
+    me:setBed(type(vitals.bed) == "table" and vitals.bed or nil)
+    if type(vitals.returnAt) == "table" and tonumber(vitals.returnAt.x) and tonumber(vitals.returnAt.y) then
+        me.returnAt = {x = tonumber(vitals.returnAt.x), y = tonumber(vitals.returnAt.y)}
+    end
     if vitals.dead == true and not me:isDead() then
         me:die()
         me.deathTimer = tonumber(vitals.deathTimer) or me.deathTimer
