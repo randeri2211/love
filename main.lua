@@ -32,6 +32,7 @@ local LeyLines = require "world_utils.leyLines"
 local OreSight = require "world_utils.oreSight"
 local Popups = require "world_utils.popups"
 local Sound = require "world_utils.sound"
+local Music = require "world_utils.music"
 local Humanoid = require "animations.humanoid"
 local Players = require "entities.players"
 local Net = require "network.net"
@@ -108,6 +109,7 @@ function love.load(args)
 
     fpsTimer = love.timer.getTime()
     Sound.loadSettings()
+    Music.loadSettings()
     Theme.load()
 
     uihandler = UIHandler:new()
@@ -280,6 +282,7 @@ end
 
 function love.update(dt)
     Sound.update(dt)
+    Music.update(dt)
     Net.update()        -- What arrived from the other computers, before the game uses it
     PortForward.update()    -- Whether the router opened the host's port(see network/portForward)
     if SERVER then

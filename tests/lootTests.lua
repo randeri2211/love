@@ -4661,6 +4661,96 @@ function Tests.looks()
 end
 
 
+function Tests.music()
+    section = "music"
+    -- Which piece plays where(see world_utils/music). Nothing is played in a test
+    local Music = require "world_utils.music"
+    local Sound = require "world_utils.sound"
+    local WorldClock = require "world_utils.worldClock"
+    local Biomes = require "world_utils.biomes"
+    local Generator = require "world_utils.generator"
+    initVars()
+    local missing = {}
+    local function need(name) if Sound.path("music/" .. name) == nil then table.insert(missing, name) end end
+    for i, name in ipairs({"title", "day", "dusk", "night", "nightLit", "caves", "boss"}) do need(name) end
+    for name, biome in pairs(BIOME_REGISTRY) do if biome.music ~= nil then need(biome.music) end end
+    check("every piece has a file", #missing == 0, table.concat(missing, ", "))
+
+    local state, player = game_state, require("entities.players").localPlayer
+    game_state = MENU_STATE
+    check("the menu has the title's", Music.pick() == "title", Music.pick())
+    game_state = IN_WORLD_STATE
+    local function stand(tx, depth) player.body:setPosition(tx * TILE_SIZE, (Generator.surfaceRow(tx, map.seed, map.settings) + depth) * TILE_SIZE) end
+    map.time = WorldClock.dayLength() * 0.5
+    for tx = 0, 4000, 25 do
+        local biome = Biomes.surface(tx, map.seed, map.settings)
+        if not missing[biome.name] then
+            missing[biome.name] = true
+            stand(tx, -2)
+            check(biome.name .. " by day", Music.pick() == (biome.music or "day"), Music.pick())
+        end
+    end
+    map.time = 0
+    check("night everywhere", Music.pick() == "night", Music.pick())
+    map.time = WorldClock.dayLength() * 0.76
+    check("from the evening on", Music.pick() == "night", Music.pick())
+    map.time = WorldClock.dayLength() * 0.24
+    check("but not in the morning", Music.pick() ~= "night", Music.pick())
+    map.time = 0
+    stand(0, UNDERGROUND_DEPTH + 2)
+    check("caves under it, day or night", Music.pick() == "caves", Music.pick())
+    stand(0, DEEP_DEPTH + 2)
+    check("the deep has its own", Music.pick() == "deep", Music.pick())
+    local x, y = player.body:getWorldCenter()
+    local lord = ENTITY_REGISTRY.KnightLord:new(x + 10 * TILE_SIZE, y)
+    table.insert(map.enemies.enemies, lord)
+    check("a boss near has the fight's", Music.pick() == "boss", Music.pick())
+    lord.body:setPosition(x + 80 * TILE_SIZE, y)
+    check("not one far away", Music.pick() == "deep", Music.pick())
+    table.remove(map.enemies.enemies)
+    lord:destroy()
+
+    -- The night is warm in the light, by how bright it is
+    check("dark in the dark, and under the moon", Music.warmthAt(0.1, 0.1, 0.2) == 0 and Music.warmthAt(unpack(AMBIENT_LIGHT.night)) == 0)
+    check("warm by a torch", Music.warmthAt(1, 0.7, 0.4) == 1)
+    local near, far = Music.warmthAt(0.7, 0.45, 0.3), Music.warmthAt(0.6, 0.4, 0.25)
+    check("and between them on the way", near > far and far > 0 and near < 1, near .. " " .. far)
+
+    -- It waits until the player has settled, a fight and the menu dont
+    Music.follow("title", 1)
+    Music.follow("day", 0.1)
+    check("the world's starts at once after the menu", Music.playing == "day", Music.playing)
+    Music.follow("caves", 1)
+    Music.follow("day", 1)
+    Music.follow("caves", 3.5)
+    check("a short visit changes nothing", Music.playing == "day", Music.playing)
+    Music.follow("caves", 1)
+    check("staying does", Music.playing == "caves", Music.playing)
+    Music.rest()
+    Music.follow("caves", 1)
+    check("then a while of quiet", Music.playing == nil)
+    Music.follow("boss", 0.1)
+    check("which a fight ends", Music.playing == "boss", Music.playing)
+    Music.follow("caves", 0.1)
+    Music.rest()
+    Music.follow("caves", 100)
+    check("or time", Music.playing == "caves", Music.playing)
+
+    -- The day ends in dusk, the night comes straight away for whoever climbs out into it
+    Music.follow("night", 5, true)
+    check("out of a cave it is night", Music.playing == "night", Music.playing)
+    Music.follow("snow", 5, true)
+    Music.follow("night", 5, true)
+    check("a day on the surface goes through dusk", Music.playing == "dusk", Music.playing)
+    Music.follow("night", 30, true)
+    check("which plays to its end", Music.playing == "dusk", Music.playing)
+    Music.fallNight()
+    Music.follow("night", 1, true)
+    check("then the night", Music.playing == "night", Music.playing)
+    game_state = state
+end
+
+
 function Tests.sounds()
     section = "sounds"
     -- What is heard, by whom and how loud(see world_utils/sound). Nothing is played in a test
@@ -6132,7 +6222,7 @@ function Tests.remoteNode()
 
     -- Saved as it was
     local again = BLOCK_REGISTRY.RemoteNode:new(0, 0, TILE_SIZE, TILE_SIZE)
-    again:load(node:saveData())
+    again:load(node)       -- The map saves a plain copy of it
     check("a joined one is saved joined", again.linked == true)
 
     controller.mana, battery.mana = 0, 0
@@ -8183,8 +8273,18 @@ function Tests.farmAutomaton()
 end
 
 
+local ORDER = {"registry", "chests", "drops", "sets", "accessories", "offHand", "rods", "events", "echo", "poses", "origins", "toolLook", "graph", "shiftClick", "enemyArmor", "enemyTools", "golem", "storm", "bossLoot", "castle", "phoenix", "marsh", "toad", "perks", "towerGlyphs", "guides", "reactions", "speedups", "players", "anchors", "foes", "credit", "actors", "sides", "networks", "commands", "smoothing", "multiplayerMenu", "network", "spellGhosts", "spellLook", "ownState", "screens", "windups", "chat", "session", "enemyLevels", "dayAndNight", "explored", "rootedFlora", "structuresAway", "structureLooks", "looks", "sounds", "music", "portForward", "server", "saves", "wikiText", "backgroundBlocks", "unicorn", "bossPush", "bossFights", "pathfinder", "boundAutomaton", "guardAutomaton", "automatonOrders", "farming", "trees", "meals", "alchemy", "nightSight", "farmAutomaton", "automatonJobs", "automatonPatrol", "bagScreen", "blockScreens", "blockCracks", "automatonUpkeep", "manaController", "remoteNode", "liveBlocks", "spellScreens", "closedWindowClicks", "digRule"}
+
+
 function Tests.run()
-    for _, name in ipairs(os.getenv("ONLY_TEST") and {os.getenv("ONLY_TEST")} or {"registry", "chests", "drops", "sets", "accessories", "offHand", "rods", "events", "echo", "poses", "origins", "toolLook", "graph", "shiftClick", "enemyArmor", "enemyTools", "golem", "storm", "bossLoot", "castle", "phoenix", "marsh", "toad", "perks", "towerGlyphs", "guides", "reactions", "speedups", "players", "anchors", "foes", "credit", "actors", "sides", "networks", "commands", "smoothing", "multiplayerMenu", "network", "spellGhosts", "spellLook", "ownState", "screens", "windups", "chat", "session", "enemyLevels", "dayAndNight", "explored", "rootedFlora", "structuresAway", "structureLooks", "looks", "sounds", "portForward", "server", "saves", "wikiText", "backgroundBlocks", "unicorn", "bossPush", "bossFights", "pathfinder", "boundAutomaton", "guardAutomaton", "automatonOrders", "farming", "trees", "meals", "farmAutomaton", "automatonJobs", "automatonPatrol", "bagScreen", "blockScreens", "blockCracks", "automatonUpkeep", "liveBlocks", "spellScreens", "closedWindowClicks", "digRule"}) do
+    local only, listed = os.getenv("ONLY_TEST"), {run = true}
+    for _, name in ipairs(ORDER) do listed[name] = true end
+    for name in pairs(Tests) do
+        if not listed[name] then
+            table.insert(failed, name .. ": not in ORDER, it never runs")
+        end
+    end
+    for _, name in ipairs(only and {only} or ORDER) do
         local ok, err = pcall(Tests[name])
         if not ok then
             table.insert(failed, name .. ": crashed: " .. tostring(err))

@@ -1,7 +1,7 @@
 local Settings = require "world_utils.settings"
 local Players = require "entities.players"
 
--- Sound effects: assets/sounds/<name>.wav(or .ogg), a mod's sounds/<name> over the game's, the last mod to load first
+-- Sound effects: assets/sounds/<name>.wav(or .ogg, .mp3), a mod's sounds/<name> over the game's, the last mod to load first
 -- (like pictures, see findArt). A name with no file is silent, so a sound can be asked for before it exists
 -- What happens in the world is told by the computer that runs it, the host, with Sound.at, which also reaches the joined
 -- players(see network/spellSync). What every computer already shows by itself(a spell's impact, its circle, a bolt) uses
@@ -47,7 +47,7 @@ function Sound.path(name)
     end
     table.insert(folders, SOUND_FOLDER)
     for i, folder in ipairs(folders) do
-        for j, ending in ipairs({".wav", ".ogg"}) do
+        for j, ending in ipairs({".wav", ".ogg", ".mp3"}) do
             if love.filesystem.getInfo(folder .. name .. ending, "file") ~= nil then
                 paths[name] = folder .. name .. ending
                 return paths[name]

@@ -1,6 +1,7 @@
 -- Low flat mud with pools of bog that slow whoever wades in, drooping willows, reeds and a lot of rain
 registerBiome("Marsh", {
     kind = "surface",
+    music = "marsh",    -- By day, see world_utils/music
     weight = 3,
     drizzle = 0.6,              -- How often it rains here while the rest of the world is clear(see world_utils/weather)
     terrain = {baseRow = 0, hillHeight = 4, roughness = 0.7},

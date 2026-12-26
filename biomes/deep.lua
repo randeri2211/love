@@ -1,6 +1,7 @@
 -- Dark hard stone far down, wide caverns and more ore
 registerBiome("Deep", {
     kind = "underground",
+    music = "deep",     -- See world_utils/music
     fromDepth = DEEP_DEPTH,
     blocks = {stone = "Deepstone"},
     -- Caves(see world_utils/caveNetwork): hubs, the tunnels and tendrils between them, entrances and small pockets

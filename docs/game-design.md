@@ -468,7 +468,7 @@ Some set items and trinkets are boss drops. Which ones and why is decided once b
 | 5 | **Storage and home:** chests, spawn point or bed, the respawn timer | Basic sandbox loop (death itself is decided, see below). **Done:** chests (see Storage below) and the respawn timer. Still to come: a bed or spawn point |
 | 6 | **Spawner and enemy roster:** biome and depth buckets, night spawns, enemies that cast runes | Materials and bosses depend on enemy variety. **Done:** spawner(off screen, biome lists, cap, calmer days, temporary spawns), Scorched, Frostbitten and Rotting zombies. Still to come: day animals for hides, enemies that cast runes |
 | 7 | **Consumables:** potions from an alchemy station | Mana economy, and a second use for plants |
-| 8 | **Sound and onboarding** | No audio yet. Drawing runes is a skill, so it needs teaching |
+| 8 | **Sound and onboarding** | Sound effects and music are in. Drawing runes is a skill, so it needs teaching |
 
 ### Damage types (Done): element runes
 Elements are **modifier runes**, by the rule in `rune-marks.md`: a new behavior that makes sense on 2+ forms is a modifier rune.
@@ -1183,6 +1183,22 @@ Development: key N or the Stream Deck's `weather` command changes it. The host's
 
 ---
 
+### Music (Done)
+- Ten pieces composed in code(`tools/soundart/makeMusic.py`), in `assets/sounds/music`: title, day, dusk, night, snow, marsh,
+  caves, deep and boss. Harp, flute and strings for title, day and caves; the others lead with their own: music box, choir and
+  glass for snow, marimba, clarinet and seeds for the marsh, a low choir and struck stone for the deep, horns, choir and drums
+  for a fight. The title plays the tune of the day slower.
+- **Dusk** plays once when the day ends over a player on the surface: a low D under the day, its tune turning minor, then the
+  night, ominous: voices, bowed metal and the same tune gone wrong. Climbing out of a cave at night starts the night right away.
+- **The night has two versions**, ominous in the dark and warm in the light(thumb piano, clarinet, flute, fireflies), with the same
+  harmony, speed, beat and tune rhythm(`NIGHT_PLUCKS`, `NIGHT_TUNE`). They play in step and the light where the player stands blends them over a few seconds:
+  moonlight is dark, a torch within 2 tiles is fully warm. Any piece can have a warm version(`LIT` in `world_utils/music`).
+- `world_utils/music.lua` picks the piece for where the player is: a boss within 45 tiles, then depth, then night, then the
+  biome(`music` on it, day without one). Each computer picks its own, so joined players far apart hear different pieces.
+- A new place's piece starts after 4 seconds there and fades in over 3, a fight's at once. A piece goes round twice, then
+  35 to 70 seconds of quiet. One that is left goes on where it stopped.
+- Its volume is a setting of its own next to the sound's. A mod replaces a piece with `sounds/music/<name>`.
+
 ### Sound effects (Done, placeholder sounds)
 - One file per sound in `assets/sounds`, found by name(`world_utils/sound.lua`), a mod's `sounds/` folder goes first.
   They are made by `tools/soundart/makeSounds.py`, which never writes over a file that is there unless it is named.
@@ -1197,7 +1213,7 @@ Development: key N or the Stream Deck's `weather` command changes it. The host's
 - Loud within 6 tiles, gone at 30, from the side it happens on. Rain fades with depth, snow is silent.
 - Multiplayer: `Sound.at` on the host reaches every player near it, `Sound.to` only one. What each computer already
   shows by itself(impacts, circles, bolts) plays there with `Sound.near`, so nothing is heard twice.
-- The volume is in the pause menu and the controls screen, with "Mute in background"(on by default: silent while another
+- The volume is in the pause menu and the controls screen, next to the music's, with "Mute in background"(on by default: silent while another
   window is in front). Both are kept in `settings` next to the saves.
 - The look of the windows is picked in the same two places: Night and brass(the default), Rune stone or Old grimoire. It is
   each player's own setting, kept with the volume(see ui/theme). A look is one table in ui/themes with its colors and how
@@ -1213,7 +1229,7 @@ Development: key N or the Stream Deck's `weather` command changes it. The host's
   circle, and what the picked circle does with the ink of every rune. The **grimoire** (B) groups the runes in forms, modifiers,
   elements and triggers beside the page of the picked one. The pause menu, controls, multiplayer form and new world window
   are drawn the same way, with the settings of the first two in `ui/settingsRows`
-- Not there yet: music, footsteps, and sounds of its own for each boss.
+- Not there yet: footsteps for players and creatures.
 
 ### The wiki (first version done)
 A local wiki in `tools/wiki`: open `index.html` by double-clicking it, no server or internet needed. Items, creatures, runes,
