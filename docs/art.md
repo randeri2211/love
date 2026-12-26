@@ -24,6 +24,9 @@ The UI font (`assets/pixelFont.png`) is not part of this.
 
 Slimes are drawn bigger than their art for the medium (1.5x) and big (2x) sizes, small slimes are their art size.
 
+A picture in `tiles/` or `icons/` named after a cell of `blocks.png` or `items.png` is drawn over that cell, so edit that
+picture and not the sheet. `tools/partart/oldArt.py` drew the ones over the oldest cells (stations, chests, materials, armor icons).
+
 ## In LibreSprite
 
 - Open a sheet, set the grid to the cell size plus the gap (34 x 34 for `blocks.png`) to see the cells.
