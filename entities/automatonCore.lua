@@ -16,8 +16,8 @@ local Orders = require "items.orders"
 -- radius tiles each way. It runs while its spot does: near a player or in a running chunk(see Simulation.runsAt)
 -- It also keeps what its owner gave the automaton: AUTOMATON_SPELLS spells(one) from their spellbook, and gear. When the
 -- automaton falls the core makes it again after AUTOMATON_REFORM seconds, with all of it
--- jobs is the order its owner wants its work done in, any of it can be turned off: {kind = "guard"|"harvest"|"grow"|"craft",
--- on} each. The spells it knows unlock them(see can), crafting it always knows
+-- jobs is the order its owner wants its work done in, any of it can be turned off: {kind, on} each, every kind there is(see
+-- registerAutomatonJob). The spells it knows unlock them(see can)
 -- points are the places its automaton walks between when it has nothing to do, in order and then from the first again:
 -- {dx, dy} each, tiles from the spot. One is a post it stands at, without any it walks wherever it likes
 -- orders are what it makes(see items/orders and entities/automatonWork), carried is what it has in its hands
@@ -45,7 +45,7 @@ function AutomatonCore.new(name, controller, index)
     core.jobs = AutomatonCore.newJobs()
     core.points = {}
     core.orders = {}
-    core.harvestTo = false      -- The chest its harvest goes to, {x, y}, false for any
+    core.bringTo = {}           -- The chest what a job gathers goes to, {x, y} by kind, nothing for any
     core.carried = Inventory(core.info.carry)
     core.width, core.height = TILE_SIZE, TILE_SIZE
     core:setSpot(controller.mx, controller.my)
@@ -93,14 +93,13 @@ end
 
 
 function AutomatonCore.newJobs(data)
-    -- The jobs in their order, from saved ones when there are any: every kind once, ones it doesnt have at the end
+    -- The jobs in their order, from saved ones when there are any: every kind once, ones it doesnt have at the end,
+    -- turned on unless its owner has to choose it(job.chosen)
     local jobs, has = {}, {}
     local function add(kind, on)
-        for i, known in ipairs(AUTOMATON_JOBS) do
-            if kind == known and not has[kind] then
-                has[kind] = true
-                table.insert(jobs, {kind = kind, on = on})
-            end
+        if type(kind) == "string" and AUTOMATON_JOB_REGISTRY[kind] ~= nil and not has[kind] then
+            has[kind] = true
+            table.insert(jobs, {kind = kind, on = on})
         end
     end
     for i, job in ipairs(type(data) == "table" and data or {}) do
@@ -108,8 +107,8 @@ function AutomatonCore.newJobs(data)
             add(job.kind, job.on ~= false)
         end
     end
-    for i, kind in ipairs(AUTOMATON_JOBS) do
-        add(kind, true)
+    for i, job in ipairs(AUTOMATON_JOB_LIST) do
+        add(job.kind, not job.chosen)
     end
     return jobs
 end
@@ -117,10 +116,16 @@ end
 
 function AutomatonCore:can(kind)
     -- Whether its automaton knows how to do a job
-    if kind == "guard" then
-        return self:guards()
+    local job = AUTOMATON_JOB_REGISTRY[kind]
+    if job.can ~= nil then
+        return job.can(self)
     end
-    return kind == "craft" or self:farms(kind)
+    for i, entry in ipairs(job.uses ~= nil and self.spells or {}) do
+        if job.uses(entry.spell) then
+            return true
+        end
+    end
+    return job.uses == nil
 end
 
 
@@ -382,28 +387,6 @@ function AutomatonCore:hasOrder(order)
 end
 
 
-function AutomatonCore:guards()
-    for i, entry in ipairs(self.spells) do
-        if ENTITY_REGISTRY.Automaton.fights(entry.spell) then
-            return true
-        end
-    end
-    return false
-end
-
-
-function AutomatonCore:farms(kind)
-    -- Whether it was taught a spell with Grow or Harvest(kind "grow" or "harvest", either without one)
-    for i, entry in ipairs(self.spells) do
-        local params = entry.spell:getParams()
-        if (kind ~= "harvest" and params.grow > 0) or (kind ~= "grow" and params.harvest > 0) then
-            return true
-        end
-    end
-    return false
-end
-
-
 function AutomatonCore:feed(dt)
     -- Its owner's mana network fills its automaton's mana, when a node is in reach of the spot
     local mana = self.automaton.manaBar
@@ -545,6 +528,19 @@ function AutomatonCore:hasContents()
 end
 
 
+local function savedChests(data)
+    -- Where its work goes as plain data, broken ones and jobs that are gone left out
+    local chests = {}
+    for kind, at in pairs(type(data) == "table" and data or {}) do
+        local x, y = type(at) == "table" and tonumber(at.x), type(at) == "table" and tonumber(at.y)
+        if AUTOMATON_JOB_REGISTRY[kind] ~= nil and x and y then
+            chests[kind] = {x = x, y = y}
+        end
+    end
+    return chests
+end
+
+
 local function savedPoints(data, range)
     -- Its points as plain data, broken ones left out
     local points = {}
@@ -567,7 +563,7 @@ function AutomatonCore:saveData()
     return {
         name = self.name, spot = {x = self.mx, y = self.my}, radius = self.radius, points = savedPoints(self.points, self.info.range),
         spells = spells, equipment = Equipments.toData(self.equipment), orders = Orders.toData(self.orders),
-        harvestTo = self.harvestTo, jobs = AutomatonCore.newJobs(self.jobs),
+        bringTo = savedChests(self.bringTo), jobs = AutomatonCore.newJobs(self.jobs),
     }
 end
 
@@ -596,8 +592,7 @@ function AutomatonCore:load(data)
     self.orders = Orders.fromData(data.orders, self.info.orders)
     self.jobs = AutomatonCore.newJobs(data.jobs)
     self.points = savedPoints(data.points, self.info.range)
-    local to = type(data.harvestTo) == "table" and data.harvestTo or {}
-    self.harvestTo = tonumber(to.x) and tonumber(to.y) and {x = tonumber(to.x), y = tonumber(to.y)} or false
+    self.bringTo = savedChests(data.bringTo)
     self.spells = {}
     for i, entry in ipairs(type(data.spells) == "table" and data.spells or {}) do
         if i <= AUTOMATON_SPELLS and type(entry) == "table" and type(entry.spell) == "table" then

@@ -21,13 +21,14 @@ mods/myMod/
   runes/        registerRune(...)
   biomes/       registerBiome(...)
   structures/   registerStructure(...)
-  items/        registerItem(...), registerArmorSet(...)
+  items/        registerItem(...), registerArmorSet(...), registerPotion(...)
+  jobs/         registerAutomatonJob(...)
   art/          pictures, laid out like the game's art (assets/art32)
   sounds/       sound effects, by name (see Sounds)
 ```
 
 - **Load order:** kind by kind. All the game's blocks load, then every mod's blocks, then the game's entities, then every
-  mod's entities, and so on to items. Mods load in name order. A mod's item can use a block from any mod, and a mod's
+  mod's entities, and so on to items and jobs. Mods load in name order. A mod's item can use a block from any mod, and a mod's
   block gets its item automatically, like the game's.
 - **Files run as plain Lua files.** They can `require` the game's own modules (`require "blocks.block"`). Within a
   folder they load by file name.
@@ -62,6 +63,52 @@ Everything about a thing goes on the thing. The game's systems collect it:
 | `trinket`, `offHand`, `effect` | item | Gear (see `items/sets.lua` for the effect format, with perks like `airJumps` or `light`). Gear stacks to 1 unless it sets `maxStack` |
 
 Armor sets are one call each: `registerArmorSet(name, {tint, pieces, tiers})`, see `items/armor.lua`.
+
+## Jobs for automatons
+
+What a bound automaton can do is one call each, `registerAutomatonJob(kind, job)`. The controller's screen lists it, its owner orders it and
+turns it off, and it is saved, without anything else knowing about it. The game's own are in `jobs/`. One that polishes forges:
+
+```lua
+local Hands = require "entities.automatonHands"
+
+registerAutomatonJob("polish", {
+    title = "Polish", order = 45,       -- Its name, and where it comes in a new core's list(the game's are 10 to 50)
+    uses = function(spell) return spell:getParams().grow > 0 end, unlock = "Grow to polish",
+    seeks = {forges = function(block) return block.name == "Forge" end},
+    find = function(automaton, places)
+        for i, forge in ipairs(Hands.open(automaton, places.forges)) do
+            if not forge.shiny then
+                return {stage = "rub", block = forge}, "Polishing", "good"
+            end
+        end
+        return nil, "All shiny", "good"
+    end,
+    stages = {rub = function(automaton, job, dt)
+        local how = Hands.goTo(automaton, job.block, dt)
+        if how == "there" then
+            job.block.shiny = true
+        end
+        return how == "going"
+    end},
+})
+```
+
+- **`uses(spell)`**: a spell like that unlocks it, `unlock` says so in words. `can(core)` instead for any other reason. Without either every
+  automaton can.
+- **`find`** is asked about once a second when it is free. It returns what to do(a table with a `stage`), or `nil`, then what the screen says and
+  `"good"`, `"wait"` or `"bad"`.
+- **`stages`** are called every step and return whether to go on. `fetch`(takes `job.needs` from the chests, then goes to `work`),
+  `collect` and `put` are there for every job.
+- **`Hands`** has `goTo(automaton, block, dt)`(`"there"`, `"going"` or `"never"`), `castAt(automaton, block, spell, dt)`, `move` and `open`(leaves
+  out what it found no way to).
+- **`gathers(item)`**: whether an item comes from this work. Its owner can then pick a chest for it.
+- **`orders = true`** makes a job that is told what to make on the Orders page. `makes()` lists `{output, count, inputs, station, category}`
+  and `plan` says what to do at the station, see `jobs/brewing.lua`. A block that isnt a station but a place to make things at
+  sets `workplace = true`.
+- **`chosen = true`**: off until its owner turns it on. The others are on once unlocked.
+
+A potion registered with `registerPotion` can be ordered at once.
 
 Element reactions are a list: `table.insert(require("magic.reactions").LIST, {name, elements, color, text, run})`, see the top
 of `magic/reactions.lua`. The first one in the list that fits two elements is used.

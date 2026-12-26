@@ -107,10 +107,15 @@ Your first automaton is free. Every other one takes {{AUTOMATON_UPKEEP}} mana a 
 
 An [[IronAutomatonCore]] and an [[ArcaniteAutomatonCore]] let the automaton go further, take more crafting orders and carry more. They don't make it stronger: your level, its gear and its spell do that. A core forgets its settings when you take it out, and what the automaton carried drops next to the controller.
 
+## An automaton at the cauldron
+Any automaton with a spell can brew, once you turn on Brew in its jobs. Put a [[Cauldron]] and a chest with the ingredients in its area, then order a potion on the Orders page of your [[ManaController]]. It fills the cauldron, casts its spell at it and puts the bottles in a chest.
+
+Its spell decides the version, just like yours: Damage makes it strong, Decelerate makes it last, Size gives more bottles. The Orders page shows which potion you will get. How many runes count goes by its own level, which is half of yours, so your own best potions are stronger.
+
 ## An automaton in the field
 Teach an automaton a spell with Grow or Harvest, and it looks after the crops and trees in its area. With Harvest it cuts wild trees there too. Choose the chest for its harvest in the controller's screen.
 
-The screen also lists its jobs: Guard, Harvest, Grow and Craft. Move the most important one to the top and turn off what you don't want. With another job above Guard, it only fights when that work is done or when something hurts it.
+The screen also lists its jobs: Guard, Harvest, Grow, Brew and Craft. Brew starts turned off. Move the most important one to the top and turn off what you don't want. With another job above Guard, it only fights when that work is done or when something hurts it.
 
 With nothing to do it walks anywhere in its area. Press Set patrol points in the screen and click in the world, and it walks those places in order instead. A single point is a post it stands at.
 `},

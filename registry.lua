@@ -9,6 +9,9 @@ RECIPE_REGISTRY = {}    -- A list, what is made from a station's list(see items/
 PROCESS_REGISTRY = {}   -- A list, what processing stations turn into what over time(see items/processing)
 STRUCTURE_REGISTRY = {} -- A list, structures placed by world generation(see world_utils/structures)
 ARMOR_SET_REGISTRY = {} -- Armor sets by name, their pieces and bonuses(see registerArmorSet and items/sets)
+AUTOMATON_JOB_REGISTRY = {}     -- What bound automatons can do, by kind(see registerAutomatonJob)
+AUTOMATON_JOB_LIST = {}         -- The same in the order a new core has them in
+AUTOMATON_SEEKS = {}            -- What they look for in the area for those jobs, by name(see Orders.places)
 
 -- Mods(see docs/modding.md): every folder in mods/, laid out like the game(blocks, entities, runes, biomes, structures,
 -- items, and art for their pictures). love reads mods/ next to the game and in its save folder(%APPDATA%/Magiam fac/mods
@@ -16,8 +19,8 @@ ARMOR_SET_REGISTRY = {} -- Armor sets by name, their pieces and bonuses(see regi
 MOD_FOLDER = "mods"
 MODS = {}               -- The mods found, {name, path}, in the order they load(by name)
 MOD_ERRORS = {}         -- What went wrong loading the mods, {mod, file, message}: the game goes on without that file
--- The folders content registers from, in order: blocks first(every block becomes an item), items last
-local CONTENT_FOLDERS = {"blocks", "entities", "runes", "biomes", "structures", "items"}
+-- The folders content registers from, in order: blocks first(every block becomes an item), what works with items last
+local CONTENT_FOLDERS = {"blocks", "entities", "runes", "biomes", "structures", "items", "jobs"}
 
 
 function findMods()
@@ -260,6 +263,39 @@ function registerProcess(process)
     -- Done inside the station over time instead of from the crafting list(see items/processing)
     process.output.count = process.output.count or 1
     table.insert(PROCESS_REGISTRY, process)
+end
+
+
+function registerAutomatonJob(kind, job)
+    -- Something a bound automaton can do(see entities/automatonWork and docs/modding), the game's are in jobs/. Only title and order are needed:
+    -- title, order = its name on the controller's screen, and where it comes in a new core's list
+    -- uses(spell) = whether a spell is for this job, one like that unlocks it. can(core) instead for anything else,
+    -- without either every automaton can. unlock = which runes do, in words
+    -- find(automaton, places) = what there is to do now: {stage, ...}, or nil. Then what the screen says and "good", "wait" or "bad"
+    -- stages = {name = function(automaton, job, dt)} returns whether it goes on, says = {stage = what the screen says meanwhile}
+    -- seeks = {name = function(block)} blocks in the area it needs, they are in places[name]
+    -- gathers(item) = whether an item comes from this work, its owner then picks the chest it goes to
+    -- orders = true for one that makes what it is told to(see entities/automatonOrders): plan(...), and makes() = the list
+    -- of what can be ordered from it, result(make, spells, level), underway(make, station)
+    -- status(core) = what the screen says of a job without find
+    -- chosen = true for one that is off until its owner turns it on, a new core has the others on
+    job.kind = kind
+    job.order = job.order or 100
+    if AUTOMATON_JOB_REGISTRY[kind] ~= nil then     -- A mod changes one of the game's
+        for i = #AUTOMATON_JOB_LIST, 1, -1 do
+            if AUTOMATON_JOB_LIST[i].kind == kind then
+                table.remove(AUTOMATON_JOB_LIST, i)
+            end
+        end
+    end
+    AUTOMATON_JOB_REGISTRY[kind] = job
+    table.insert(AUTOMATON_JOB_LIST, job)
+    table.sort(AUTOMATON_JOB_LIST, function(a, b)
+        return a.order < b.order or (a.order == b.order and a.kind < b.kind)
+    end)
+    for name, wanted in pairs(job.seeks or {}) do
+        AUTOMATON_SEEKS[name] = wanted
+    end
 end
 
 

@@ -15,7 +15,7 @@ local Theme = require "ui.theme"
 -- and what goes in and out on top, its slots at the left, and for the core picked there(see entities/automatonCore) three pages:
 -- its automaton's jobs in the order it does them, the spell it was taught from its owner's spellbook and where it works,
 -- its gear and what that adds up to,
--- and its crafting orders(see items/orders): what to make, from and into which chest, how many
+-- and its orders(see items/orders): what to make, from and into which chest, how many
 local ControllerPanel = {}
 
 local HINT_COLOR = Theme.COLORS.textDim
@@ -25,9 +25,8 @@ local TITLE_COLOR = Theme.COLORS.gold
 local KIND_COLORS = {good = GOOD_COLOR, bad = BAD_COLOR, wait = HINT_COLOR}
 local KEEP = {false, 1, 5, 10, 20, 50, 100, 200, 500, 1000}     -- How many an order can be told to keep, false for no end
 local LOOK_AGAIN = 0.5      -- Seconds between looks at the chests and stations in the area
-local JOBS = {guard = "Guard", harvest = "Harvest", grow = "Grow", craft = "Craft"}
 local POINT_SIZE = 9        -- Pixels, the ring of a point in the world
-local PAGES = {{"automaton", "Automaton"}, {"gear", "Gear"}, {"orders", "Crafting"}}
+local PAGES = {{"automaton", "Automaton"}, {"gear", "Gear"}, {"orders", "Orders"}}
 local W, H = 1090, 660      -- The window
 local LIST_W = 208          -- The slots, left of the pages
 local TOP_H = 44            -- The network, over everything
@@ -330,8 +329,8 @@ function ControllerPanel:chestChoice(core, current, any, x, y, w)
 end
 
 
--- Its crafting orders
-function ControllerPanel:ordersPage(core, w, h)
+-- Its orders
+function ControllerPanel:ordersPage(core, level, w, h)
     self:look(core)
     local sheet = self.sheet
     local automaton = automatonOf(core)
@@ -342,7 +341,7 @@ function ControllerPanel:ordersPage(core, w, h)
     sheet:scrollbar(self.ordersFrom * ORDER_H, #core.orders * ORDER_H, ORDER_W + 10, top, ORDERS_SHOWN * ORDER_H - 8)
     for i = self.ordersFrom + 1, math.min(#core.orders, self.ordersFrom + ORDERS_SHOWN) do
         local order = core.orders[i]
-        local make = Orders.find(order.make)
+        local make = Orders.result(Orders.find(order.make), core.spells, level)
         local y = top + (i - 1 - self.ordersFrom) * ORDER_H
         love.graphics.setColor(1, 1, 1, 1)
         Items.drawIcon(make.output, 0, y, ICON)
@@ -384,7 +383,7 @@ function ControllerPanel:ordersPage(core, w, h)
     elseif up ~= nil then
         core.orders[up], core.orders[up - 1] = core.orders[up - 1], core.orders[up]
     end
-    self:addOrder(core, NEW_X, w - NEW_X, h)
+    self:addOrder(core, level, NEW_X, w - NEW_X, h)
 end
 
 
@@ -397,18 +396,6 @@ function ControllerPanel:look(core)
 end
 
 
-local function guardText(core)
-    -- When it fights, it depends on what comes before it
-    local rank = core:rank("guard")
-    for i, job in ipairs(core.jobs) do
-        if i < rank and core:does(job.kind) then
-            return "Fights when there is nothing above to do, or when it is hurt"
-        end
-    end
-    return "Fights whatever comes into its area"
-end
-
-
 function ControllerPanel:jobs(core, w, h)
     -- What it does, first to last: each can be moved up or turned off
     local sheet = self.sheet
@@ -417,12 +404,13 @@ function ControllerPanel:jobs(core, w, h)
     local locked, raise, shown = {}, nil, 0
     local y = sheet:heading("Jobs, the first one goes first", 0, TOP, w)
     for i, job in ipairs(core.jobs) do
+        local def = AUTOMATON_JOB_REGISTRY[job.kind]
         if core:can(job.kind) then
             shown = shown + 1
             if sheet:button("^", 0, y, 24, 24, {disabled = shown == 1}) then
                 raise = job.kind
             end
-            if sheet:check(JOBS[job.kind], job.on, 34, y + 2) then
+            if sheet:check(def.title, job.on, 34, y + 2) then
                 core:turn(job.kind, not job.on)
             end
             y = y + 28
@@ -430,33 +418,33 @@ function ControllerPanel:jobs(core, w, h)
             local text, color = "...", HINT_COLOR
             if not job.on then
                 text = "Turned off"
-            elseif job.kind == "guard" then
-                text, color = guardText(core), GOOD_COLOR
+            elseif def.status ~= nil then
+                text, color = def.status(core), GOOD_COLOR
             elseif type(state) == "table" and state.text ~= nil then
                 text, color = tostring(state.text), KIND_COLORS[state.kind] or HINT_COLOR
             end
             y = sheet:wrapped(text, 34, y, w - 34, color)
-            if job.kind == "harvest" and job.on then
+            if def.gathers ~= nil and job.on then
                 self:look(core)
                 sheet:text("To", 34, y + 4)
-                core.harvestTo = self:chestChoice(core, core.harvestTo, "Any chest", 64, y + 2, w - 64)
+                core.bringTo[job.kind] = self:chestChoice(core, core.bringTo[job.kind] or false, "Any chest", 64, y + 2, w - 64) or nil
                 y = y + 28
             end
             y = y + 8
         else
-            table.insert(locked, JOBS[job.kind])
+            table.insert(locked, def.unlock)
         end
     end
     if raise ~= nil then
         core:raise(raise)
     end
     if #locked > 0 then
-        sheet:wrapped("The runes in its spell unlock more: Damage to guard, Harvest and Grow for crops and trees", 0, y + 4, w, HINT_COLOR)
+        sheet:wrapped("The runes in its spell unlock more. " .. table.concat(locked, ", "), 0, y + 4, w, HINT_COLOR)
     end
 end
 
 
-function ControllerPanel:addOrder(core, x, w, h)
+function ControllerPanel:addOrder(core, level, x, w, h)
     -- What can be made by hand or at a station in the area, by category
     local sheet = self.sheet
     local categories, inCategory = {}, {}
@@ -466,7 +454,7 @@ function ControllerPanel:addOrder(core, x, w, h)
                 inCategory[make.category] = {}
                 table.insert(categories, make.category)
             end
-            table.insert(inCategory[make.category], make)
+            table.insert(inCategory[make.category], Orders.result(make, core.spells, level))
         end
     end
     local at = 1
@@ -812,7 +800,7 @@ function ControllerPanel:corePage(core, w, h)
     end
     local page = self.page
     if page == "orders" then
-        self:ordersPage(core, w, h)
+        self:ordersPage(core, level, w, h)
     elseif page == "gear" then
         self:gearPage(core, level, w, h)
     else

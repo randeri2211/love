@@ -6970,7 +6970,7 @@ function Tests.guardAutomaton()
     check("nothing too complex", not core:canTeach(Spell:new("Bullet", {"Split", "Split", "Split", "Split", "Split",
         {"OnHit", Spell:new("Area", {"Damage", "Damage", "Damage", "Damage", "Damage", "Damage"})}})))
     core:teach("Damage bullet", shot)
-    check("then it guards", automaton:isGuard() and core:guards())
+    check("then it guards", automaton:isGuard() and core:can("guard"))
     check("its spells dont dig", (function() step(1) return automaton.combatStats.digCap == 0 end)())
     check("players' spells pass it", Players.spares(player, automaton) and Players.spares(automaton, player) and not Players.spares({}, automaton))
 
@@ -7809,7 +7809,8 @@ function Tests.automatonJobs()
         end
         local jobs = {}
         for i, kind in ipairs({...}) do jobs[i] = {kind = kind, on = true} end
-        for i, kind in ipairs(AUTOMATON_JOBS) do
+        for i, def in ipairs(AUTOMATON_JOB_LIST) do
+            local kind = def.kind
             local has = false
             for j, job in ipairs(jobs) do has = has or job.kind == kind end
             if not has then table.insert(jobs, {kind = kind, on = false}) end
@@ -7838,26 +7839,27 @@ function Tests.automatonJobs()
     local function crafted() return Inventories.count(goods.inventory, "WoodenChest") >= 1 end
 
     -- The list itself
-    base("guard", "harvest", "grow", "craft")
-    check("a new core has them in the usual order", names(core) == table.concat(AUTOMATON_JOBS, " "))
+    base("guard", "harvest", "grow", "brew", "craft")
+    check("a new core has them in the usual order", names(core) == "guard harvest grow brew craft")
     core:raise("craft")
     core:raise("craft")
-    check("a job moves up", names(core) == "guard craft harvest grow" and core:rank("craft") == 2, names(core))
+    core:raise("craft")
+    check("a job moves up", names(core) == "guard craft harvest grow brew" and core:rank("craft") == 2, names(core))
     core:raise("guard")
-    check("the first stays first", names(core) == "guard craft harvest grow")
+    check("the first stays first", names(core) == "guard craft harvest grow brew")
     core:turn("harvest", false)
     check("one turned off isnt done", not core:does("harvest") and core:can("harvest") and core:rank("harvest") == math.huge)
     local again = savedCore(core)
-    check("the order is saved", names(again) == "guard craft harvest- grow", names(again))
+    check("the order is saved", names(again) == "guard craft harvest- grow brew", names(again))
     local other = AutomatonCore.new("IronAutomatonCore", core.controller, 2)
     other:raise("craft")
-    check("jobs its automaton doesnt know are passed", names(other) == "craft guard harvest grow", names(other))
-    check("broken ones are mended", names({jobs = AutomatonCore.newJobs({{kind = "grow", on = false}, {kind = "x"}, 5, {kind = "grow"}})}) == "grow- guard harvest craft"
-        and names({jobs = AutomatonCore.newJobs("x")}) == "guard harvest grow craft")
+    check("jobs its automaton doesnt know are passed", names(other) == "craft guard harvest grow brew-", names(other))
+    check("broken ones are mended", names({jobs = AutomatonCore.newJobs({{kind = "grow", on = false}, {kind = "x"}, 5, {kind = "grow"}})}) == "grow- guard harvest brew- craft"
+        and names({jobs = AutomatonCore.newJobs("x")}) == "guard harvest grow brew- craft")
     local old = core:saveData()
     old.jobs = nil
     again:load(old)
-    check("one without gets the usual order", names(again) == "guard harvest grow craft")
+    check("one without gets the usual order", names(again) == "guard harvest grow brew- craft")
 
     -- Work in the order it is told
     base("craft", "harvest")
@@ -8520,6 +8522,148 @@ function Tests.automatonPatrol()
 end
 
 
+function Tests.brewingAutomaton()
+    section = "brewing automaton"
+    -- An automaton that brews potions(see jobs/brewing) in the drawn base, and a job of a mod(see registerAutomatonJob)
+    local AutomatonTest = require "tools.automatonTest"
+    local Spell = require "magic.spell"
+    local Orders = require "items.orders"
+    local Potions = require "items.potions"
+    local Inventories = require "items.inventories"
+    local Simulation = require "world_utils.simulation"
+    local world, state = currentWorld, game_state
+    love.math.setRandomSeed(tonumber(os.getenv("SEED")) or 7)
+    local core, stock, goods, pot
+    local function base()
+        core = AutomatonTest.start(true)[1]
+        local places = Orders.places(core)
+        for i, chest in ipairs(places.chests) do
+            if Inventories.isEmpty(chest.inventory) then goods = chest else stock = chest end
+        end
+        pot = places.stations.Cauldron[1]
+        Inventories.add(stock.inventory, "RottenFlesh", 23)
+        Inventories.add(stock.inventory, "Wheat", 30)
+        for i, make in ipairs(Orders.all()) do
+            if make.output == "HealingPotion" then
+                local order = Orders.new(make)
+                order.from, order.to = {x = stock.mx, y = stock.my}, {x = goods.mx, y = goods.my}
+                core.orders = {order}
+            end
+        end
+    end
+    local function step(seconds, done)
+        for i = 1, seconds * 60 do
+            manageHitbox()
+            p_world:update(1 / 60)
+            map.time = map.time + 1 / 60
+            Simulation.update(1 / 60)
+            map.automatons:update()
+            spells:update(1 / 60)
+            if done ~= nil and i % 15 == 0 and done() then return i / 60 end
+        end
+    end
+    local function said() local state = core.automaton and core.automaton.orderStates and core.automaton.orderStates[1] return state and state.text or "nothing" end
+    local function total(name)
+        local sum = Inventories.count(stock.inventory, name) + Inventories.count(goods.inventory, name) + Inventories.count(core.carried, name)
+        for i, stack in ipairs({pot.inputs[1], pot.inputs[2], pot.inputs[3], pot.output}) do
+            if stack and stack.item == name then sum = sum + stack.count end
+        end
+        return sum
+    end
+
+    -- Every form that can touch a cauldron, and what its runes make of it
+    for i, each in ipairs({{"Bullet", {}, "HealingPotion", 2}, {"Area", {"Damage"}, "StrongHealingPotion", 2}, {"Laser", {"Decelerate"}, "LastingHealingPotion", 2},
+        {"Bullet", {"Size"}, "HealingPotion", 3}}) do
+        base()
+        local name = each[1] .. " " .. table.concat(each[2], " ")
+        if i == 1 then
+            step(3)
+            check("without a spell it says so", not core:can("brew") and said() == "It needs a spell to brew" and core.automaton.stuck, said())
+        end
+        core:teach("Brew", Spell:new(each[1], each[2]))
+        if i == 1 then
+            step(3)
+            check("with one it waits to be told to", core:can("brew") and not core:does("brew") and said() == "Turn on Brew in its jobs"
+                and Inventories.isEmpty(core.carried), said())
+        end
+        core:turn("brew", true)
+        local time = step(200, function() return Inventories.count(goods.inventory, each[3]) >= each[4] * 4 and Inventories.isEmpty(core.carried) end)
+        check(name .. ": it brews all it can and brings it to its chest", time ~= nil, said() .. " " .. total(each[3]))
+        check(name .. ": out of exactly the ingredients", total("RottenFlesh") == 3 and total("Wheat") == 18 and total(each[3]) == each[4] * 4,
+            total("RottenFlesh") .. " " .. total("Wheat") .. " " .. total(each[3]))
+        step(4)
+        check(name .. ": then it says what is missing", said() == "Needs 5 Rotten Flesh", said())
+        print(string.format("  %s: 4 brews in %.0f s", name, time or 0))
+    end
+
+    -- More runes count with its level
+    local make = Orders.find(core.orders[1].make)
+    local strong = {{spell = Spell:new("Bullet", {"Damage", "Damage", "Damage"})}}
+    check("as many runes count as its level allows", Orders.result(make, strong, 1).output == "StrongHealingPotion"
+        and Orders.result(make, strong, 20).output == "StrongHealingPotion3" and make.output == "HealingPotion")
+    check("no other potion counts as its own", Orders.isOutput(make, "StrongHealingPotion3") and not Orders.isOutput(make, "ManaPotion")
+        and not Orders.isOutput(make, "Stone"))
+
+    -- As many as it is told to keep
+    base()
+    core:teach("Brew", Spell:new("Bullet", {}))
+    core:turn("brew", true)
+    core.orders[1].keep = 3
+    step(120, function() return Inventories.count(goods.inventory, "HealingPotion") >= 3 end)
+    step(12)
+    check("it keeps as many as it is told", total("HealingPotion") == 4 and said() == "Enough, it keeps 3", total("HealingPotion") .. " " .. said())
+    local again = savedCore(core)
+    check("its order is saved", #again.orders == 1 and Orders.same(again.orders[1], core.orders[1]) and again:does("brew"))
+
+    -- A brew of somebody else is left alone, and it goes on with one it left
+    core.orders[1].keep = false
+    pot.inputs = {{item = "BatWing", count = 4}, {item = "Manaroot", count = 2}, false}
+    core.automaton.job, core.automaton.lookForWork = nil, 0
+    step(10)
+    check("somebody else's brew is left alone", said():find("Waiting for the Cauldron") ~= nil and pot.inputs[1].count == 4 and pot.output == false, said())
+    pot.inputs = {{item = "Wheat", count = 6}, {item = "RottenFlesh", count = 10}, false}
+    step(60, function() return Inventories.count(goods.inventory, "HealingPotion") >= 8 end)
+    check("it goes on with what is in it", Inventories.count(goods.inventory, "HealingPotion") >= 8, total("HealingPotion"))
+    core.orders = {}
+    step(60, function() return Inventories.isEmpty(core.carried) and core.automaton.job == nil end)
+    pot.inputs, pot.output = {{item = "Wheat", count = 3}, {item = "RottenFlesh", count = 5}, false}, false
+    local Tending = require "magic.tending"
+    check("its spells brew only while it is at it", Tending.of({}, core.automaton, nil, core.spells[1].spell) == nil)
+    core:turn("brew", false)
+    check("it can be turned off", not core:does("brew") and core:can("brew"))
+
+    -- A mod's job: found, done, shown and saved without anything else knowing it
+    local cores = AutomatonTest.start(true)
+    core = cores[1]
+    local done, at = 0, nil
+    registerAutomatonJob("polish", {title = "Polish", order = 45, seeks = {forges = function(block) return block.name == "Forge" end},
+        find = function(automaton, places)
+            if done > 0 then return nil, "All shiny", "good" end
+            return {stage = "rub", block = places.forges[1]}, "Polishing", "good"
+        end,
+        stages = {rub = function(automaton, job, dt)
+            local how = require("entities.automatonHands").goTo(automaton, job.block, dt)
+            if how == "there" then done, at = done + 1, job.block.name end
+            return how == "going"
+        end}})
+    core.jobs = getmetatable(core).newJobs(core.jobs)
+    check("a mod's job is done", step(60, function() return done > 0 end) ~= nil and at == "Forge", done)
+    step(3)
+    check("and says how it goes", core.automaton.jobStates ~= nil and core.automaton.jobStates.polish ~= nil and core.automaton.jobStates.polish.text == "All shiny")
+    core:turn("polish", false)
+    local data = core:saveData()
+    AUTOMATON_JOB_REGISTRY.polish, AUTOMATON_SEEKS.forges = nil, nil
+    for i = #AUTOMATON_JOB_LIST, 1, -1 do
+        if AUTOMATON_JOB_LIST[i].kind == "polish" then table.remove(AUTOMATON_JOB_LIST, i) end
+    end
+    core:load(data)
+    check("a save goes on without the mod", #core.jobs == #AUTOMATON_JOB_LIST and not (function()
+        for i, job in ipairs(core.jobs) do if job.kind == "polish" then return true end end end)())
+    currentWorld, game_state = world, state
+    initVars()
+end
+
+
 function Tests.farmAutomaton()
     section = "farm automaton"
     -- An automaton that was taught Grow and Harvest(see entities/automatonWork) in the drawn base
@@ -8568,11 +8712,11 @@ function Tests.farmAutomaton()
         local spell = Spell:new(form, {"Harvest"})
         check(form .. " farm spells arent for fighting", not Automaton.fights(spell))
         core:teach("Harvest", spell)
-        core.harvestTo = {x = goods.mx, y = goods.my}
+        core.bringTo.harvest = {x = goods.mx, y = goods.my}
         local again = savedCore(core)
-        check("where the harvest goes is saved", again.harvestTo.x == goods.mx and again:farms("harvest") and not again:farms("grow"))
+        check("where the harvest goes is saved", again.bringTo.harvest.x == goods.mx and again:can("harvest") and not again:can("grow"))
         step(1)
-        check("it isnt a guard", not core.automaton:isGuard() and #core.automaton.farming == 1 and #core.automaton.spells == 0)
+        check("it isnt a guard", not core.automaton:isGuard() and #core.automaton.spells == 0)
         local function ripe()
             local n = 0
             for i, crop in ipairs(crops) do n = n + (crop:isRipe() and 1 or 0) end
@@ -8603,7 +8747,7 @@ function Tests.farmAutomaton()
 end
 
 
-local ORDER = {"registry", "chests", "drops", "sets", "accessories", "offHand", "rods", "events", "echo", "poses", "origins", "toolLook", "graph", "shiftClick", "enemyArmor", "enemyTools", "golem", "storm", "bossLoot", "castle", "phoenix", "marsh", "toad", "perks", "towerGlyphs", "guides", "reactions", "speedups", "players", "anchors", "foes", "credit", "actors", "sides", "networks", "commands", "smoothing", "multiplayerMenu", "network", "spellGhosts", "spellLook", "ownState", "screens", "windups", "chat", "session", "enemyLevels", "dayAndNight", "explored", "rootedFlora", "structuresAway", "structureLooks", "looks", "footsteps", "sounds", "music", "portForward", "server", "saves", "wikiText", "backgroundBlocks", "unicorn", "bossPush", "bossFights", "pathfinder", "boundAutomaton", "guardAutomaton", "automatonOrders", "farming", "trees", "meals", "alchemy", "nightSight", "goals", "death", "farmAutomaton", "automatonJobs", "automatonPatrol", "bagScreen", "blockScreens", "blockCracks", "automatonUpkeep", "manaController", "remoteNode", "liveBlocks", "spellScreens", "closedWindowClicks", "digRule"}
+local ORDER = {"registry", "chests", "drops", "sets", "accessories", "offHand", "rods", "events", "echo", "poses", "origins", "toolLook", "graph", "shiftClick", "enemyArmor", "enemyTools", "golem", "storm", "bossLoot", "castle", "phoenix", "marsh", "toad", "perks", "towerGlyphs", "guides", "reactions", "speedups", "players", "anchors", "foes", "credit", "actors", "sides", "networks", "commands", "smoothing", "multiplayerMenu", "network", "spellGhosts", "spellLook", "ownState", "screens", "windups", "chat", "session", "enemyLevels", "dayAndNight", "explored", "rootedFlora", "structuresAway", "structureLooks", "looks", "footsteps", "sounds", "music", "portForward", "server", "saves", "wikiText", "backgroundBlocks", "unicorn", "bossPush", "bossFights", "pathfinder", "boundAutomaton", "guardAutomaton", "automatonOrders", "farming", "trees", "meals", "alchemy", "nightSight", "goals", "death", "farmAutomaton", "brewingAutomaton", "automatonJobs", "automatonPatrol", "bagScreen", "blockScreens", "blockCracks", "automatonUpkeep", "manaController", "remoteNode", "liveBlocks", "spellScreens", "closedWindowClicks", "digRule"}
 
 
 function Tests.run()

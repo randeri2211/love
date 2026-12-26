@@ -7,12 +7,13 @@ local Popups = require "world_utils.popups"
 local Sound = require "world_utils.sound"
 
 -- Where potions are brewed(see docs/game-design: Alchemy): its screen(ui/cauldronPanel) takes what they are made from, and
--- a player's spell that touches it finishes the brew(tend, spells reach it like crops, see magic/tending). What is in it says
+-- a player's or a brewing automaton's(see jobs/brewing) spell that touches it finishes the brew(tend, spells reach it like crops, see magic/tending). What is in it says
 -- which potion, the runes in the spell say which version and how many bottles(see Potions.version)
 -- One cast brews once, a held laser or many bullets go on once every CAULDRON_REST seconds while there is enough in it
 local Cauldron = Block:new()
 Block.asBackground(Cauldron)
 Cauldron.tendable = true
+Cauldron.workplace = true        -- Automatons make things at it(see Orders.places)
 Cauldron.panel = "ui.cauldronPanel"      -- What interacting opens(see CharacterScreen:blockPanel)
 Cauldron.recipes = {{station = "Forge", tier = 2, category = "Stations",
     inputs = {{item = "CopperBar", count = 6}, {item = "Stone", count = 10}}}}

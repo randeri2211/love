@@ -1,13 +1,13 @@
 local Crafting = require "items.crafting"
 local Items = require "items.items"
 local Processing = require "items.processing"
-local Flora = require "world_utils.flora"
 
 -- What a bound automaton can be told to make(see entities/automatonWork, set in ui/controllerPanel, kept by entities/automatonCore)
 -- An order is {make = key of what to make, from = the chest its ingredients come from, to = the chest it brings it to,
 -- keep = how many there should be}: a chest is its map cell {x, y} or false for any in the area, keep is false for as
 -- long as the ingredients last. Recipes and what stations do over time(see items/processing) are ordered the same way:
--- both become {key, output, count, inputs, station, category, process(only over time)} here
+-- both become {key, job, output, count, inputs, station, category, process(only over time)} here. job is the kind of job
+-- that does it(see registerAutomatonJob), other jobs than crafting add theirs(job.makes): potions(see jobs/brewing)
 -- Saved by key, not by place in the list, so a new recipe or a mod doesnt turn an order into another one
 local Orders = {}
 
@@ -36,6 +36,15 @@ local function fill()
             station = process.station, category = Items.displayName(process.station) .. " work", process = process})
     end
     for i, make in ipairs(list) do
+        make.job = "craft"
+    end
+    for i, job in ipairs(AUTOMATON_JOB_LIST) do
+        for j, make in ipairs(job.makes ~= nil and job.makes() or {}) do
+            make.job = job.kind
+            table.insert(list, make)
+        end
+    end
+    for i, make in ipairs(list) do
         make.key = Crafting.keyOf(make)
         byKey[make.key] = make
     end
@@ -52,6 +61,20 @@ function Orders.find(key)
     -- What an order makes, nil when there is no such recipe anymore
     fill()
     return byKey[key]
+end
+
+
+function Orders.result(make, spells, level)
+    -- What an automaton with those spells({name, spell} each) and level gets out of it: the same thing with another output and
+    -- count when its job says so
+    local job = AUTOMATON_JOB_REGISTRY[make.job]
+    return job.result ~= nil and job.result(make, spells, level) or make
+end
+
+
+function Orders.isOutput(make, item)
+    -- Whether an item is what it makes, whoever made it
+    return item == make.output or (make.isOutput ~= nil and make.isOutput(item))
 end
 
 
@@ -103,19 +126,25 @@ end
 
 
 function Orders.places(core)
-    -- The chests and stations in a core's area, nearest first: {chests = {block...}, stations = {name = {block...}}}, and the
-    -- crops and trees there(crops, a tree is the lowest block of its trunk)
-    local places = {chests = {}, stations = {}, crops = {}}
+    -- The chests and stations(and other blocks things are made at) in a core's area, nearest first: {chests = {block...},
+    -- stations = {name = {block...}}}, and what its jobs look for there by name(job.seeks), in no order
+    local places = {chests = {}, stations = {}}
+    for name in pairs(AUTOMATON_SEEKS) do
+        places[name] = {}
+    end
     for dx = -core.radius, core.radius do
         for dy = -core.radius, core.radius do
             local block = map:peek(core.mx + dx, core.my + dy)
             if block ~= nil and block.chest and block.inventory ~= nil then
                 table.insert(places.chests, block)
-            elseif block ~= nil and (block.isCrop or block.species ~= nil and Flora.isBase(map, block)) then
-                table.insert(places.crops, block)
-            elseif block ~= nil and block.station then
+            elseif block ~= nil and (block.station or block.workplace) then
                 places.stations[block.name] = places.stations[block.name] or {}
                 table.insert(places.stations[block.name], block)
+            end
+            for name, wanted in pairs(block ~= nil and AUTOMATON_SEEKS or {}) do
+                if wanted(block) then
+                    table.insert(places[name], block)
+                end
             end
         end
     end

@@ -13,7 +13,7 @@ local WorldClock = require "world_utils.worldClock"
 local AutomatonTest = {}
 local NIGHT = 0.86          -- The time of day it starts at(see WorldClock.phase)
 
--- # stone bricks, - platform, L lift, B Mana Controller(two tiles each way), t torch, C and O chests, W and F stations, d dirt with w, m and p crops on it, everything else is cleared. The last row is the ground
+-- # stone bricks, - platform, L lift, B Mana Controller(two tiles each way), t torch, C and O chests, W and F stations, K a cauldron, d dirt with w, m and p crops on it, everything else is cleared. The last row is the ground
 AutomatonTest.BASE = {
     "##############################",
     "#............................#",
@@ -22,7 +22,7 @@ AutomatonTest.BASE = {
     "#######---######..######.#####",
     "#........#...................#",
     "#..t.....#...t...........t...#",
-    "#C............O.......W......#",
+    "#C............O.....K.W......#",
     "####..##########---#####.#####",
     "#............................#",
     "#.....t............t........t#",
@@ -32,15 +32,16 @@ AutomatonTest.BASE = {
     "########ddd##ddd###ddd##L#####",
 }
 local LEGEND = {["#"] = "StoneBricks", ["-"] = "Platform", L = "Lift", B = "ManaController", t = "Torch",
-    C = "WoodenChest", O = "WoodenChest", W = "WoodworkingStation", F = "Forge",
+    C = "WoodenChest", O = "WoodenChest", W = "WoodworkingStation", F = "Forge", K = "Cauldron",
     d = "Dirt", w = "WheatCrop", m = "ManarootCrop", p = "PepperCrop"}
 local ITEMS = {{"Platform", 50}, {"Lift", 10}, {"StoneBricks", 100}, {"CopperAutomatonCore", 1}, {"IronAutomatonCore", 1}, {"ArcaniteAutomatonCore", 1}, {"Torch", 20},
     {"IronHelmet", 1}, {"IronChestplate", 1}, {"IronLeggings", 1}, {"IronBoots", 1}, {"ManaBattery", 2}, {"ManaConduit", 10},
     {"WheatSeeds", 10}, {"ManarootSeeds", 10}, {"PepperSeeds", 10}, {"Acorn", 5}, {"PineCone", 5}, {"WillowCutting", 5}, {"CookingPot", 1}, {"Cauldron", 1}, {"RottenFlesh", 15}, {"Wheat", 9}, {"SlimeGel", 15}, {"Cactus", 6}, {"Manaroot", 8}, {"Bread", 2}, {"ManaStew", 2}, {"SpicyStew", 2}}
 local STORED = {{"IronOre", 40}, {"CopperOre", 40}, {"OakWood", 150}, {"Stone", 100}, {"ArcaneDust", 20}}   -- In the first chest
+local BREWS = {{"RottenFlesh", 30}, {"Wheat", 20}}       -- And what the potions it is told to brew take
 local LEVEL = 10            -- The player's, and half of it the automaton's
 local POINTS = {{-6, -2}, {12, 0}, {8, -6}}     -- What its automaton walks between when it has nothing to do, tiles from its spot
-local ORDERS = {{"IronBar", 20}, {"WoodenChest", 3}}      -- What its automaton is told to make, and how many to keep
+local ORDERS = {{"IronBar", 20}, {"WoodenChest", 3}, {"HealingPotion", 6}}      -- What its automaton is told to make, and how many to keep
 local COMERS = {{-14, 3}, {-18, 3}, {44, 3}}        -- Zombies that are on their way at the start: tile from the left wall, level
 local STORED_MANA = 3000    -- In the battery
 local CORE = "IronAutomatonCore"
@@ -148,6 +149,11 @@ function AutomatonTest.start(calm)
             cores[i]:teach(entry.name, entry.spell)
         end
     end
+    for i, chest in ipairs(Orders.places(cores[1]).chests) do
+        for j, item in ipairs(chest.customName == "Materials" and BREWS or {}) do
+            Inventories.add(chest.inventory, item[1], item[2])
+        end
+    end
     for i, each in ipairs(ORDERS) do
         for j, make in ipairs(Orders.all()) do
             if make.output == each[1] then
@@ -158,6 +164,7 @@ function AutomatonTest.start(calm)
             end
         end
     end
+    cores[1]:turn("brew", true)
     for i, point in ipairs(POINTS) do
         local cx, cy = cores[1]:tilePos()
         cores[1]:mark(cx + point[1], cy + point[2])

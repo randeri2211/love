@@ -1322,7 +1322,7 @@ turns out from the spell cast at it, so one recipe gives several potions and the
 
 - **Cauldron**: 6 copper bars and 10 stone at a Forge tier 2. Its screen takes the ingredients and shows what they make, a click on a potion
   puts in what it takes from the bag. A mix that makes nothing just doesnt start, nothing is lost. The liquid shows the potion's color.
-- **The cast**: any player's spell that touches it finishes the brew, the way spells reach crops (`magic/tending`: bullet, area, laser). One
+- **The cast**: any player's spell(or a brewing automaton's, see Orders under Bound automatons) that touches it finishes the brew, the way spells reach crops (`magic/tending`: bullet, area, laser). One
   cast brews once, a held laser goes on once a second. A spell without the runes below gives the plain potion.
 
   | Rune in the spell | The brew |
@@ -1353,8 +1353,8 @@ The first potions, all from things with few other uses. A brew gives 2 bottles:
 | Stone Skin | 6 bones, 10 stone | +8 defense, 15% slower, 20 s |
 | Fury | 3 cinders, 4 peppers | +25% spell damage, 20 s |
 
-Later: elemental versions (Fury with Fire makes your hits burn), flasks (a rune in the cast turns a potion into one that bursts), brewing by
-automatons, rarer potions from boss and marsh materials.
+Later: elemental versions (Fury with Fire makes your hits burn), flasks (a rune in the cast turns a potion into one that bursts),
+rarer potions from boss and marsh materials.
 
 ### Bound automatons (Built: walking, patrols, guarding, farming, crafting orders and the order of its jobs)
 Automatons replaced spell turrets. They use runes their owner knows, wear gear the owner gives them, and
@@ -1396,13 +1396,18 @@ Built so far:
     network near its area's middle(`AutomatonCore:keep`). Without it the core calls the automaton back, with its gear and what it carries,
     until the network holds 10 seconds of upkeep. The free one is the one in the first used slot.
   - It gets `AUTOMATON_MANA_REGEN` mana a second on its own, and more from its owner's mana network when its area's middle is near one.
-- **Jobs** (`core.jobs`, `AUTOMATON_JOBS`): Guard, Harvest, Grow and Craft. The runes in its spells unlock the first three. The controller's screen
+- **Jobs** (`core.jobs`, `jobs/`): Guard, Harvest, Grow, Brew and Craft. The runes in its spell unlock the first three, any spell unlocks Brew,
+  which is off until its owner turns it on(`chosen`), so a guard only brews when told to. The controller's screen
   lists them, its owner moves them up and turns them off. The automaton does the first one there is something to do for, and finishes what it
   is at before it looks again.
   - **Guard** first: it fights at once and goes on with its work after. With other jobs above it, it works past enemies and fights only
     when there is nothing of that to do, or for `AUTOMATON_FIGHT_BACK` seconds after it is hurt. Turned off, enemies leave it alone too.
   - What it carries it puts away first, a field it is harvesting it finishes before that.
   - A Grow spell that harvests as well isnt used while Harvest is off.
+  - **Every job is a piece of its own** (`registerAutomatonJob`, one file each in `jobs/`): when it is unlocked, how it finds something to
+    do, its stages and what the screen says. `entities/automatonWork` only runs them in order and names none, so mods add jobs the same way
+    (see docs/modding.md). `entities/automatonHands` walks to a block, moves items and casts at a block for all of them,
+    `entities/automatonOrders` does what is common to jobs with orders.
 - **Patrol** (`core.points`, `AutomatonCore:mark`, `Automaton:patrol`): what it does with nothing else to do. "Set patrol points" puts the
   controller's screen away and takes clicks in the world: each adds a point on the floor under it, up to `AUTOMATON_POINTS`, a click on a point
   takes it away. They show in the world, numbered, while its core is shown.
@@ -1410,13 +1415,17 @@ Built so far:
     wherever it likes in its area.
   - It leaves them for a job or for any enemy in its area, and then goes on to the point it was on its way to.
   - A point it cant get to is passed, and red in the world and in the controller's screen. They are kept as tiles from the middle of its area.
-- **Crafting orders** (`items/orders`, `entities/automatonWork`): every automaton makes things, no rune needed. Its Crafting page takes
+- **Orders** (`items/orders`, `jobs/crafting`, `jobs/brewing`): every automaton makes things, no rune needed. Its Orders page takes
   as many orders as its core remembers: what to make, from which chest and into which(or any in the area), and how many to keep there(or as
   long as the ingredients last). The first order that can be done goes first, guarding goes before crafting.
   - Every item is a real one: it walks to the chest, takes the ingredients(up to `AUTOMATON_BATCH` times the recipe), makes them at the
     station in `AUTOMATON_CRAFT_TIME` seconds each and brings them away. Chests and stations have to be in its area and on its ways.
   - What a station does over time(smelting) is ordered too: it brings the ore and wood, and comes back for the bars. It never takes
     out what isnt ordered. On a mana network it brings no wood.
+  - **Potions** are ordered there too and done by its Brew job. It fills a cauldron in its area, casts its own spell at it until it is all
+    brewed and brings the bottles away. The spell decides the version like a player's does, as many runes count as its own level(half its
+    owner's) allows, and the page shows which potion that gives. It costs its mana. Somebody else's brew it leaves alone, and its spells
+    do nothing to a cauldron while it is at anything else.
   - What it carries is kept by its core: saved, and put away first when it has no job for it.
   - The screen says how each order goes and why it doesnt. When none can be done there is a ! over the automaton.
 - **Ways through a base** (`world_utils/pathfinder`): A* over the places the body can stand, joined by steps, lift rides and jumps

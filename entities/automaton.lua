@@ -136,23 +136,18 @@ function Automaton:learn(level, equipment, spells, guard)
     -- Takes on what its core holds: its level, gear and spells({name, spell} each), and whether it guards
     Levels.setLevel(self, level, AUTOMATON_BUILD)
     self.equipment = equipment
-    self.spells, self.farming = {}, {}
+    self.spells = {}
     for i, entry in ipairs(spells) do
-        -- Its farm work, in the order it was taught(see entities/automatonWork)
-        local params, fights = entry.spell:getParams(), Automaton.fights(entry.spell)
-        local farms = false
-        for j, kind in ipairs({"harvest", "grow"}) do
-            if params[kind] > 0 then
-                farms = true
-                table.insert(self.farming, {kind = kind, spell = entry.spell})
-            end
+        local works = false     -- For another job than fighting(see registerAutomatonJob)
+        for j, job in ipairs(AUTOMATON_JOB_LIST) do
+            works = works or (job.uses ~= nil and job.uses(entry.spell))
         end
-        if fights or not farms then
+        if Automaton.fights(entry.spell) or not works then
             table.insert(self.spells, entry.spell)      -- What it casts at enemies
         end
     end
     self.casting = nil
-    if self.job ~= nil and self.job.stage == "tend" then
+    if self.job ~= nil and self.job.spell ~= nil then
         AutomatonWork.stop(self)
     end
     self:letGo()
@@ -855,7 +850,7 @@ function Automaton:update(dt)
     if beaming then
         self.castRest = self.castRest or 0
     elseif self.casting ~= nil and self.casting.at ~= nil then
-        EnemyCasting.update(self, dt)       -- At a crop
+        EnemyCasting.update(self, dt)       -- At a crop or a cauldron
     elseif self.move == nil and (duty or self.casting ~= nil) and not fleeing and (self.grounded or self.casting ~= nil) then
         EnemyCasting.update(self, dt)
     elseif self.guard then

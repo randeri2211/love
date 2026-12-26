@@ -955,7 +955,6 @@ AUTOMATON_CAST_REST = 0.25      -- Seconds a guard waits between casts(enemies w
 AUTOMATON_BEAM_PUSH = 0.2       -- Least knockback of a guard's held laser, it stands still and has to keep them off
 AUTOMATON_TEND_REACH = 6        -- Furthest it casts Grow and Harvest from, in tiles
 AUTOMATON_TEND_TRIES = 3        -- Casts at one crop that do nothing before it leaves it alone for a while
-AUTOMATON_JOBS = {"guard", "harvest", "grow", "craft"}  -- The order a new core has them in(see entities/automatonCore)
 AUTOMATON_FIGHT_BACK = 4        -- Seconds after a hit it fights whatever its first job is
 AUTOMATON_BATCH = 10            -- Most times it makes something before it brings it away
 AUTOMATON_CRAFT_TIME = 1.5      -- Seconds it takes to make something once
