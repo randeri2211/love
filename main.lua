@@ -407,6 +407,8 @@ function love.draw()
             if uihandler.showMap and uihandler.minimap ~= nil and uihandler.minimap.showAnchors then
                 Simulation.drawOutlines()   -- The chunks the anchors keep running, while the minimap shows them
             end
+            map.enemies:drawOverheads()
+            map.automatons:drawOverheads()
             spells:draw()
             map.enemies:drawCasting()
             map.automatons:drawCasting()

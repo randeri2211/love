@@ -65,6 +65,17 @@ function Automatons:draw()
         if x > -CAMERA_RENDER_OFFSET and x < SCREEN_X + CAMERA_RENDER_OFFSET and y > -CAMERA_RENDER_OFFSET
             and y < SCREEN_Y + CAMERA_RENDER_OFFSET then
             automaton:draw()
+        end
+    end
+end
+
+
+function Automatons:drawOverheads()
+    -- The bars and level of guards, after the light like the enemies'(see Enemies:drawOverheads)
+    for i, automaton in ipairs(self.list) do
+        local x, y = game_cam:cameraCoords(automaton.body:getWorldCenter())
+        if x > -CAMERA_RENDER_OFFSET and x < SCREEN_X + CAMERA_RENDER_OFFSET and y > -CAMERA_RENDER_OFFSET
+            and y < SCREEN_Y + CAMERA_RENDER_OFFSET then
             if automaton:isGuard() and not automaton.dying then
                 automaton.hud = automaton.hud or Hud:new(automaton)
                 local hx, hy = automaton.body:getWorldCenter()

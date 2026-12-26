@@ -4,6 +4,7 @@ local Levels = require "components.stats.levels"
 local Meals = require "items.meals"
 local Potions = require "items.potions"
 local DeathRules = require "world_utils.deathRules"
+local Lighting = require "world_utils.lighting"
 local Theme = require "ui.theme"
 
 local Hud = {}
@@ -18,7 +19,9 @@ local HOTBAR_CELL = 44
 local OVERHEAD_W = TILE_SIZE * 1.4  -- Hp bar over enemies
 local OVERHEAD_H = 5
 local OVERHEAD_GAP = 6              -- Pixels above the head
-local LEVEL_SCALE = 0.75            -- Of the level over an enemy, against the normal font
+local OVERHEAD_LIGHT = {0.08, 0.3}  -- Light on an enemy where its bars and level start to show, and where they show fully
+
+local LEVEL_EDGE = {{-2, 0}, {2, 0}, {0, -2}, {0, 2}}     -- Where its dark edge is printed
 
 -- Colors
 local BG_COLOR = Theme.COLORS.barBack
@@ -116,7 +119,13 @@ end
 function Hud:drawOverhead(x, top)
     -- Small bars centered above an entity in world space(inside the camera): hp once it is hurt,
     -- and under it mana for enemies that cast(see magic/enemyCasting)
+    -- Drawn after the light so they can be read in a cave, but nothing shows over one that stands in the dark
     local entity = self.entity
+    local r, g, b = Lighting.at(entity.body:getWorldCenter())
+    local shown = clamp((math.max(r, g, b) - OVERHEAD_LIGHT[1]) / (OVERHEAD_LIGHT[2] - OVERHEAD_LIGHT[1]), 0, 1)
+    if shown == 0 then
+        return
+    end
     local hpBar = entity.hpBar
     local y = top - OVERHEAD_GAP - OVERHEAD_H
     love.graphics.push("all")
@@ -129,16 +138,19 @@ function Hud:drawOverhead(x, top)
         self:drawBar("hp", x - OVERHEAD_W / 2, y, nil, hpBar.currentHP, hpBar.maxHP, HP_COLOR, nil, OVERHEAD_W, OVERHEAD_H)
         y = y - OVERHEAD_H
     end
-    -- Its level above the bars, with a shadow so it shows on a bright sky
+    -- Its level above the bars, with a dark edge so it shows on a bright sky and on leaves
+    -- At the font's own size and on whole pixels, any other smears it
     if entity.level ~= nil then
         local text = "Lv " .. entity.level
         local font = love.graphics.getFont()
-        local tx = math.floor(x - font:getWidth(text) * LEVEL_SCALE / 2)
-        local ty = math.floor(y - font:getHeight() * LEVEL_SCALE - 2)
-        love.graphics.setColor(0, 0, 0, 0.7)
-        love.graphics.print(text, tx + 1, ty + 1, 0, LEVEL_SCALE, LEVEL_SCALE)
-        love.graphics.setColor(TEXT_COLOR)
-        love.graphics.print(text, tx, ty, 0, LEVEL_SCALE, LEVEL_SCALE)
+        local tx = math.floor(x - font:getWidth(text) / 2)
+        local ty = math.floor(y - font:getHeight() - 2)
+        love.graphics.setColor(0, 0, 0, 0.75 * shown)
+        for i, side in ipairs(LEVEL_EDGE) do
+            love.graphics.print(text, tx + side[1], ty + side[2])
+        end
+        love.graphics.setColor(TEXT_COLOR[1], TEXT_COLOR[2], TEXT_COLOR[3], shown)
+        love.graphics.print(text, tx, ty)
     end
     love.graphics.pop()
 end

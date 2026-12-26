@@ -29,6 +29,16 @@ function Enemies:draw()
         local x, y = game_cam:cameraCoords(x, y)
         if x > - CAMERA_RENDER_OFFSET and x < SCREEN_X + CAMERA_RENDER_OFFSET and y > - CAMERA_RENDER_OFFSET and y < SCREEN_Y + CAMERA_RENDER_OFFSET then
             enemy:draw()
+        end
+    end
+end
+
+
+function Enemies:drawOverheads()
+    -- Bars and levels over them, after the time of day light so a cave doesnt dim them(see main)
+    for i, enemy in pairs(self.enemies) do
+        local x, y = game_cam:cameraCoords(enemy.body:getWorldCenter())
+        if x > - CAMERA_RENDER_OFFSET and x < SCREEN_X + CAMERA_RENDER_OFFSET and y > - CAMERA_RENDER_OFFSET and y < SCREEN_Y + CAMERA_RENDER_OFFSET then
             -- The same hp bar as the player hud, small over the head(the hud keeps the trail per enemy)
             -- Dead enemies drop their bar, a boss has its own across the top of the screen(see Hud:drawBoss)
             if not enemy.dying and not enemy.boss then

@@ -215,6 +215,13 @@ function Slime:isAwake()
 end
 
 
+function Slime:light(add)
+    -- A faint glow in its color, so it shows in the dark before it hops at somebody(see world_utils/lighting)
+    local x, y = self.body:getWorldCenter()
+    add(x, y, self.color, SLIME_GLOW)
+end
+
+
 function Slime:load(data)
     self.hpBar = data.hpBar or self.hpBar
     self.color = data.color or self.color

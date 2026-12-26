@@ -8522,6 +8522,48 @@ function Tests.automatonPatrol()
 end
 
 
+function Tests.overheads()
+    section = "overheads"
+    -- Levels over enemies(see Hud:drawOverhead) by the light they stand in, and the glow of slimes(see Slime:light)
+    local Lighting = require "world_utils.lighting"
+    local Hud = require "ui.hud"
+    local world, state = currentWorld, game_state
+    initVars()
+    local slime = ENTITY_REGISTRY.Slime:new(0, 0)
+    local hud = Hud:new(slime)
+    local light, printed, scaled = 0, 0, false
+    local realAt, realPrint = Lighting.at, love.graphics.print
+    local function drawn(level)
+        light, printed = level, 0
+        hud:drawOverhead(0, 0)
+        return printed
+    end
+    Lighting.at = function() return 0, light, 0 end
+    love.graphics.print = function(text, x, y, r, sx)
+        if text == "Lv " .. slime.level then
+            printed = select(4, love.graphics.getColor())
+            scaled = scaled or sx ~= nil or x % 1 ~= 0 or y % 1 ~= 0
+        end
+    end
+    local ok, problem = pcall(function()
+        check("no level over one in the dark", drawn(0.05) == 0)
+        check("it comes with the light", drawn(0.2) > 0 and drawn(0.2) < 1)
+        check("and is whole in a lit cave", drawn(0.35) == 1)
+        check("on whole pixels at the font's size", not scaled)
+    end)
+    Lighting.at, love.graphics.print = realAt, realPrint
+    check("it draws", ok, problem)
+    for name in pairs({SmallSlime = 1, Slime = 1, BigSlime = 1}) do
+        local each = ENTITY_REGISTRY[name]:new(64, 32)
+        local x, y, color, strength
+        each:light(function(...) x, y, color, strength = ... end)
+        check(name .. " glows faintly in its color", color == each.color and strength == SLIME_GLOW and strength < 0.5 and x ~= nil and y ~= nil)
+    end
+    currentWorld, game_state = world, state
+    initVars()
+end
+
+
 function Tests.brewingAutomaton()
     section = "brewing automaton"
     -- An automaton that brews potions(see jobs/brewing) in the drawn base, and a job of a mod(see registerAutomatonJob)
@@ -8747,7 +8789,7 @@ function Tests.farmAutomaton()
 end
 
 
-local ORDER = {"registry", "chests", "drops", "sets", "accessories", "offHand", "rods", "events", "echo", "poses", "origins", "toolLook", "graph", "shiftClick", "enemyArmor", "enemyTools", "golem", "storm", "bossLoot", "castle", "phoenix", "marsh", "toad", "perks", "towerGlyphs", "guides", "reactions", "speedups", "players", "anchors", "foes", "credit", "actors", "sides", "networks", "commands", "smoothing", "multiplayerMenu", "network", "spellGhosts", "spellLook", "ownState", "screens", "windups", "chat", "session", "enemyLevels", "dayAndNight", "explored", "rootedFlora", "structuresAway", "structureLooks", "looks", "footsteps", "sounds", "music", "portForward", "server", "saves", "wikiText", "backgroundBlocks", "unicorn", "bossPush", "bossFights", "pathfinder", "boundAutomaton", "guardAutomaton", "automatonOrders", "farming", "trees", "meals", "alchemy", "nightSight", "goals", "death", "farmAutomaton", "brewingAutomaton", "automatonJobs", "automatonPatrol", "bagScreen", "blockScreens", "blockCracks", "automatonUpkeep", "manaController", "remoteNode", "liveBlocks", "spellScreens", "closedWindowClicks", "digRule"}
+local ORDER = {"registry", "chests", "drops", "sets", "accessories", "offHand", "rods", "events", "echo", "poses", "origins", "toolLook", "graph", "shiftClick", "enemyArmor", "enemyTools", "golem", "storm", "bossLoot", "castle", "phoenix", "marsh", "toad", "perks", "towerGlyphs", "guides", "reactions", "speedups", "players", "anchors", "foes", "credit", "actors", "sides", "networks", "commands", "smoothing", "multiplayerMenu", "network", "spellGhosts", "spellLook", "ownState", "screens", "windups", "chat", "session", "enemyLevels", "dayAndNight", "explored", "rootedFlora", "structuresAway", "structureLooks", "looks", "footsteps", "sounds", "music", "portForward", "server", "saves", "wikiText", "backgroundBlocks", "unicorn", "bossPush", "bossFights", "pathfinder", "boundAutomaton", "guardAutomaton", "automatonOrders", "farming", "trees", "meals", "alchemy", "nightSight", "goals", "death", "farmAutomaton", "brewingAutomaton", "overheads", "automatonJobs", "automatonPatrol", "bagScreen", "blockScreens", "blockCracks", "automatonUpkeep", "manaController", "remoteNode", "liveBlocks", "spellScreens", "closedWindowClicks", "digRule"}
 
 
 function Tests.run()

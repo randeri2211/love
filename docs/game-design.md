@@ -569,9 +569,11 @@ structures placed by world generation.
 - **Done (phase 2)**, in the open world:
   - **Slimes** (`entities/slime`): big, medium and small, all three spawn; a big one splits into two medium, a medium into
     two small (the halves keep its level). They sit, squash and hop at the player. Surface by day,
-    colored by the biome (green, sand in the desert, pale in the snow).
+    colored by the biome (green, sand in the desert, pale in the snow). They glow faintly (`SLIME_GLOW`), so they show in the dark.
   - **Beetles** (`entities/beetle`): the easy creature of the day. They wander, run at a player they notice, and a hit
     throws them on their back for 1.2s, where they hurt nobody. 22 health, 5 damage, half drop a Plant Fiber.
+  - **Bars and levels over enemies** are drawn after the light, so they can be read in a cave. Over one in the dark there is nothing,
+    it isnt given away (`Hud:drawOverhead`).
   - **Sight:** every regular enemy goes after a player on the same screen as it (`ENEMY_SIGHT`, `Enemy:notices`). Archers,
     bats and castle knights also need a clear line to them.
   - **Day and night on the surface:** slimes and beetles by day (no beetles in the marsh, its bog hides them), up to 6

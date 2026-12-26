@@ -892,6 +892,7 @@ FIREFLY_LIGHT = {0.45, 0.5, 0.15}
 NEST_CHANCE = 0.3               -- How many pines have a bird's nest
 SLIME_LIGHT = {0.12, 0.3, 0.1}      -- Slime on the floor and ceiling of a pit, faint
 SLIME_SHROOM_LIGHT = {0.35, 0.7, 0.3}
+SLIME_GLOW = 0.4                 -- Strength of a slime's own glow in its color, enough to see it in the dark but not the cave
 TOWER_WINDOW_LIGHT = {0.45, 0.52, 0.65}
 TOWER_CRYSTAL_LIGHT = {0.6, 0.4, 0.9}
 LAIR_MOON_LIGHT = {0.85, 0.75, 1}
