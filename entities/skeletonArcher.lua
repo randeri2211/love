@@ -9,6 +9,7 @@ local Levels = require "components.stats.levels"
 -- (see world_utils/projectiles), too close they back off, too far they walk in
 local SkeletonArcher = Zombie:new()
 SkeletonArcher.voice = "bone"
+SkeletonArcher.footstep = {length = 1.4, volume = 0.7, pitch = 1.2}
 registerEntity("SkeletonArcher", SkeletonArcher)
 SkeletonArcher.entityName = "SkeletonArcher"
 SkeletonArcher.skin = "skeleton"

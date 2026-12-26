@@ -3,6 +3,7 @@ local HPBar = require "components.hpBar"
 
 local SnowBlock = Block:new()
 SnowBlock.sound = "Dirt"
+SnowBlock.step = "Snow"
 registerBlock("Snow", SnowBlock)
 
 function SnowBlock:new(x, y, width, height)

@@ -17,6 +17,7 @@ registerEntity("ApprenticeMage", ApprenticeMage)
 ApprenticeMage.entityName = "ApprenticeMage"
 ApprenticeMage.skin = "apprentice_mage"
 ApprenticeMage.hp = MAGE_HP
+ApprenticeMage.footstep = {length = 1.25, volume = 0.7}
 -- Arcane dust for Arcane Ink, now and then a blank scroll it was writing on
 ApprenticeMage.loot = {{item = "ArcaneDust", min = 1, max = 2, chance = 0.7}, {item = "BlankScroll", chance = 0.2}}
 ApprenticeMage.xpReward = MAGE_XP

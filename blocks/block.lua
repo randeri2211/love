@@ -8,6 +8,7 @@ Block.abstract = true   -- The base of every block, not a block of its own(read 
 Block.solid = true      -- Trees and plants are not(see blocks/floraBlock), the map treats them as air for hitboxes and rays
 Block.heals = true      -- Damage goes away when nothing hits it for a while(see Map:healBlocks)
 Block.sound = "Stone"   -- What it sounds like when dug and broken: break<sound>(see world_utils/sound)
+Block.step = nil        -- What walking on it sounds like when that isnt its sound: step<step>(see world_utils/footsteps)
 
 local TOO_HARD_COLOR = {1, 0.62, 0.45}
 

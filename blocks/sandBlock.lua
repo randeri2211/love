@@ -3,6 +3,7 @@ local HPBar = require "components.hpBar"
 
 local SandBlock = Block:new()
 SandBlock.sound = "Dirt"
+SandBlock.step = "Sand"
 registerBlock("Sand", SandBlock)
 
 function SandBlock:new(x, y, width, height)

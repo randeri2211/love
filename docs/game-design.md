@@ -1246,7 +1246,10 @@ Development: key N or the Stream Deck's `weather` command changes it. The host's
   circle, and what the picked circle does with the ink of every rune. The **grimoire** (B) groups the runes in forms, modifiers,
   elements and triggers beside the page of the picked one. The pause menu, controls, multiplayer form and new world window
   are drawn the same way, with the settings of the first two in `ui/settingsRows`
-- Not there yet: footsteps for players and creatures.
+- **Footsteps** (`world_utils/footsteps.lua`): a step for every so far someone walks, by what is under the feet: grass, dirt, sand,
+  snow, mud(bog too), wood or stone(a block's `step`, else its `sound`), three of each and never one twice in a row. A fall of
+  over a tile lands harder. Players, automatons, zombies, skeletons, mages, beetles and knights(heavier) have them(`footstep`
+  on the class), slimes hop and bats fly. Every computer plays them from where it shows everyone, nothing is sent.
 
 ### The wiki (first version done)
 A local wiki in `tools/wiki`: open `index.html` by double-clicking it, no server or internet needed. Items, creatures, runes,

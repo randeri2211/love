@@ -33,6 +33,7 @@ registerEntity("Automaton", Automaton)
 Automaton.automaton = true
 Automaton.mireProof = true
 Automaton.voice = "player"
+Automaton.footstep = {length = 1.4, volume = 0.7, pitch = 1.1}
 Automaton.alliedWithPlayer = true      -- Its spells pass through players and automatons(see Players.spares)
 Automaton.WALK_CYCLE = AUTOMATON_WALK_CYCLE
 Automaton.holdsLasers = true           -- Its Laser stays on its enemy(see beaming)

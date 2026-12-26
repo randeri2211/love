@@ -83,6 +83,9 @@ in the game's `assets/sounds`. A file with a game sound's name replaces it. One 
 
 - `sound = "Glass"` on a block plays `breakGlass` when it is dug and broken. `voice = "crab"` on an entity plays
   `crabHurt` and `crabDie`. A spell form plays `cast<Rune>`, an element's impact `hit<Element>`.
+- Steps are `step<Ground>1`, `step<Ground>2`...: `step = "Glass"` on a block plays `stepGlass1` and so on, as many as there
+  are. Without it the block's `sound` is used, then stone. `footstep = {length = 1.4, volume = 1, pitch = 1}` on an entity
+  gives it steps, `length` is the tiles between them.
 - `require("world_utils.sound").at(name, x, y)` plays one in the world for every player near it.
 
 ## When something goes wrong

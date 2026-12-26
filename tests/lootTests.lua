@@ -5000,6 +5000,87 @@ function Tests.music()
 end
 
 
+function Tests.footsteps()
+    section = "footsteps"
+    -- Steps by how far a creature walks and what it walks on(see world_utils/footsteps)
+    local Sound = require "world_utils.sound"
+    local Players = require "entities.players"
+    local Footsteps = require "world_utils.footsteps"
+    initVars()
+    local player = Players.localPlayer
+    local near, heard = Sound.near, {}
+    Sound.near = function(name, _, _, options) table.insert(heard, {name = name, volume = options.volume}) end
+    local mx, my = player:mapCenter()
+    mx, my = math.floor(mx), math.floor(my)
+    local function floor(name)
+        -- A room with a floor of one block
+        for x = mx - 8, mx + 8 do
+            for y = my - 5, my + 2 do
+                map:set(x, y, nil)
+            end
+            local tx, ty = map:mapToTile(x, my + 1)
+            map:set(x, my + 1, BLOCK_REGISTRY[name]:new(tx * TILE_SIZE, ty * TILE_SIZE, TILE_SIZE, TILE_SIZE))
+        end
+    end
+    local function stand(who, tiles, up)
+        -- On the floor so many tiles from the middle
+        local tx, ty = map:mapToTile(mx, my + 1)
+        who.body:setPosition((tx + 0.5 + tiles) * TILE_SIZE, (ty - (up or 0)) * TILE_SIZE - who.height / 2)
+    end
+    local function walk(who, from, to, name)
+        -- The names heard over a walk
+        if name ~= nil then floor(name) end
+        heard = {}
+        stand(who, from)
+        for i = 1, 20 do Footsteps.follow(who, 1 / 60) end
+        for i = 1, 100 do
+            stand(who, from + (to - from) * i / 100)
+            Footsteps.follow(who, 1 / 60)
+        end
+        return #heard, heard[1] and heard[1].name or "nothing"
+    end
+    local count, name = walk(player, -3, 3, "Grass")
+    check("a step for every so far", count == 4, count)      -- A short one, then three
+    for block, ground in pairs({Grass = "Grass", Dirt = "Dirt", Sand = "Sand", Snow = "Snow", Mud = "Mud", Stone = "Stone", Planks = "Wood", Platform = "Wood", LairIce = "Stone"}) do
+        count, name = walk(player, -3, 3, block)
+        check(block .. " sounds like " .. ground, name:match("^step(%a+)%d$") == ground, name)
+        check("each step has a file", Sound.path(name) ~= nil, name)
+    end
+    local twice = false
+    for i = 2, #heard do twice = twice or heard[i].name == heard[i - 1].name end
+    check("never the same one twice in a row", not twice)
+    walk(player, 0, 0)
+    check("standing still is silent", #heard == 0, #heard)
+    for i = 1, 200 do stand(player, (i % 2) * 0.1) Footsteps.follow(player, 1 / 60) end
+    check("trembling in place is silent", #heard == 0, #heard)
+    -- In the air, and coming down
+    for i = 0, 60 do stand(player, i / 20, 3) Footsteps.follow(player, 1 / 60) end
+    check("no steps in the air", #heard == 0, #heard)
+    for i = 9, 0, -1 do stand(player, 3, i / 3) Footsteps.follow(player, 1 / 60) end
+    check("a landing is heard, louder than a step", #heard == 1 and heard[1].volume > 0.4, #heard)
+    stand(player, 3, 0.5) Footsteps.follow(player, 1 / 60) stand(player, 3) Footsteps.follow(player, 1 / 60)
+    check("a small drop isnt", #heard == 1, #heard)
+    stand(player, -4) Footsteps.follow(player, 1 / 60)
+    check("being put somewhere else is no step", #heard == 1, #heard)
+    -- Who has them
+    local tx, ty = player.body:getWorldCenter()
+    local function voice(class)
+        local who = ENTITY_REGISTRY[class]:new(tx, ty)
+        local steps = walk(who, -3, 3)
+        local volume = heard[1] and heard[1].volume or 0
+        who:destroy()
+        return steps, volume
+    end
+    stand(player, 0)
+    local zombie, soft = voice("Zombie")
+    local knight, loud = voice("ShieldKnight")
+    check("zombies and knights step, a knight harder", zombie > 0 and knight > 0 and loud > soft, zombie .. " " .. knight)
+    check("beetles patter", (voice("Beetle")) > zombie)
+    check("bats and slimes dont", (voice("Bat")) == 0 and (voice("Slime")) == 0)
+    Sound.near = near
+end
+
+
 function Tests.sounds()
     section = "sounds"
     -- What is heard, by whom and how loud(see world_utils/sound). Nothing is played in a test
@@ -8522,7 +8603,7 @@ function Tests.farmAutomaton()
 end
 
 
-local ORDER = {"registry", "chests", "drops", "sets", "accessories", "offHand", "rods", "events", "echo", "poses", "origins", "toolLook", "graph", "shiftClick", "enemyArmor", "enemyTools", "golem", "storm", "bossLoot", "castle", "phoenix", "marsh", "toad", "perks", "towerGlyphs", "guides", "reactions", "speedups", "players", "anchors", "foes", "credit", "actors", "sides", "networks", "commands", "smoothing", "multiplayerMenu", "network", "spellGhosts", "spellLook", "ownState", "screens", "windups", "chat", "session", "enemyLevels", "dayAndNight", "explored", "rootedFlora", "structuresAway", "structureLooks", "looks", "sounds", "music", "portForward", "server", "saves", "wikiText", "backgroundBlocks", "unicorn", "bossPush", "bossFights", "pathfinder", "boundAutomaton", "guardAutomaton", "automatonOrders", "farming", "trees", "meals", "alchemy", "nightSight", "goals", "death", "farmAutomaton", "automatonJobs", "automatonPatrol", "bagScreen", "blockScreens", "blockCracks", "automatonUpkeep", "manaController", "remoteNode", "liveBlocks", "spellScreens", "closedWindowClicks", "digRule"}
+local ORDER = {"registry", "chests", "drops", "sets", "accessories", "offHand", "rods", "events", "echo", "poses", "origins", "toolLook", "graph", "shiftClick", "enemyArmor", "enemyTools", "golem", "storm", "bossLoot", "castle", "phoenix", "marsh", "toad", "perks", "towerGlyphs", "guides", "reactions", "speedups", "players", "anchors", "foes", "credit", "actors", "sides", "networks", "commands", "smoothing", "multiplayerMenu", "network", "spellGhosts", "spellLook", "ownState", "screens", "windups", "chat", "session", "enemyLevels", "dayAndNight", "explored", "rootedFlora", "structuresAway", "structureLooks", "looks", "footsteps", "sounds", "music", "portForward", "server", "saves", "wikiText", "backgroundBlocks", "unicorn", "bossPush", "bossFights", "pathfinder", "boundAutomaton", "guardAutomaton", "automatonOrders", "farming", "trees", "meals", "alchemy", "nightSight", "goals", "death", "farmAutomaton", "automatonJobs", "automatonPatrol", "bagScreen", "blockScreens", "blockCracks", "automatonUpkeep", "manaController", "remoteNode", "liveBlocks", "spellScreens", "closedWindowClicks", "digRule"}
 
 
 function Tests.run()

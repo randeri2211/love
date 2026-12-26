@@ -11,6 +11,7 @@ for i, mud in ipairs(MUDS) do
     local class = Block:new()
     class.drop = mud.drop
     class.sound = "Dirt"
+    class.step = "Mud"
     class.soil = true
 
     function class:new(x, y, width, height)

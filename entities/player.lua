@@ -18,6 +18,7 @@ local Sound = require "world_utils.sound"
 
 local Player = Entity:new()
 Player.voice = "player"
+Player.footstep = {length = 1.55}       -- Tiles between steps(half a walk cycle at the plain speed), how loud and high(see world_utils/footsteps)
 AS = 25
 AD = 1
 

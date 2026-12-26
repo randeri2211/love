@@ -63,6 +63,23 @@ def plates(sec, count):
 def hoof(size):
     # A hoof on soft ground: a dull thud and the dirt it throws, no knock in it. A bigger one is lower(size under 1)
     return mix((0, sweep(0.13, 170 * size, 75 * size) * decay(0.13, 30, 0.004) * 0.45), (0, band(noise(0.12), 170 * size, 900 * size) * decay(0.12, 36, 0.004) * 2.4), (0.015, band(noise(0.12), 500, 2200) * decay(0.12, 32, 0.012) * 1))
+def step(low_, high, sec, body=0.3, grit=0, dirt=(900, 4000), toe=0.05):
+    # A foot put down: the heel, the toe right after it and what crunches under them(grit little knocks). Only noise and a
+    # touch of weight(body), a tone in it would knock. Every one is a little different
+    a, b, c = rng.uniform(0.88, 1.12, 3)
+    heel = band(noise(sec), low_ * a, high * a) * decay(sec, 4.5 / sec, 0.016)
+    front = band(noise(sec), low_ * 1.2 * b, high * 1.15 * b) * decay(sec, 5.5 / sec, 0.018) * 0.55
+    parts = [(0, heel * 2), (toe * c, front * 2), (0, low(noise(0.09), 150) * decay(0.09, 40, 0.012) * body * 6)]
+    if grit: parts.append((0.004, crumbs(sec * 0.7, grit, dirt[0], dirt[1], 110) * 0.8))
+    return mix(*parts)
+def heel(low_, high, k, weight):
+    # A high heel on a hard floor: the heel's tick, then the sole, softer. Many tones at once(low_ to high) that die at once(k),
+    # a few clear ones ring like a hollow box
+    def tick(f0, f1, sec=0.05):
+        ring = sum(np.sin(2 * np.pi * f * t(sec) + rng.uniform(0, 6.28)) * decay(sec, k * (f / f0) ** 0.5, 0.001) for f in np.geomspace(f0, f1, 14) * rng.uniform(0.93, 1.07, 14))
+        return ring / 5 + band(noise(sec), f0, f1) * decay(sec, k * 1.4, 0.001) * 1.6
+    a = rng.uniform(0.95, 1.05)
+    return mix((0, tick(low_ * a, high * a)), (0, low(noise(0.06), 220) * decay(0.06, 80, 0.003) * weight), (rng.uniform(0.06, 0.075), tick(low_ * 0.8 * a, high * 0.6 * a) * 0.3), (0.06, band(noise(0.07), 400, 1500) * decay(0.07, 60, 0.008) * 0.35))
 def flutter(sec, rate0, rate1):
     # Lips flapping, slower and slower and never quite even: the opening between them, 0 to 1
     rate = np.linspace(rate0, rate1, int(RATE * sec)) * (0.8 + 0.4 * rough(sec, 6, 1)); return np.maximum(0, np.sin(2 * np.pi * np.cumsum(rate) / RATE)) ** 0.7
@@ -77,6 +94,17 @@ def whinny(sec):
     ph = np.cumsum(f0) / RATE; src = sum(np.sin(2 * np.pi * h * ph) / h ** 0.8 for h in range(1, 13)) + noise(sec) * 0.9
     voice = band(src, 700, 1300) + band(src, 1500, 2300) * 0.8 + band(src, 2800, 3800) * 0.45 + low(src, 600) * 0.3
     return voice * (0.55 + 0.45 * np.clip(shake + 0.4, 0, 1)) * np.minimum(1, t(sec) / 0.04) * np.clip((1 - p) / 0.35, 0, 1)
+# What is walked on(see world_utils/footsteps), three of each so a walk isnt one sound over and over. Heard all the time, so
+# they stay soft: little above 2000 Hz and no hard start(but for the heels on stone)
+STEPS = {
+    "Grass": lambda: mix((0, step(220, 1100, 0.14, 0.3)), (0.01, band(noise(0.15), 900, 2300) * swell(0.15, 0.35) * 0.45)),
+    "Dirt": lambda: step(150, 850, 0.13, 0.45, 4, (350, 1100)),
+    "Sand": lambda: mix((0, step(280, 1200, 0.18, 0.2)), (0, band(noise(0.21), 800, 2600) * swell(0.21, 0.35) * 0.6)),
+    "Snow": lambda: mix((0, step(200, 950, 0.17, 0.3)), (0.01, crumbs(0.13, 26, 450, 1700, 90) * 0.8)),
+    "Mud": lambda: mix((0, step(130, 800, 0.15, 0.5)), (0.05, band(noise(0.13), 350, 1500) * rough(0.13, 55, 0.95) * swell(0.13, 0.5) * 1.6)),
+    "Wood": lambda: mix((0, step(160, 900, 0.1, 0.7)), (0, band(noise(0.09), 210, 420) * decay(0.09, 42, 0.004) * 2)),
+    "Stone": lambda: heel(420, 2300, 130, 3.5),
+}
 def shaped(x, env): return x[:len(env)] * env[:len(x)]
 
 SOUNDS = {
@@ -171,6 +199,7 @@ SOUNDS = {
     # Weather, goes round
     "rain": lambda: looped(band(noise(3.4), 900, 7500) * 0.8 + mix((0, np.zeros(int(RATE * 3.4))), (0, crumbs(3, 260, 1800, 7000, 150)))[:int(RATE * 3.4)] * 0.9),
 }
+SOUNDS.update({f"step{ground}{i}": lambda make=make, top=4000 if ground == "Stone" else 2000: low(make(), top) for ground, make in STEPS.items() for i in (1, 2, 3)})
 
 os.makedirs(OUT, exist_ok=True)
 asked = sys.argv[1:]
@@ -181,6 +210,7 @@ for name, make in SOUNDS.items():
     x = make(); x = x - x.mean()
     x = np.tanh(x / np.abs(x).max() * 1.3)
     x = x / np.abs(x).max() * 0.85
+    if name.startswith("step"): x *= min(1, 0.14 / np.sqrt((x ** 2).mean()))      # All as loud, or a walk limps
     if name not in ("rain", "laser"):
         n = min(len(x) // 4, 300); x[-n:] *= np.linspace(1, 0, n)      # No click at the end
     with wave.open(path, "wb") as f:

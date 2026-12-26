@@ -27,6 +27,7 @@ Zombie.spawns = {
 }
 Zombie.skin = ZOMBIE_SKIN
 Zombie.hp = ZOMBIE_HP
+Zombie.footstep = {length = 1.25, volume = 0.9, pitch = 0.85}       -- As far as a step of its shuffle goes
 Zombie.xpReward = ZOMBIE_XP     -- Times its level, to the player when it dies
 -- Where its level's stat points go: mostly tougher, then a harder touch, a little faster
 Zombie.build = {constitution = 5, strength = 3, swiftness = 2}

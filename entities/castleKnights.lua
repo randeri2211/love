@@ -18,6 +18,7 @@ local ARM_BONES = {"right_hand", "left_hand", "right_forearm", "left_forearm"}
 
 local Knight = Zombie:new()
 Knight.xpReward = KNIGHT_XP
+Knight.footstep = {length = 1, volume = 1.3, pitch = 0.75}
 Knight.loot = {{item = "RottenFlesh", chance = 0.5}, {item = "IronBar", chance = 0.25}}
 Knight.climb = 1            -- Too heavy for more in all that iron
 Knight.spawns = nil         -- Only where a structure puts them

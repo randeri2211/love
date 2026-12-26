@@ -17,6 +17,7 @@ Beetle.spawns = {
     {biome = "Snow", where = "surface", weight = 6, group = {1, 2}, time = "day"},
 }
 Beetle.xpReward = BEETLE_XP
+Beetle.footstep = {length = 0.5, volume = 0.35, pitch = 1.5}
 -- Where its level's stat points go: mostly its shell
 Beetle.build = {constitution = 5, swiftness = 3, strength = 2}
 

@@ -33,6 +33,7 @@ local OreSight = require "world_utils.oreSight"
 local Popups = require "world_utils.popups"
 local Sound = require "world_utils.sound"
 local Music = require "world_utils.music"
+local Footsteps = require "world_utils.footsteps"
 local Humanoid = require "animations.humanoid"
 local Players = require "entities.players"
 local DeathRules = require "world_utils.deathRules"
@@ -316,6 +317,8 @@ function love.update(dt)
             if tickTime >= TICK then
                 tickTime = 0
             end
+
+            Footsteps.update(dt)
 
             -- Animation update, for every player, every frame so it stays smooth
             for i, each in ipairs(Players.all) do
