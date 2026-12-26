@@ -54,7 +54,7 @@ Your saves
 ----------
 Worlds are saved in:  %APPDATA%\Magiam fac\saves
 (paste that into the Explorer address bar to open it)
-New builds can open worlds from older builds, so you can keep playing the same world.
+Worlds from an older build may not work in a new one, so start a new world with each build.
 
 
 If something goes wrong
