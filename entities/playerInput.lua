@@ -4,6 +4,7 @@ local Scrolls = require "items.scrolls"
 local Building = require "world_utils.building"
 local PlayerCasting = require "magic.playerCasting"
 local Meals = require "items.meals"
+local Potions = require "items.potions"
 
 -- A player's input as one plain table, a command(see docs/multiplayer-step1.md, step 9)
 -- The local player's is read from the keyboard and mouse each frame(read), and a player acts only on its command
@@ -95,10 +96,14 @@ function PlayerInput.apply(who, command, dt)
     who.placeTimer = math.max(0, (who.placeTimer or 0) - dt)
     if not command.place then
         who.eating = nil
-    elseif not who.castPreview and Meals.held(who) ~= nil then
+    elseif not who.castPreview and (Meals.held(who) ~= nil or Potions.held(who) ~= nil) then
         if not who.eating then      -- One for each press
             who.eating = true
-            Meals.eat(who)
+            if Potions.held(who) ~= nil then
+                Potions.drink(who)
+            else
+                Meals.eat(who)
+            end
         end
         return
     end

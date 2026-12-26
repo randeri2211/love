@@ -96,6 +96,14 @@ function Items.drawIcon(name, x, y, size, stack)
         local tint = (stack ~= nil and stack.data ~= nil and item.stackTint ~= nil and item.stackTint(stack)) or item.tint or WHITE
         love.graphics.setColor(r * tint[1], g * tint[2], b * tint[3], a * (tint[4] or 1))
         love.graphics.draw(ITEM_SHEET, quad, x, y, 0, size / qw, size / qh)
+        local mark = math.max(2, math.floor(size / 12))
+        for i = 0, (item.marks or 0) - 1 do     -- How strong it is, in gold squares up its left side(potions)
+            local mx, my = x + math.floor(i / 5) * (mark + 1), y + size - mark - (i % 5) * (mark + 1)
+            love.graphics.setColor(0, 0, 0, a)
+            love.graphics.rectangle("fill", mx - 1, my - 1, mark + 2, mark + 2)
+            love.graphics.setColor(1, 0.85, 0.35, a)
+            love.graphics.rectangle("fill", mx, my, mark, mark)
+        end
         love.graphics.setColor(r, g, b, a)
     elseif item.tile ~= nil then
         local quad = BLOCK_TILES[item.tile]

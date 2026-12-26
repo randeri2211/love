@@ -84,6 +84,16 @@ Plant an [[Acorn]], a [[PineCone]] or a [[WillowCutting]] and it becomes a real 
 ## Meals
 Cook at a [[CookingPot]]. Put a meal in your hotbar, select it and press the right mouse button. It heals you over {{MEAL_HEAL_TIME}} seconds and its bonus lasts for minutes. Only one works at a time, and you stay full for {{MEAL_FULL}} seconds.
 
+## Potions
+A meal is for before a fight, a potion is for the middle of one. Build a [[Cauldron]], put in the ingredients, then cast any spell at it. The ingredients decide the potion, your spell decides how it turns out:
+- Every [[rune:Damage]] rune makes it **stronger**: its effect times {{BREW_RUNE_POWER}}, so two runes multiply it twice.
+- Every [[rune:Decelerate]] rune makes it **last longer** in the same way. Healing and mana come slowly, but you get more. A potion is strong or lasting, whichever has more runes.
+- Every [[rune:Size]] rune gives one more bottle, {{BREW_MAX_BOTTLES}} at most. Any other spell gives {{BREW_BOTTLES}} plain ones.
+
+At first only one rune of your spell counts on a brew. You get one more every {{BREW_SLOT_LEVELS}} levels, so your potions grow with you. Size takes the places the other runes leave.
+
+Drink from the hotbar like a meal. All potions share one wait of {{POTION_REST}} seconds, and they work next to a meal. Start with the [[HealingPotion]]: zombies drop what it needs, and wheat grows anywhere.
+
 ## Keeping helpers
 Your first helper is free. Every other one takes 1 mana a second from your mana network, so put its Binding Stone near a [[ManaBattery]]. Without mana the stone calls its helper back until there is some again. It keeps its gear and what it carried.
 

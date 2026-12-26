@@ -10,6 +10,7 @@ local GearEvents = require "magic.gearEvents"
 local Popups = require "world_utils.popups"
 local Slab = require "libraries.Slab"
 local Meals = require "items.meals"
+local Potions = require "items.potions"
 local Sound = require "world_utils.sound"
 
 local Player = Entity:new()
@@ -317,6 +318,7 @@ function Player:update(dt)
     self:updateShield(dt)
     self:updateStill(dt)
     Meals.update(self, dt)
+    Potions.update(self, dt)
     self:updateHeld()
 end
 
@@ -492,6 +494,7 @@ function Player:load(playerTable)
     self.xp = math.max(0, tonumber(playerTable.xp) or 0)
     self.statPoints = math.max(0, math.floor(tonumber(playerTable.statPoints) or 0))
     self.meal = Meals.clean(playerTable.meal)
+    self.potion = Potions.clean(playerTable.potion)
     self.bossCores = {}
     for boss, got in pairs(type(playerTable.bossCores) == "table" and playerTable.bossCores or {}) do
         self.bossCores[boss] = got == true or nil
@@ -698,7 +701,7 @@ function Player:die()
     self.hpBar.currentHP = 0
     self.deathTimer = RESPAWN_TIME
     self.statuses = nil
-    self.meal = nil
+    self.meal, self.potion = nil, nil
     self.statsDirty = true      -- A frost slow goes with the statuses
 end
 

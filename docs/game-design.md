@@ -388,7 +388,7 @@ More creative bonuses: laser speed and width, area growth rate, Split amplificat
   from cave bats (50%). `Equipments.has(equipment, flag)` checks any worn effect for a flag like this.
 - **Ghoul Charm** (Forge, 4 cured flesh and 2 copper bars, copper tier): heals 5 HP on every kill, the first gear event
   (`on.kill`). **Cured Flesh** is 3 rotten flesh dried in the Forge (a process, it takes fuel), so zombies' flesh finally
-  has a use before alchemy.
+  has a use before the cauldron.
 - **Cinder Charm / Rime Charm** (Forge, 4 shards and 2 copper bars, copper tier): +15 fire / frost resistance, and
   Fire burns 15% hotter / Frost slows 30% longer. The shards drop from the elemental zombies (35%): **Cinder** from
   Scorched Zombies (desert), **Rime Shard** from Frostbitten Zombies (snow), so each biome's zombie has a reason to hunt
@@ -813,7 +813,7 @@ Gaps found, and what was decided:
 |---|---|---|
 | 1 | No first boss: arcanite and everything after are blocked | The Unicorn, a ley beast holding Laser (see Bosses) |
 | 2 | Rune learning is slow (mage tower glyph walls only) | Glyphs go in **boss arenas**, wait for bosses. Some runes are **boss only** (Laser) |
-| 3 | Enemies drop nothing | Slimes: **slime gel** (torches, early ink) and rarely a **slime core**. Skeletons: **bones**. Zombies: **rotten flesh** (regeneration potions later) |
+| 3 | Enemies drop nothing | Slimes: **slime gel** (torches, early ink) and rarely a **slime core**. Skeletons: **bones**. Zombies: **rotten flesh** (healing potions, see Alchemy) |
 | 4 | The starting spellbook has spells using runes a new player doesnt know | **Done:** a flag (`TESTING_SPELLBOOK`): the full testing book while on, Bullet + Dig and Bullet + Damage when off |
 | 5 | No bed or spawn point, death has no weight | Open |
 | 6 | No guidance for the first steps | Open |
@@ -849,7 +849,7 @@ more bounce on main circle Bullets, a curve on main circle Lasers (`main` spell 
   big ones** (a big slime splits into two medium ones, so it gets more chances that way).
 - **Skeletons:** bones. Proposed uses: bone ash for the middle ink, a bone mote with crit chance, light bone armor
   before copper.
-- **Zombies:** rotten flesh, for regeneration potions once alchemy exists.
+- **Zombies:** rotten flesh, for healing potions (see Alchemy).
 
 **Rune pacing (proposed):** until bosses exist, mage tower glyph walls keep teaching the common runes, the strong ones
 (Laser, and probably Repeat, Trap and the triggers) are boss only.
@@ -1264,6 +1264,46 @@ Magic outside of fights: crops cooked into meals. Nobody ever has to eat.
   trunk it waits, leaves go around what is in the way.
 - A **helper** with Harvest cuts the trees in its area too, wild ones as well.
 - Cacti cant be planted.
+
+### Alchemy (Built: `items/potions.lua`, `blocks/cauldron.lua`, `ui/cauldronPanel.lua`)
+Potions are for the middle of a fight or a climb, meals are for before one. **What** is brewed comes from the ingredients, **how** it
+turns out from the spell cast at it, so one recipe gives several potions and the runes keep their usual meaning.
+
+- **Cauldron**: 6 copper bars and 10 stone at a Forge tier 2. Its screen takes the ingredients and shows what they make, a click on a potion
+  puts in what it takes from the bag. A mix that makes nothing just doesnt start, nothing is lost. The liquid shows the potion's color.
+- **The cast**: any player's spell that touches it finishes the brew, the way spells reach crops (`magic/tending`: bullet, area, laser). One
+  cast brews once, a held laser goes on once a second. A spell without the runes below gives the plain potion.
+
+  | Rune in the spell | The brew |
+  |---|---|
+  | Damage | **Strong**: the effect x1.25 for every rune, compounding (3 runes x1.95, 6 x3.8), as bosses grow too |
+  | Decelerate | **Lasting**: the time x1.25 for every rune in the same way. Healing and mana come over 20 s, half again as much as a strong one |
+  | Size | One more bottle for each, 2 without and 5 at most |
+  | An element (from bosses) | A version of its own for some potions, later |
+
+  Strong or Lasting, not both: the one with more runes wins.
+- **Rune slots**: only so many runes of a spell count on a brew, by the caster's level: 1 at the start, one more every 10 levels
+  (`BREW_SLOT_LEVELS`), 6 from level 50, all a circle holds. Strong or Lasting runes take them first, Size gets what is left. The window shows how many you have.
+  Anyone can drink any potion, only brewing is held back.
+- **Drinking**: from the hotbar with the place button, like meals. Every potion shares one cooldown (45 s), one effect at a time, next to a
+  meal. A healing or mana potion isnt drunk while that bar is full. The host does it for joined players.
+- **Night Sight** is a light only its drinker sees: it spreads far through air and stops at walls like any light, so it shows caves but no
+  ore behind rock, on the map neither.
+- Every strength is an item of its own(Strong Healing Potion III), gold marks on its icon count the runes, so they stack, trade and save like any other.
+
+The first potions, all from things with few other uses. A brew gives 2 bottles:
+
+| Potion | Made from | Plain effect |
+|---|---|---|
+| Healing | 5 rotten flesh, 3 wheat | 40 health at once |
+| Mana | 4 manaroot, 2 slime gel | 60 mana at once |
+| Leaping | 5 slime gel, 3 cactus | Jumps half again as high, 30 s |
+| Night Sight | 4 bat wings, 2 manaroot | Dark places are light for you, 60 s |
+| Stone Skin | 6 bones, 10 stone | +8 defense, 15% slower, 20 s |
+| Fury | 3 cinders, 4 peppers | +25% spell damage, 20 s |
+
+Later: elemental versions (Fury with Fire makes your hits burn), flasks (a rune in the cast turns a potion into one that bursts), brewing by
+helpers, rarer potions from boss and marsh materials.
 
 ### Bound helpers (Built: walking, patrols, guarding, farming, crafting orders and the order of its jobs)
 Helpers bound to a stone replaced spell turrets. They use runes their owner knows, wear gear the owner gives them, and

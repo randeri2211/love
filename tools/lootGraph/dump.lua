@@ -163,15 +163,18 @@ function Dump.data()
     local canvas = love.graphics.newCanvas(ICON_SIZE, ICON_SIZE)
     canvas:setFilter("nearest", "nearest")
     for name, item in pairs(ITEM_REGISTRY) do
-        local kind = (item.part and "part") or (item.armor and "armor") or (item.trinket and "trinket") or (item.meal and "meal")
-            or (BLOCK_REGISTRY[item.block] and BLOCK_REGISTRY[item.block].isCrop and "seeds")
-            or (item.offHand and item.offHand:lower()) or (item.ink and "ink") or (item.block and "block") or "item"
-        data.items[name] = {name = name, display = Items.displayName(name), kind = kind,
-            digCap = item.part and item.part.digCap, group = item.group, icon = iconOf(name, canvas),
-            tooltip = tooltipOf(name)}
-        if item.group ~= nil then
-            data.groups[item.group] = data.groups[item.group] or {}
-            table.insert(data.groups[item.group], name)
+        if not (item.potion and item.potion.rank > 1) then      -- The stronger ones are the same with more runes
+            local kind = (item.part and "part") or (item.armor and "armor") or (item.trinket and "trinket") or (item.meal and "meal")
+                or (item.potion and "potion")
+                or (BLOCK_REGISTRY[item.block] and BLOCK_REGISTRY[item.block].isCrop and "seeds")
+                or (item.offHand and item.offHand:lower()) or (item.ink and "ink") or (item.block and "block") or "item"
+            data.items[name] = {name = name, display = Items.displayName(name), kind = kind,
+                digCap = item.part and item.part.digCap, group = item.group, icon = iconOf(name, canvas),
+                tooltip = tooltipOf(name)}
+            if item.group ~= nil then
+                data.groups[item.group] = data.groups[item.group] or {}
+                table.insert(data.groups[item.group], name)
+            end
         end
     end
     for _, list in pairs(data.groups) do
@@ -185,6 +188,16 @@ function Dump.data()
         end
         table.insert(data.recipes, {output = r.output, count = r.count, inputs = inputs, station = r.station,
             tier = r.tier or 1, category = r.category})
+    end
+
+    -- Brewing(see items/potions) reads like crafting at the cauldron, each potion's tooltip says what the spell needs
+    local Potions = require "items.potions"
+    for name, item in pairs(ITEM_REGISTRY) do
+        local kind = item.potion and Potions.KINDS[item.potion.kind]
+        if kind ~= nil and item.potion.rank <= 1 then
+            table.insert(data.recipes, {output = name, count = BREW_BOTTLES, inputs = kind.inputs, station = "Cauldron", tier = 1,
+                category = "Potions"})
+        end
     end
 
     -- What farming gives(see blocks/cropBlock): seeds from wild plants, food from the seeds. {item, from = the seeds or nil, text}

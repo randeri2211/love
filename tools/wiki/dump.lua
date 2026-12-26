@@ -350,7 +350,8 @@ function Dump.data()
     for i, process in ipairs(PROCESS_REGISTRY) do
         data.processes[i].time = process.time
     end
-    for name, item in pairs(ITEM_REGISTRY) do
+    for name in pairs(data.items) do
+        local item = ITEM_REGISTRY[name]
         data.items[name].stack = require("items.items").maxStack(name)
         data.items[name].lore = item.lore
         data.items[name].places = item.block

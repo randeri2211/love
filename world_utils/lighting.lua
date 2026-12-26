@@ -89,10 +89,11 @@ local function addLight(x, y, color, strength)
 end
 
 
-local function spread(g)
+local function spread(g, decay)
     -- Light moves to the next cell losing what the cell it leaves takes, sweeping every row both ways and every column
     -- both ways, a few times so it can turn corners into caves
-    local w, h, decay = g.w, g.h, g.decay
+    local w, h = g.w, g.h
+    decay = decay or g.decay
     for pass = 1, LIGHT_PASSES do
         for y = 1, h do
             local row = (y - 1) * w
@@ -129,6 +130,37 @@ local function spread(g)
                 v = B[j] * d if v > B[i] then B[i] = v end
             end
         end
+    end
+end
+
+
+local night = {{}, {}, {}}     -- What night sight shows of every cell
+
+local function nightSight(g)
+    -- A potion's: a light only this computer's player has. It spreads far through air and stops at walls like any other, so
+    -- it follows a cave around its corners but shows nothing behind the rock
+    local me = Players.localPlayer
+    local power = me ~= nil and not me:isDead() and me:perk("nightSight")
+    if not power then
+        return
+    end
+    if g.nightPower ~= power then       -- A stronger one is brighter, and reaches further through air only
+        g.nightDecay, g.nightPower = {}, power
+        for i = 1, g.w * g.h do
+            g.nightDecay[i] = g.decay[i] == LIGHT_AIR_DECAY and NIGHT_SIGHT_DECAY ^ (1 / power) or g.decay[i]
+        end
+    end
+    local r, gr, b = R, G, B
+    R, G, B = night[1], night[2], night[3]
+    for i = 1, g.w * g.h do
+        R[i], G[i], B[i] = 0, 0, 0
+    end
+    local px, py = me.body:getWorldCenter()
+    addLight(px, py, NIGHT_SIGHT_COLOR, math.min(1, NIGHT_SIGHT_LIGHT * power))
+    spread(g, g.nightDecay)
+    R, G, B = r, gr, b
+    for i = 1, g.w * g.h do
+        R[i], G[i], B[i] = math.max(R[i], night[1][i]), math.max(G[i], night[2][i]), math.max(B[i], night[3][i])
     end
 end
 
@@ -184,6 +216,7 @@ function Lighting.update()
     end
 
     spread(g)
+    nightSight(g)
 
     -- Into the light image, one pixel a cell
     if imageData == nil or imageData:getWidth() ~= w or imageData:getHeight() ~= h then

@@ -165,7 +165,7 @@ end
 -- How the perks of several effects add up(see items/sets for what each does): "add" and "multiply" count them all,
 -- "min" is the best of the ones where less is better, "first" is a flag or a table only one item gives at a time
 local PERKS = {airJumps = "add", reach = "add", pushTaken = "multiply", magnet = "multiply", xpGain = "multiply",
-    stillRegen = "multiply", statusTime = "multiply", glide = "min", bloodCast = "min", freeCast = "min",
+    stillRegen = "multiply", statusTime = "multiply", jump = "multiply", pace = "multiply", power = "multiply", nightSight = "first", glide = "min", bloodCast = "min", freeCast = "min",
     sureFooted = "first", light = "first", oreSight = "first", lastStand = "first"}
 
 function Equipments.perks(equipment, effects)

@@ -632,7 +632,7 @@ function Spell:spawnVolley(caster, castParams, x, y, dirX, dirY)
             -- Elements it carries to its hits and shows while it flies(see magic/elements)
             instance.elements = Elements.of(castParams)
             instance.elementParams = instance.elements and Elements.pick(castParams)
-            instance.tends = Tending.of(castParams, caster, instance.elements)      -- What it does to crops
+            instance.tends = Tending.of(castParams, caster, instance.elements, self)      -- What it does to crops and cauldrons
             instance.look, instance.lookSeed = castParams.look, love.math.random() * 100     -- See magic/spellLook
             instance.lookKind, instance.prism = self.lookKind, self.prism      -- A boss's own looks
             instance.color = self.lookColor or instance.color

@@ -2,6 +2,7 @@ local Spellbooks = require "magic.spellbooks"
 local Items = require "items.items"
 local Levels = require "components.stats.levels"
 local Meals = require "items.meals"
+local Potions = require "items.potions"
 local Theme = require "ui.theme"
 
 local Hud = {}
@@ -211,6 +212,31 @@ function Hud:drawMeal(x, y)
 end
 
 
+function Hud:drawPotion(x, y)
+    -- What it drank and how long that still lasts, then dimmed until it can drink again
+    local entity = self.entity
+    if entity.potion == nil then
+        return
+    end
+    local potion, left = Potions.of(entity)
+    local icon = potion ~= nil and entity.potion.item or entity.potion.last
+    if potion == nil then
+        left = Potions.wait(entity)
+    end
+    if left <= 0 or not icon or ITEM_REGISTRY[icon] == nil then
+        return
+    end
+    love.graphics.setColor(1, 1, 1, 1)
+    Items.drawIcon(icon, x, y - 4, 24)
+    if potion == nil then
+        love.graphics.setColor(0, 0, 0, 0.55)
+        love.graphics.rectangle("fill", x, y - 4, 24, 24)
+    end
+    love.graphics.setColor(TEXT_COLOR[1], TEXT_COLOR[2], TEXT_COLOR[3], potion == nil and 0.6 or 1)
+    love.graphics.print(string.format("%d:%02d", math.floor(math.ceil(left) / 60), math.ceil(left) % 60), x + 28, y)
+end
+
+
 function Hud:draw(spellEntry)
     -- Drawn in screen space after the camera, spellEntry is the spellbook entry the entity casts(optional)
     local entity = self.entity
@@ -268,6 +294,7 @@ function Hud:draw(spellEntry)
     end
     self.bottom = y + COOLDOWN_H + 4 + love.graphics.getFont():getHeight()     -- The bag opens under it(see CharacterScreen)
     self:drawMeal(x + BAR_W + GAP * 2, MARGIN)
+    self:drawPotion(x + BAR_W + GAP * 2, MARGIN + 28)
 
     love.graphics.pop()
 end

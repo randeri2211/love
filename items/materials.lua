@@ -7,7 +7,7 @@ registerItem("Cactus", {tile = "cactus"})
 registerItem("PlantFiber", {displayName = "Plant Fiber", tile = "tallGrass"})
 
 -- Enemy drops(see the loot of each enemy): slime gel for torches and the first ink, bones for later crafting,
--- rotten flesh for regeneration potions once alchemy exists
+-- rotten flesh for healing potions(see items/potions)
 registerItem("SlimeGel", {displayName = "Slime Gel", icon = "gel", tint = {0.5, 0.95, 0.5, 1}})
 registerItem("Bone", {icon = "bone", tint = {0.95, 0.92, 0.84, 1}})
 registerItem("RottenFlesh", {displayName = "Rotten Flesh", icon = "flesh", tint = {0.62, 0.72, 0.42, 1}})

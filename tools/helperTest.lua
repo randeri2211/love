@@ -36,7 +36,7 @@ local LEGEND = {["#"] = "StoneBricks", ["-"] = "Platform", L = "Lift", B = "Iron
     d = "Dirt", w = "WheatCrop", m = "ManarootCrop", p = "PepperCrop"}
 local ITEMS = {{"Platform", 50}, {"Lift", 10}, {"StoneBricks", 100}, {"CopperBindingStone", 1}, {"IronBindingStone", 1}, {"ArcaniteBindingStone", 1}, {"Torch", 20},
     {"IronHelmet", 1}, {"IronChestplate", 1}, {"IronLeggings", 1}, {"IronBoots", 1}, {"ManaBattery", 2}, {"ManaConduit", 10},
-    {"WheatSeeds", 10}, {"ManarootSeeds", 10}, {"PepperSeeds", 10}, {"Acorn", 5}, {"PineCone", 5}, {"WillowCutting", 5}, {"CookingPot", 1}, {"Bread", 2}, {"ManaStew", 2}, {"SpicyStew", 2}}
+    {"WheatSeeds", 10}, {"ManarootSeeds", 10}, {"PepperSeeds", 10}, {"Acorn", 5}, {"PineCone", 5}, {"WillowCutting", 5}, {"CookingPot", 1}, {"Cauldron", 1}, {"RottenFlesh", 15}, {"Wheat", 9}, {"SlimeGel", 15}, {"Cactus", 6}, {"Manaroot", 8}, {"Bread", 2}, {"ManaStew", 2}, {"SpicyStew", 2}}
 local STORED = {{"IronOre", 40}, {"CopperOre", 40}, {"OakWood", 150}, {"Stone", 100}, {"ArcaneDust", 20}}   -- In the first chest
 local LEVEL = 10            -- The player's, and half of it the helper's
 local POINTS = {{-6, -2}, {12, 0}, {8, -6}}     -- What its helper walks between when it has nothing to do, tiles from the stone

@@ -907,6 +907,18 @@ HARVEST_MORE = 0.4              -- Chance of one more from every Harvest rune pa
 GROW_COLOR = {0.55, 0.95, 0.4}
 MEAL_FULL = 30                  -- Seconds after eating before the next meal
 MEAL_HEAL_TIME = 10             -- Seconds a meal's healing takes
+-- Alchemy(see items/potions, blocks/cauldron)
+POTION_REST = 45                -- Seconds after a potion before the next one, whichever it is
+POTION_OVER = 20                -- Seconds a lasting healing or mana potion takes
+POTION_SLOW = 1.5               -- How much more those give for being slow
+BREW_RUNE_POWER = 1.25          -- Every Damage or Decelerate rune in a brew multiplies its power or time, so they add up faster and faster
+BREW_SLOT_LEVELS = 10           -- One rune of a spell counts on a brew, one more every this many levels of its caster
+BREW_BOTTLES = 2                -- Of one brew, every Size rune adds one
+BREW_MAX_BOTTLES = 5
+CAULDRON_REST = 1               -- Seconds between two brews
+NIGHT_SIGHT_COLOR = {0.75, 0.95, 0.85}
+NIGHT_SIGHT_LIGHT = 0.65        -- How bright the plain potion's is at its drinker
+NIGHT_SIGHT_DECAY = 0.97        -- What is left of it after every tile of air
 HELPER_CATEGORY = 7     -- Bound helpers, they only collide with blocks too
 
 -- Lifts(see blocks/liftBlock)

@@ -6890,6 +6890,223 @@ function Tests.meals()
 end
 
 
+function Tests.alchemy()
+    section = "alchemy"
+    local Potions = require "items.potions"
+    local Inventories = require "items.inventories"
+    local PlayerInput = require "entities.playerInput"
+    local Players = require "entities.players"
+    local Spell = require "magic.spell"
+    local Tending = require "magic.tending"
+    local ScreenSync = require "network.screenSync"
+    local StateSync = require "network.stateSync"
+    initVars()
+    map:emptyMap()
+    map.time = 500
+    local player = Players.localPlayer
+    local function refresh() player.combatStats, player.statsDirty = require("components.stats.combatStats")(player), false end
+
+    -- Every potion can be told apart by what it takes, and has its three versions
+    local wrong = {}
+    for i, kind in ipairs(Potions.LIST) do
+        local stacks = {}
+        for j, input in ipairs(kind.inputs) do
+            if ITEM_REGISTRY[input.item] == nil then table.insert(wrong, input.item) end
+            stacks[#kind.inputs + 1 - j] = {item = input.item, count = input.count}
+        end
+        if #kind.inputs > 3 or Potions.match(stacks) ~= kind then table.insert(wrong, kind.name) end
+        stacks[1].count = stacks[1].count - 1
+        if Potions.match(stacks) ~= nil then table.insert(wrong, kind.name .. " too cheap") end
+        for j, version in ipairs({"", "Strong", "Lasting"}) do      -- And the strongest
+            local item = ITEM_REGISTRY[version .. kind.name]
+            if item == nil or item.potion.kind ~= kind.name or ITEM_QUADS ~= nil and ITEM_QUADS[item.icon] == nil then table.insert(wrong, version .. kind.name) end
+        end
+    end
+    check("six potions, each from its own things", #Potions.LIST >= 6 and #wrong == 0, table.concat(wrong, ", "))
+    local function version(slots, ...)
+        local name, rank, bottles = Potions.version(Potions.runesOf(Spell:new("Bullet", {...})), slots)
+        return name .. rank .. "x" .. bottles
+    end
+    check("slots by level", Potions.slots(1) == 1 and Potions.slots(9) == 1 and Potions.slots(10) == 2 and Potions.slots(49) == 5 and Potions.slots(MAX_LEVEL) == SPELL_SLOTS
+        and Potions.nextSlot(1) == 10 and Potions.nextSlot(10) == 20 and Potions.nextSlot(49) == 50 and Potions.nextSlot(50) == nil)
+    check("one Damage is strong", version(1, "Damage") == "Strong1x2", version(1, "Damage"))
+    check("more than fit dont count", version(1, "Damage", "Damage", "Size") == "Strong1x2" and version(3, "Damage", "Damage", "Size") == "Strong2x3")
+    check("the most runes win", version(9, "Damage", "Damage", "Decelerate", "Decelerate", "Decelerate") == "Lasting3x2")
+    check("Size makes more, up to a limit", version(9, "Size", "Size", "Size", "Size", "Size") == "0x5" and version(1, "Size", "Size") == "0x3")
+    local function heal(name) return ITEM_REGISTRY[name].potion.heal end
+    check("every rune multiplies the last", heal("StrongHealingPotion") == 50 and heal("StrongHealingPotion2") == 63 and heal("StrongHealingPotion6") == 153, heal("StrongHealingPotion6"))
+    check("a slow one gives more", heal("LastingHealingPotion2") == 94 and ITEM_REGISTRY.LastingFuryPotion3.potion.time == 39)
+
+    -- Brewing: a real bullet, a real area, an enemy's
+    local x, y = player.body:getWorldCenter()
+    local tx, ty = math.floor(x / TILE_SIZE) + 3, math.floor(y / TILE_SIZE)
+    local pot = BLOCK_REGISTRY.Cauldron:new(tx * TILE_SIZE, ty * TILE_SIZE, TILE_SIZE, TILE_SIZE)
+    map:insert(pot)
+    pot = map:blockAt(tx * TILE_SIZE + 1, ty * TILE_SIZE + 1)
+    check("it stands there", pot ~= nil and pot.name == "Cauldron" and not pot.solid)
+    local cx, cy = pot.x + TILE_SIZE / 2, pot.y + TILE_SIZE / 2
+    player.manaBar.maxMana, player.manaBar.currentMana = 1000, 1000
+    refresh()
+    local function fill(...)
+        pot.inputs = {false, false, false}
+        for i, each in ipairs({...}) do pot.inputs[i] = {item = each[1], count = each[2]} end
+    end
+    local function run(seconds) for i = 1, seconds * 60 do p_world:update(1 / 60) spells:update(1 / 60) map.time = map.time + 1 / 60 end end
+    fill({"Wheat", 7}, {"RottenFlesh", 5})
+    pot:look()
+    check("it shows what it will be", pot.shown == "HealingPotion")
+    player.level = 10
+    Spell:new("Bullet", {"Dig"}):shoot(player, cx - TILE_SIZE * 2, cy, 1, 0, true)
+    run(1)
+    check("a bullet brews it", pot.output and pot.output.item == "HealingPotion" and pot.output.count == 2, pot.output and pot.output.item .. pot.output.count)
+    check("it takes what it needs", pot.inputs[1] and pot.inputs[1].count == 4 and pot.inputs[2] == false, pot.inputs[1] and pot.inputs[1].count)
+    check("and one brew at a time", pot.brews == 1)
+    fill({"Wheat", 3}, {"RottenFlesh", 5})
+    Spell:new("Area", {"Damage", "Damage"}):shoot(player, cx, cy, 1, 0, true)
+    run(2)
+    check("another kind waits until its bottles are out", pot.output.item == "HealingPotion" and pot.output.count == 2 and pot.inputs[1].count == 3)
+    pot.output = false
+    Spell:new("Area", {"Damage", "Damage"}):shoot(player, cx, cy, 1, 0, true)
+    run(2)
+    check("an area brews a strong one", pot.output and pot.output.item == "StrongHealingPotion2", pot.output and pot.output.item)
+    pot.output = false
+    fill({"Wheat", 3}, {"RottenFlesh", 5})
+    pot:tend(Tending.of({grow = 1}, {}, nil, Spell:new("Bullet", {"Grow"})))
+    check("only a player's spell does", pot.output == false and Tending.of({}, {}, nil, Spell:new("Bullet", {})) == nil)
+    fill({"Wheat", 3}, {"RottenFlesh", 5}, {"Stone", 1})
+    check("a wrong mix makes nothing", pot:brew() == nil and pot:problem() == "These dont make a potion" and not pot:wants({brew = {runes = {}, slots = 1}}))
+    pot:tend({brew = {runes = {}, slots = 1}})
+    check("and is kept", pot.inputs[1].count == 3 and pot.inputs[3].count == 1 and pot.output == false)
+
+    -- Crops dont mind plain spells
+    local plant = BLOCK_REGISTRY.PepperCrop:new(0, 0, TILE_SIZE, TILE_SIZE)
+    check("plain spells fly past crops", not plant:wants(Tending.of({}, player, nil, Spell:new("Bullet", {"Damage"}))))
+
+    -- Saved, and through a joined player's screen
+    fill({"Bone", 6}, {"Stone", 12})
+    pot.output = {item = "FuryPotion", count = 3}
+    local copy = BLOCK_REGISTRY.Cauldron:new(pot.x, pot.y, TILE_SIZE, TILE_SIZE)
+    copy:load(pot:saveData())
+    check("saved with what is in it", copy.inputs[2].count == 12 and copy.inputs[3] == false and copy.output.item == "FuryPotion" and copy.shown == "StoneSkinPotion")
+    copy.inputs[1], copy.output = false, false
+    ScreenSync.applyContents(pot, ScreenSync.contentsOf(copy))
+    check("a joined player's screen changes it", pot.inputs[1] == false and pot.output == false and pot.inputs[2].count == 12)
+    check("it holds together while full", pot:hasContents() and pot:hasOwnState())
+    local panel = require("ui.cauldronPanel"):new({owner = player})
+    for i = 1, player.inventory.size do player.inventory.slots[i] = false end
+    Inventories.add(player.inventory, "RottenFlesh", 9)
+    check("not without all of it", not panel:putIn(pot, Potions.KINDS.HealingPotion) and panel.hint:find("3 more") ~= nil, panel.hint)
+    Inventories.add(player.inventory, "Wheat", 4)
+    check("a click puts it in", panel:putIn(pot, Potions.KINDS.HealingPotion) and pot:brew() == Potions.KINDS.HealingPotion
+        and Inventories.count(player.inventory, "RottenFlesh") == 4 and Inventories.count(player.inventory, "Wheat") == 1)
+    check("what was in it comes back", Inventories.count(player.inventory, "Stone") == 12)
+
+    -- Drinking
+    for i = 1, player.inventory.size do player.inventory.slots[i] = false end
+    local slots = player.inventory.slots
+    slots[1], slots[2], slots[3] = {item = "HealingPotion", count = 2}, {item = "StoneSkinPotion", count = 2}, {item = "LastingManaPotion", count = 1}
+    slots[4], slots[5] = {item = "LeapingPotion", count = 1}, {item = "StrongFuryPotion", count = 1}
+    player.potion, player.meal, player.hotbarSlot = nil, nil, 1
+    local function press()
+        PlayerInput.apply(player, {place = false, aimX = 0, aimY = 0}, 1 / 60)
+        PlayerInput.apply(player, {place = true, aimX = 0, aimY = 0}, 1 / 60)
+        refresh()
+    end
+    local function wait(seconds) for i = 1, seconds * 60 do map.time = map.time + 1 / 60 Potions.update(player, 1 / 60) end end
+    player.hpBar.currentHP = player.hpBar.maxHP
+    press()
+    check("not at full health", slots[1].count == 2 and player.potion == nil)
+    player.hpBar.currentHP = 10
+    press()
+    check("heals at once", player.hpBar.currentHP == 50 and slots[1].count == 1, player.hpBar.currentHP)
+    player.hotbarSlot = 2
+    press()
+    check("they share one wait", slots[2].count == 2 and Potions.wait(player) > POTION_REST - 1)
+    wait(POTION_REST + 1)
+    local defense, speed, damage, jump = player.combatStats.defense, player.movement.maxSpeed, player.combatStats.spellDamage, player.movement.jumpHeight
+    press()
+    check("stone skin", math.abs(player.combatStats.defense - defense - 8) < 0.01 and math.abs(player.movement.maxSpeed / speed - 0.85) < 0.01)
+    check("told to a joined player", StateSync.vitalsOf(player).potion.item == "StoneSkinPotion" and Potions.clean(StateSync.vitalsOf(player).potion).ready == player.potion.ready)
+    local kept = player.potion
+    player:load(savePlayer(player))
+    check("and saved", player.potion.ends == kept.ends and player.potion.last == "StoneSkinPotion" and Potions.clean({item = 1}) == nil)
+    wait(21)
+    check("it ends, the wait goes on", Potions.of(player) == nil and player.statsDirty and Potions.wait(player) > 0)
+    refresh()
+    check("and leaves nothing", math.abs(player.combatStats.defense - defense) < 0.01 and math.abs(player.movement.maxSpeed / speed - 1) < 0.01)
+    wait(POTION_REST + 1)
+    check("then its forgotten", player.potion == nil)
+    player.hotbarSlot = 3
+    slots = player.inventory.slots
+    player.manaBar.currentMana = 0
+    player.manaBar.maxMana = 1000
+    PlayerInput.apply(player, {place = false}, 1 / 60)
+    PlayerInput.apply(player, {place = true, aimX = 0, aimY = 0}, 1 / 60)
+    check("a lasting one takes its time", player.manaBar.currentMana < 2)
+    wait(POTION_OVER + 1)
+    check("but gives more", math.abs(player.manaBar.currentMana - 112) < 2, player.manaBar.currentMana)
+    wait(POTION_REST + 1)
+    player.hotbarSlot = 4
+    press()
+    check("jumps half again as high", math.abs((player.movement.jumpHeight / jump) ^ 2 - 1.5) < 0.01, (player.movement.jumpHeight / jump) ^ 2)
+    wait(POTION_REST + 1)
+    player.hotbarSlot = 5
+    press()
+    check("fury", math.abs(player.combatStats.spellDamage / damage - 1.3125) < 0.01, player.combatStats.spellDamage / damage)
+    initVars()
+end
+
+
+function Tests.nightSight()
+    section = "night sight"
+    local Lighting = require "world_utils.lighting"
+    local Players = require "entities.players"
+    local Explored = require "world_utils.explored"
+    initVars()
+    map:emptyMap()
+    -- A closed tunnel deep under ground with a player in it, and another one behind rock
+    local player = Players.localPlayer
+    local ground = 60
+    local function rock(tx, ty)
+        map:insert(BLOCK_REGISTRY.Stone:new(tx * TILE_SIZE, ty * TILE_SIZE, TILE_SIZE, TILE_SIZE))
+    end
+    for tx = -14, 14 do
+        for ty = ground - 8, ground + 4 do
+            if ty == ground or ty == ground - 5 then
+                local mx, my = loveToMap(tx * TILE_SIZE, ty * TILE_SIZE)
+                map:set(mx, my, nil)        -- There is rock down there already
+            else
+                rock(tx, ty)
+            end
+        end
+    end
+    player.body:setPosition(0.5 * TILE_SIZE, (ground + 0.5) * TILE_SIZE)
+    game_cam:lookAt(0, ground * TILE_SIZE)
+    local function light(tx, ty) local r, g, b = Lighting.at((tx + 0.5) * TILE_SIZE, (ty + 0.5) * TILE_SIZE) return math.max(r, g, b) end
+    player.combatStats = require("components.stats.combatStats")(player)
+    player.combatStats.perks = {}
+    Lighting.update()
+    local far, wall, other = light(12, ground), light(3, ground - 2), light(3, ground - 5)
+    player.combatStats.perks = {nightSight = 1}
+    Lighting.update()
+    check("the tunnel is light far off", far < 0.25 and light(12, ground) > 0.4, far .. " " .. light(12, ground))
+    check("not what is behind the rock", light(3, ground - 5) < other + 0.08, other .. " " .. light(3, ground - 5))
+    local with = light(12, ground)
+    player.combatStats.perks = {nightSight = 2}
+    Lighting.update()
+    check("nor with a strong one", light(3, ground - 5) < other + 0.08)
+    check("a strong one is brighter", light(12, ground) > with)
+    local start = love.timer.getTime()
+    for i = 1, 20 do Lighting.update() end
+    local slow = (love.timer.getTime() - start) / 20
+    player.combatStats.perks = {}
+    start = love.timer.getTime()
+    for i = 1, 20 do Lighting.update() end
+    print(string.format("  night sight: %.2f ms a frame, %.2f without", slow * 1000, (love.timer.getTime() - start) / 20 * 1000))
+    initVars()
+end
+
+
 function Tests.helperJobs()
     section = "helper jobs"
     -- The order its owner wants a helper's work done in(see blocks/bindingStone jobs, entities/helperWork)

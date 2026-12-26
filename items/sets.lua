@@ -11,6 +11,8 @@
 --     (multiplier), oreSight = true(see world_utils/oreSight), xpGain = multiplier,
 --     stillRegen = mana regen multiplier after standing still STILL_TIME, statusTime = how long burns, poison and frost
 --     stay on it(multiplier), bloodCast = HP a missing point of mana costs, freeCast = every how many casts one is free,
+--     jump = how much higher it jumps, pace = how fast it walks, power = its spells' damage(multipliers, potions have
+--     them), nightSight = how strong its player's light in the dark is(1 for a plain potion, see world_utils/lighting),
 --     lastStand = {heal = part of max HP, cooldown = seconds} a killing hit leaves it at instead of dying
 --   text = {"..."} what the tooltip says about it
 local Sets = {}

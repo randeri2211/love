@@ -174,7 +174,7 @@ function head(thing, picture, kindText, extra) {
 // ---------------------------------------------------------------------------------------------------------------
 // Pages
 // ---------------------------------------------------------------------------------------------------------------
-const ITEM_KINDS = {block: "Block", item: "Material", part: "Wand part", armor: "Armor", trinket: "Trinket", focus: "Focus", tome: "Tome", shield: "Shield", ink: "Ink", meal: "Meal", seeds: "Seeds"};
+const ITEM_KINDS = {block: "Block", item: "Material", part: "Wand part", armor: "Armor", trinket: "Trinket", focus: "Focus", tome: "Tome", shield: "Shield", ink: "Ink", meal: "Meal", potion: "Potion", seeds: "Seeds"};
 const PART_KINDS = {rod: "Rod", largeRod: "Large rod", core: "Core", mote: "Mote"};
 const itemKind = i => stations.has(i.name) ? "Station" : PART_KINDS[i.part] || ITEM_KINDS[i.kind] || i.kind;
 // Kinds that share one category of the items page, each under its own title there

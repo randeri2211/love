@@ -3,6 +3,7 @@ local Tools = require "items.tools"
 local Statuses = require "magic.statuses"
 local Elements = require "magic.elements"
 local Meals = require "items.meals"
+local Potions = require "items.potions"
 
 local function clampValue(value, low, high)
     return math.max(low, math.min(high, value))
@@ -25,6 +26,10 @@ local function combatStats(entity)
     local meal = effects ~= nil and entity.meal ~= nil and Meals.of(entity)
     if meal then
         table.insert(effects, meal.effect)      -- What it ate works like something it wears
+    end
+    local potion = effects ~= nil and entity.potion ~= nil and Potions.of(entity)
+    if potion and potion.effect ~= nil then
+        table.insert(effects, potion.effect)    -- And what it drank
     end
     local bonus = entity.equipment and Equipments.stats(entity.equipment, effects) or {}
     for stat, value in pairs(entity.stats) do
@@ -129,6 +134,8 @@ local function combatStats(entity)
     entity.movement.maxSpeed = math.max(entity.movement.maxSpeed, entity.movement.baseMaxSpeed / 10)
     entity.movement.jumpHeight = math.max(entity.movement.jumpHeight, entity.movement.baseJumpHeight / 10)
 
+    entity.movement.jumpHeight = entity.movement.jumpHeight * math.sqrt(combatStats.perks.jump or 1)     -- A speed, the height grows with its square
+
     -- What every spell gets multiplied by, the stats and the wand or staff together
     -- Spells(Spell:getDamage, getCooldown, getManaCost) and the character screen both read these
     -- Trinkets, the focus and set bonuses change casting too(see Equipments.casting)
@@ -141,13 +148,13 @@ local function combatStats(entity)
     end
     combatStats.maxComplexity = combatStats.maxComplexity + casting.complexity
     entity.manaBar.manaRegen = math.max(0, entity.manaBar.manaRegen + casting.manaRegen)  -- Gear can lower it(Siphon Focus), never below 0
-    combatStats.spellDamage = combatStats.magicDamage * combatStats.tool.damage
+    combatStats.spellDamage = combatStats.magicDamage * combatStats.tool.damage * (combatStats.perks.power or 1)
         * (entity.scales and ENEMY_SPELL_DAMAGE * (1 + ENEMY_LEVEL_SPELL * past) or 1)
     combatStats.spellCooldown = (1 - combatStats.cooldownReduction) * combatStats.tool.cooldown * casting.cooldown
     combatStats.spellManaCost = combatStats.tool.manaCost * casting.manaCost
 
     -- Buffs from Self spells on it go on top of the stats(a Self effect marks the stats dirty when it starts and ends)
-    entity.movement.maxSpeed = entity.movement.maxSpeed * entity:selfBuff("haste") * Statuses.speedFactor(entity)    -- Frost slows
+    entity.movement.maxSpeed = entity.movement.maxSpeed * entity:selfBuff("haste") * (combatStats.perks.pace or 1) * Statuses.speedFactor(entity)    -- Frost slows
     if entity.mire ~= nil then      -- So does standing in bog(see Entity:updateMire)
         entity.movement.maxSpeed = entity.movement.maxSpeed * entity.mire.speed
         entity.movement.jumpHeight = entity.movement.jumpHeight * entity.mire.jump
