@@ -4661,6 +4661,131 @@ function Tests.looks()
 end
 
 
+function Tests.sleep()
+    section = "sleep"
+    -- Half of the players in bed at night make it morning(see world_utils/sleep)
+    local Sleep = require "world_utils.sleep"
+    local WorldClock = require "world_utils.worldClock"
+    local Players = require "entities.players"
+    local StateSync = require "network.stateSync"
+    initVars({biomeWidth = 200, dayLength = DAY_LENGTH})
+    currentWorld = nil
+    local player = Players.localPlayer
+    local mx, my = player:mapCenter()
+    mx, my = math.floor(mx) + 30, math.floor(my) + 20
+    for x = mx - 2, mx + 6 do
+        for y = my - 1, my + 3 do map:set(x, y, nil) end
+        map:set(x, my - 1, map:newBlock("Stone", x, my - 1))
+    end
+    local function bedAt(x)
+        local bed = map:newBlock("Bed", x, my)
+        map:set(x, my, bed)
+        bed:placeParts()
+        return bed
+    end
+    local bed, second = bedAt(mx), bedAt(mx + 3)
+    local function run(seconds) for i = 1, math.ceil(seconds * 60) do Sleep.update(1 / 60) end end
+
+    map.time = 0.5 * DAY_LENGTH
+    bed:interact(player)
+    check("by day it only becomes theirs", bed:isOf(player) and player.sleeping == nil)
+    bed:interact(player)
+    check("nobody sleeps by day", player.sleeping == nil)
+
+    map.time = 0.9 * DAY_LENGTH
+    map:get(mx + 1, my):interact(player)
+    check("at night it lies down", player.sleeping ~= nil and player.sleeping.x == mx)
+    bed:interact(player)
+    check("using it again gets it up", player.sleeping == nil)
+    for i, input in ipairs({"left", "jump", "cast", "place"}) do
+        Sleep.lieDown(player, {x = mx, y = my})
+        player.command = {[input] = true, keys = {}}
+        run(0.1)
+        check(input .. " gets it up", player.sleeping == nil)
+    end
+    player.command = {keys = {q = true}}
+    Sleep.lieDown(player, {x = mx, y = my})
+    run(0.1)
+    check("a quick-cast gets it up", player.sleeping == nil)
+    player.command = nil
+    player.graceUntil = nil
+    Sleep.lieDown(player, {x = mx, y = my})
+    player:damage(1, 1)
+    check("a hit gets it up", player.sleeping == nil)
+
+    -- The night goes by, what it ate and its weakness stay as they were, crops grow
+    local crop = nil
+    for name, class in pairs(BLOCK_REGISTRY) do if class.crop ~= nil and crop == nil then crop = name end end
+    local plant = crop and map:newBlock(crop, mx + 6, my)
+    local grownBefore = plant and plant.growth and plant:growth()
+    player.meal = {item = "x", from = map.time - 10, ends = map.time + 100}
+    player.weakness = {ends = map.time + 60}
+    bed:interact(player)
+    run(SLEEP_TIME - 0.5)
+    check("not at once", WorldClock.isNight() and player.sleeping ~= nil and Sleep.dark > 0.7)
+    run(0.6)
+    check("then it is morning", math.abs(WorldClock.phase() - SLEEP_WAKE) < 0.001 and not WorldClock.isNight() and player.sleeping == nil, WorldClock.phase())
+    check("of the next day, not further", map.time > DAY_LENGTH and map.time < 1.3 * DAY_LENGTH)
+    check("a meal isnt wasted", math.abs(player.meal.ends - map.time - 100) < 0.01 and math.abs(map.time - player.meal.from - 10) < 0.01)
+    check("the weakness isnt cured", math.abs(player.weakness.ends - map.time - 60) < 0.01)
+    check("crops grew", grownBefore ~= nil and plant:growth() > grownBefore, crop)
+    run(SLEEP_WAKE_FADE + 0.1)
+    check("the screen clears", Sleep.dark == 0)
+    player.meal, player.weakness = nil, nil
+
+    -- Three players: two have to
+    local Player = require "entities.player"
+    local friend = Players.add(Player:new(0, 0, "Friend"), false)
+    local third = Players.add(Player:new(0, 0, "Third"), false)
+    third.meal = {item = "x", from = 0, ends = 5 * DAY_LENGTH}
+    map.time = 1.9 * DAY_LENGTH
+    bed:interact(player)
+    run(SLEEP_TIME + 1)
+    check("one of three waits", WorldClock.isNight() and player.sleeping ~= nil and Sleep.dark == 0.5)
+    second:interact(friend)
+    check("the other lies in its own bed", friend.sleeping.x == mx + 3 and math.abs(friend.body:getX() - player.body:getX() - 3 * TILE_SIZE) < 2)
+    -- What a joined computer hears, it lies down once and an old word doesnt put it back
+    local vitals = StateSync.vitalsOf(friend)
+    local copy = Player:new(0, 0, "Copy")
+    StateSync.applyVitals(copy, vitals)
+    check("a joined computer lies down too", copy.sleeping and copy.sleeping.x == mx + 3 and math.abs(copy.body:getX() - friend.body:getX()) < 2)
+    Sleep.wake(copy)
+    StateSync.applyVitals(copy, vitals)
+    check("up is up", copy.sleeping == nil)
+    copy:destroy()
+    run(SLEEP_TIME + 0.1)
+    check("two of three make it morning", not WorldClock.isNight() and player.sleeping == nil and friend.sleeping == nil)
+    check("the one still up keeps its meal too", third.meal.ends > 5.2 * DAY_LENGTH)
+    Players.remove(third)
+    third:destroy()
+    -- One of two is enough, and whoever is up keeps seeing
+    map.time = 2.9 * DAY_LENGTH
+    run(SLEEP_WAKE_FADE + 0.1)
+    second:interact(friend)
+    run(SLEEP_TIME - 0.5)
+    check("no dark for who is up", friend.sleeping ~= nil and Sleep.dark == 0)
+    run(0.6)
+    check("one of two makes it morning", not WorldClock.isNight() and friend.sleeping == nil)
+
+    -- A broken bed, a boss, and dawn on its own
+    map.time = 3.9 * DAY_LENGTH
+    bed:interact(player)
+    second:interact(friend)
+    second:destroy()
+    run(0.1)
+    check("a broken bed gets its sleeper up", friend.sleeping == nil and player.sleeping ~= nil)
+    map.time = 4.3 * DAY_LENGTH
+    run(0.1)
+    check("so does the day", player.sleeping == nil)
+    map.time = 4.9 * DAY_LENGTH
+    local boss = ENTITY_REGISTRY.Unicorn:new(player.body:getX() + 400, player.body:getY())
+    map.enemies:addEnemy(boss)
+    bed:interact(player)
+    check("nobody sleeps through a boss", player.sleeping == nil)
+    boss:destroy()
+end
+
+
 function Tests.death()
     section = "death"
     -- What dying costs by the world's rule, and the bed(see world_utils/deathRules, blocks/bedBlock)
@@ -8789,7 +8914,7 @@ function Tests.farmAutomaton()
 end
 
 
-local ORDER = {"registry", "chests", "drops", "sets", "accessories", "offHand", "rods", "events", "echo", "poses", "origins", "toolLook", "graph", "shiftClick", "enemyArmor", "enemyTools", "golem", "storm", "bossLoot", "castle", "phoenix", "marsh", "toad", "perks", "towerGlyphs", "guides", "reactions", "speedups", "players", "anchors", "foes", "credit", "actors", "sides", "networks", "commands", "smoothing", "multiplayerMenu", "network", "spellGhosts", "spellLook", "ownState", "screens", "windups", "chat", "session", "enemyLevels", "dayAndNight", "explored", "rootedFlora", "structuresAway", "structureLooks", "looks", "footsteps", "sounds", "music", "portForward", "server", "saves", "wikiText", "backgroundBlocks", "unicorn", "bossPush", "bossFights", "pathfinder", "boundAutomaton", "guardAutomaton", "automatonOrders", "farming", "trees", "meals", "alchemy", "nightSight", "goals", "death", "farmAutomaton", "brewingAutomaton", "overheads", "automatonJobs", "automatonPatrol", "bagScreen", "blockScreens", "blockCracks", "automatonUpkeep", "manaController", "remoteNode", "liveBlocks", "spellScreens", "closedWindowClicks", "digRule"}
+local ORDER = {"registry", "chests", "drops", "sets", "accessories", "offHand", "rods", "events", "echo", "poses", "origins", "toolLook", "graph", "shiftClick", "enemyArmor", "enemyTools", "golem", "storm", "bossLoot", "castle", "phoenix", "marsh", "toad", "perks", "towerGlyphs", "guides", "reactions", "speedups", "players", "anchors", "foes", "credit", "actors", "sides", "networks", "commands", "smoothing", "multiplayerMenu", "network", "spellGhosts", "spellLook", "ownState", "screens", "windups", "chat", "session", "enemyLevels", "dayAndNight", "explored", "rootedFlora", "structuresAway", "structureLooks", "looks", "footsteps", "sounds", "music", "portForward", "server", "saves", "wikiText", "backgroundBlocks", "unicorn", "bossPush", "bossFights", "pathfinder", "boundAutomaton", "guardAutomaton", "automatonOrders", "farming", "trees", "meals", "alchemy", "nightSight", "goals", "death", "sleep", "farmAutomaton", "brewingAutomaton", "overheads", "automatonJobs", "automatonPatrol", "bagScreen", "blockScreens", "blockCracks", "automatonUpkeep", "manaController", "remoteNode", "liveBlocks", "spellScreens", "closedWindowClicks", "digRule"}
 
 
 function Tests.run()

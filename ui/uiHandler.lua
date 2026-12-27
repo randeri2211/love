@@ -1,4 +1,5 @@
 local DeathRules = require "world_utils.deathRules"
+local Sleep = require "world_utils.sleep"
 require "ui.menu"
 local Minimap = require "ui.minimap"
 local Players = require "entities.players"
@@ -420,6 +421,7 @@ function UIHandler:draw()
             self.hud = Hud:new(Players.localPlayer)
         end
         self.hud.inventoryOpen = self.characterScreen ~= nil
+        self:drawSleep()
         self.hud:draw(Spellbooks.selectedEntry(Players.localPlayer.spellbook))
         Goals.draw(self.hud)
         local boss = map.enemies:boss()
@@ -431,6 +433,29 @@ function UIHandler:draw()
             self:drawDeath()
         end
     end
+end
+
+
+function UIHandler:drawSleep()
+    -- The dark over a sleeper's screen, under the bars, and how many are in bed(see world_utils/sleep)
+    local asleep, needed, players = Sleep.count()
+    if Sleep.dark == 0 and asleep == 0 then
+        return
+    end
+    local w, h = love.graphics.getDimensions()
+    love.graphics.push("all")
+    love.graphics.setColor(0.02, 0.02, 0.07, Sleep.dark)
+    love.graphics.rectangle("fill", 0, 0, w, h)
+    love.graphics.setColor(Theme.COLORS.skyText)
+    local waiting = asleep < needed
+    local count = asleep .. " of " .. players .. " asleep"
+    if Players.localPlayer.sleeping ~= nil then
+        PixelFont.print(waiting and count .. ", " .. needed .. " needed" or "Sleeping", w / 2, h * 0.3, 4, "center")
+        PixelFont.print("Move to get up", w / 2, h * 0.3 + 50, 2, "center")
+    elseif asleep > 0 then
+        PixelFont.print(count .. (waiting and ", " .. needed .. " needed to skip the night" or ", morning is coming"), w / 2, 84, 2, "center")
+    end
+    love.graphics.pop()
 end
 
 

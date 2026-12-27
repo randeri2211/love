@@ -9,6 +9,7 @@ local ScreenSync = require "network.screenSync"
 local Meals = require "items.meals"
 local Potions = require "items.potions"
 local DeathRules = require "world_utils.deathRules"
+local Sleep = require "world_utils.sleep"
 
 -- Each joined player's own state, and every player's look(see docs/multiplayer-network.md, step 7)
 -- The host's copy of a joined player is the one that is hurt, gains XP, picks things up and dies. A few times a second
@@ -38,6 +39,7 @@ function StateSync.vitalsOf(who)
         statPoints = who.statPoints, stats = who.stats, dead = who:isDead(), deathTimer = who.deathTimer,
         meal = who.meal or false, potion = who.potion or false,
         weakness = who.weakness or false, lost = who.lost == true, bed = who.bed or false, returnAt = returnAt,
+        sleeping = who.sleeping or false,
     }
 end
 
@@ -125,6 +127,16 @@ function StateSync.applyVitals(me, vitals)
     end
     me.lost = vitals.lost == true
     me:setBed(type(vitals.bed) == "table" and vitals.bed or nil)
+    -- Only when it changed: one that just got up here is still asleep in what the host sent before it heard
+    local sleeping = type(vitals.sleeping) == "table" and tonumber(vitals.sleeping.x) and tonumber(vitals.sleeping.y) and vitals.sleeping or nil
+    if (sleeping ~= nil) ~= (me.toldSleeping == true) then
+        me.toldSleeping = sleeping ~= nil
+        if sleeping ~= nil then
+            Sleep.lieDown(me, sleeping)
+        else
+            Sleep.wake(me)
+        end
+    end
     if type(vitals.returnAt) == "table" and tonumber(vitals.returnAt.x) and tonumber(vitals.returnAt.y) then
         me.returnAt = {x = tonumber(vitals.returnAt.x), y = tonumber(vitals.returnAt.y)}
     end

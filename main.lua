@@ -37,6 +37,7 @@ local Footsteps = require "world_utils.footsteps"
 local Humanoid = require "animations.humanoid"
 local Players = require "entities.players"
 local DeathRules = require "world_utils.deathRules"
+local Sleep = require "world_utils.sleep"
 local Net = require "network.net"
 require "network.worldSync"       -- Joining a hosted world(registers its messages)
 local PlayerSync = require "network.playerSync"
@@ -264,6 +265,7 @@ local function gameStep(dt)
     end
     map:update(dt)      -- Unloads chunks far from the player
     WorldClock.update(dt)
+    Sleep.update(dt)        -- Half of the players in bed at night make it morning(see world_utils/sleep)
     if Net.role ~= "client" then
         Weather.update(dt)      -- A boss can hold a storm(see world_utils/weather)
     end
@@ -382,7 +384,7 @@ function love.draw()
             -- Map draws entities aswell
             map:draw()
             for i, each in ipairs(Players.all) do
-                if not each:isDead() then
+                if not each:isDead() and not Sleep.draw(each) then
                     each.anim.actor:Draw()
                 end
             end

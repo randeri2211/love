@@ -687,6 +687,14 @@ What dying costs is a rule of the world (`world_utils/deathRules`), picked when 
 player comes back to, each picks their own and several can share one. Broken or walled in, they come back at the world's start.
 The start itself never moves, as enemy levels grow with the distance from it.
 
+**Sleeping (Done)** (`world_utils/sleep`): using a bed at night also lies the player down. Once half of the players in the world
+(`SLEEP_PART`) lie in one for 3 seconds their screens go dark and it is just after dawn for everyone.
+- **Getting up:** moving, casting, a hit, a broken bed or using it again. Nobody sleeps by day or during a boss fight.
+- **What the skipped night does:** crops and saplings grow over it. Meals, potions and the weakness of dying keep the time they
+  had, so sleeping neither wastes nor cures them (`Sleep.TIMERS`, a mod adds its own). Forges, automatons and mana don't work ahead.
+- **Shared worlds:** half is enough (decided by the user), so one of two or two of three. Those still up keep
+  seeing and are told how many sleep. The host decides and jumps the clock.
+
 ### Mana network (Decided, base automation)
 Mana powers the base the way it powers spells: a battery stores it, conduits carry it, blocks around them use it.
 

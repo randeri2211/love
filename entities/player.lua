@@ -13,6 +13,7 @@ local Slab = require "libraries.Slab"
 local Meals = require "items.meals"
 local Potions = require "items.potions"
 local DeathRules = require "world_utils.deathRules"
+local Sleep = require "world_utils.sleep"
 local Players = require "entities.players"
 local Sound = require "world_utils.sound"
 
@@ -697,6 +698,7 @@ function Player:damage(damage, power, kind, source)
     self.hpBar.currentHP = math.max(0, self.hpBar.currentHP - taken)
     self:selfHit()
     if taken > 0 then
+        Sleep.wake(self)
         self:hurtSound()
     end
     if self.hpBar.currentHP <= 0 then

@@ -721,6 +721,13 @@ ITEM_MERGE_INTERVAL = 0.5       -- Seconds between merge checks
 ITEM_LIFETIME = 300             -- Seconds a drop lies in the world before it disappears
 ITEM_PICKUP_SHOW_TIME = 1.2     -- Seconds the "+3 Dirt" line shows over the player
 
+-- Sleeping in a bed(see world_utils/sleep)
+SLEEP_PART = 0.5                -- Part of the players who have to be in bed to skip the night, 1 for everyone
+SLEEP_TIME = 3                  -- Seconds they lie in bed before it is morning, their screens go dark over them
+SLEEP_WAKE = 0.27               -- Part of the day they wake up at, just after dawn
+SLEEP_WAKE_FADE = 1.5           -- Seconds the screen takes to clear again
+BED_LIE = 0.6                   -- How far down the bed's picture the middle of a sleeper is
+
 -- Day and night(see world_utils/worldClock)
 -- Weather(see world_utils/weather)
 RAIN_CHANCE = 0.35              -- How often a day without a storm has rain

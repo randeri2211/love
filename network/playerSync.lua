@@ -151,7 +151,7 @@ function PlayerSync.hostStep(dt)
         local x, y = each.body:getPosition()
         local vx, vy = each.body:getLinearVelocity()
         table.insert(list, {name = each.name, x = x, y = y, vx = vx, vy = vy, dead = each:isDead(),
-            hp = each.hpBar.currentHP, maxHp = each.hpBar.maxHP,
+            hp = each.hpBar.currentHP, maxHp = each.hpBar.maxHP, bed = each.sleeping,
             c = PlayerSync.movementOnly(each == Players.localPlayer and each.command or each.remoteCommand),
             w = PlayerSync.windupsOf(each)})
     end
@@ -191,6 +191,7 @@ Net.on("players", function(message)
             who.remoteCommand = PlayerSync.movementOnly(entry.c)
             who.castsFromHost = true
             PlayerSync.applyWindups(who, entry.w)       -- The circles it is building
+            who.sleeping = type(entry.bed) == "table" and tonumber(entry.bed.x) and tonumber(entry.bed.y) and entry.bed or nil
             -- How hurt it is(its bar over its head), and dead or not
             who.hpBar.maxHP = tonumber(entry.maxHp) or who.hpBar.maxHP
             who.hpBar.currentHP = tonumber(entry.hp) or who.hpBar.currentHP
